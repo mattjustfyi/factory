@@ -2,6 +2,10 @@
 
 This project simulates a manufacturing data hub modelled on Rhize. Mentioning Rhize in the planning docs is fine. Don't use the name in code, UI labels, commit messages or the README; call it "the data hub" instead.
 
+## Sensitive information
+
+- This repo is public. Never add secrets, credentials, account IDs or personal details to code, commits or PRs, and flag any you find in review.
+
 ## Docs
 
 - [docs/working-plan.md](docs/working-plan.md): goals, architecture and staged build plan.
