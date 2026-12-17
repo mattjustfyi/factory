@@ -15,11 +15,13 @@ These shape the schema, and the schema shapes every later stage. The working pla
 ### Decided
 
 - **The order is an operations request.** The 1,000-loaf order stands for what an ERP sends: what to make, not how. The factory then turns it into work requests. In this stage that's just the schema; the split itself is done by the start order workflow (written straight to the graph in stage 2, moved into Restate in stage 6).
-- **Each batch is a work request with two job orders.** A mix job order runs on a mixer and a bake job order on an oven. Each job order is one step on one machine, with a simple status (waiting, running, done). A batch's progress (*waiting → mixing → mixed → baking → done*) is read from its two job orders rather than stored.
+- **Each batch is a work request with two job orders.** A mix job order runs on a mixer and a bake job order on an oven. Each job order is one step on one machine, with a simple dispatch status (waiting, running, completed). A batch's progress (*waiting → mixing → mixed → baking → done*) is read from its two job orders rather than stored.
 - **The recipe goes in the graph now**, as two work masters: Mix dough and Bake bread. Each says which kind of machine it runs on and what goes in and comes out, per loaf. Each job order points at one work master.
-- **Machine readings are named values defined by the machine type.** Each machine type lists the readings its machines have ("a mixer has `state` and `jobOrder`"), with each reading's allowed values or unit. Each machine stores one value per reading. The code that handles machine updates only ever does "set reading X on machine Y to Z", and rules point at a reading on the type ("when a mixer's `state` becomes done"). A new reading, such as oven temperature, is a data change, not a schema or code change. This keeps the mini ISA-95 service (stage 4) and its rules (stage 5) generic instead of hard-coded to mixers and ovens, which is how the data hub works. The cost is wordier queries.
+- **Machine readings are named values defined by the machine type.** Each machine type lists the readings its machines have ("a mixer has `state` and `jobOrder`"), with each reading's data type and unit. Each machine stores one value per reading. The code that handles machine updates only ever does "set reading X on machine Y to Z", and rules point at a reading on the type ("when a mixer's `state` becomes done"). A new reading, such as oven temperature, is a data change, not a schema or code change. This keeps the mini ISA-95 service (stage 4) and its rules (stage 5) generic instead of hard-coded to mixers and ovens, which is how the data hub works. The cost is wordier queries.
 
-  This still normalises the data: the names and allowed values are set once per machine type, and every machine of that type uses them. The mini ISA-95 service refuses any reading that isn't on the machine type's list. Translating a controller's own tag names and values (`MX1_STS = 3`) into the standard ones is left to a later stage (data source bindings).
+  This still normalises the data: the reading names and data types are set once per machine type, and every machine of that type uses them. The mini ISA-95 service refuses any reading that isn't on the machine type's list. Translating a controller's own tag names and values (`MX1_STS = 3`) into the standard ones is left to a later stage (data source bindings).
+
+- **Stick to ISA-95 and the data hub.** Every type and field should be in ISA-95 or in the data hub's schema. Add our own only if we really need it for our use case, and avoid that.
 
 ## Smaller choices (made here; easy to change)
 
@@ -27,7 +29,7 @@ These shape the schema, and the schema shapes every later stage. The working pla
 - **Equipment hierarchy.** One `Equipment` type with an `equipmentLevel` (Site, ProductionLine, WorkUnit) and parent/children links, rather than a type per level. Site → line → machine, skipping ISA-95's Enterprise and Area levels until something needs them.
 - **Genealogy.** Lots don't link to each other directly. A job response records *material actuals*: which lots it consumed and which it produced. "What went into this bread lot?" goes bread lot → job response that produced it → lots it consumed → and so on. This is the ISA-95 shape, and the plan already says genealogy hangs off job responses.
 - **No versioning.** ISA-95 (and the data hub) version definitions like equipment and work masters. Left out.
-- **Field names.** PascalCase types and camelCase fields, following ISA-95 names where they exist (`equipmentLevel`, `materialUse`, `dispatchStatus`).
+- **Field names.** PascalCase types and camelCase fields, following ISA-95 names where they exist (`equipmentLevel`, `materialUse`, `dispatchStatus`, `requestState`), and the data hub's names where ISA-95 has none (`label`, `baseUnitOfMeasure`, `quantity` on orders and jobs).
 
 ## Schema sketch
 
@@ -37,19 +39,19 @@ The real schema goes in `graph/schema.graphql`.
 | --- | --- | --- |
 | `Equipment` | id, label, equipmentLevel, equipmentClass, parent, children, properties | Site, lines and machines |
 | `EquipmentClass` | id, label, equipment, properties | Mixer, Oven |
-| `EquipmentClassProperty` | id, label, equipmentClass, dataType, allowedValues, unitOfMeasure | A reading a machine type has: `state` and `jobOrder` on each class. Rules attach here later |
-| `EquipmentProperty` | id, equipment, classProperty, value, updatedAt | One per machine per reading. Holds the live value. Data source bindings attach here later |
-| `MaterialDefinition` | id, label, unitOfMeasure | Flour, water, yeast, dough, bread |
+| `EquipmentClassProperty` | id, label, equipmentClass, dataType, unitOfMeasure | A reading a machine type has: `state` and `jobOrder` on each class. Rules attach here later |
+| `EquipmentProperty` | id, equipment, classProperty, value | One per machine per reading. Holds the live value. Data source bindings attach here later |
+| `MaterialDefinition` | id, label, baseUnitOfMeasure, lots | Flour, water, yeast, dough, bread |
 | `MaterialLot` | id, materialDefinition, quantity, unitOfMeasure, status | Starting stock now; dough and bread lots later |
 | `WorkMaster` | id, label, equipmentClass, materialSpecifications | Mix dough, Bake bread |
-| `MaterialSpecification` | id, workMaster, materialDefinition, materialUse, quantityPerLoaf, unitOfMeasure | `materialUse` is Consumed or Produced |
-| `OperationsRequest` | id, label, quantity, status, workRequests, createdAt | The order from ERP. Written from stage 2 |
-| `WorkRequest` | id, operationsRequest, batchNumber, quantity, jobOrders | A batch |
+| `MaterialSpecification` | id, workMaster, materialDefinition, materialUse, quantity, unitOfMeasure | `materialUse` is Consumed or Produced. The quantity is for one unit of a job order's quantity (one loaf), so nothing in the schema says "loaf" |
+| `OperationsRequest` | id, label, quantity, requestState, workRequests | The order from ERP. Written from stage 2 |
+| `WorkRequest` | id, label, operationsRequest, quantity, jobOrders | A batch. No batch number: that's ISA-88, not ISA-95. The id and label ("Batch 3") are enough |
 | `JobOrder` | id, workRequest, workMaster, equipment, quantity, dispatchStatus, jobResponse | A mix or bake job. `equipment` is the machine it was sent to, empty until then |
 | `JobResponse` | id, jobOrder, equipment, startTime, endTime, materialActuals | What a job order actually did |
-| `MaterialActual` | id, jobResponse, materialLot, materialUse, quantity | Genealogy edges |
+| `MaterialActual` | id, jobResponse, materialLot, materialUse, quantity, unitOfMeasure | Genealogy edges |
 
-Enums: `EquipmentLevel`, `MaterialUse`, `DispatchStatus`, `OperationsRequestStatus`, `LotStatus`. Two-way links use `@hasInverse`. Fields that pages and rules filter on (ids, states, levels) get `@search`.
+Enums: `EquipmentLevel`, `MaterialUse`, `DispatchStatus`, `RequestState`, `LotStatus`, `PropertyDataType`. Status values are a subset of ISA-95's (Waiting, Running, Completed), and data types use ISA-95's names (string, integer, float, boolean). Two-way links use `@hasInverse`. Fields that pages and rules filter on (ids, states, levels) get `@search`.
 
 Only equipment, classes, materials, lots and work masters get data in this stage. The order, batch and job types exist so stage 2 can write to them.
 
@@ -59,11 +61,11 @@ Only equipment, classes, materials, lots and work masters get data in this stage
 | --- | --- |
 | Site | `bakery` |
 | Lines | `line-1`, `line-2` (children of `bakery`) |
-| Equipment classes | `mixer`, `oven`, each with class properties `state` (idle, running, done) and `jobOrder` |
+| Equipment classes | `mixer`, `oven`, each with class properties `state` (a string: idle, running or done) and `jobOrder` (a string) |
 | Machines | `mixer-1` and `oven-1` under `line-1`; `mixer-2` and `oven-2` under `line-2`. Each with `state = idle` and an empty `jobOrder` |
 | Materials | `flour`, `water`, `yeast` (g); `dough` (g); `bread` (loaves) |
 | Stock lots | `flour-lot-0001` 5,000 kg, `water-lot-0001` 3,500 kg, `yeast-lot-0001` 100 kg: enough for 10 orders |
-| Work masters | `mix-dough` on `mixer`: consumes 500 g flour, 350 g water, 10 g yeast, produces 860 g dough per loaf. `bake-bread` on `oven`: consumes 860 g dough, produces 1 loaf |
+| Work masters | `mix-dough` on `mixer`: consumes 500 g flour, 350 g water, 10 g yeast, produces 860 g dough. `bake-bread` on `oven`: consumes 860 g dough, produces 1 loaf. Quantities are per loaf of the job order |
 
 Whether lots actually go down as they're used is a stage 5 question; the schema just has a `quantity`.
 
@@ -91,7 +93,7 @@ The seed mutations use `upsert: true`, so loading twice doesn't create duplicate
 1. ✅ **Check the image.** The latest Dgraph release is v25.5.1 (checked 2026-12-17). Confirm `dgraph/standalone:v25.5.1` exists for arm64 (both the Mac and the EC2 server are ARM). Run it once with Docker and post a tiny schema to `/admin/schema` to confirm GraphQL works in v25. While it's running, check how extra Alpha flags reach the standalone image (stage 7 needs CDC turned on), so that stage doesn't force a switch away from standalone.
 2. ✅ **Cluster.** Install kind (latest is v0.33.0, checked 2026-12-17; defaults to Kubernetes v1.37.0) and create the cluster from `deploy/kind/cluster.yaml`.
 3. ✅ **Dgraph.** Write the namespace, StatefulSet, Service and kustomization files. Apply them and wait for the pod to be ready.
-4. **Schema.** Write `graph/schema.graphql` and post it through a port-forward.
+4. ✅ **Schema.** Write `graph/schema.graphql` and post it through a port-forward.
 5. **Seed.** Write the seed files and `graph-load.sh`. Load, then load again to check nothing doubles.
 6. **Queries.** Write the example queries and run them.
 7. **Persistence.** Delete the Dgraph pod, let the StatefulSet recreate it, rerun the queries.

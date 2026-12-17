@@ -1,0 +1,186 @@
+# The factory graph: a Dgraph GraphQL schema using ISA-95 names.
+#
+# Post it to Dgraph's /admin/schema endpoint. Dgraph generates the query,
+# get, add, update and delete operations from it.
+#
+# Conventions:
+# - Every type has `id: String! @id` with a readable value (mixer-1, flour,
+#   flour-lot-0001), so other services can refer to things without Dgraph uids.
+# - Two-way links are declared with @hasInverse on one side only.
+# - Fields that pages and rules filter on get @search.
+
+# ---------------------------------------------------------------- Enums
+
+enum EquipmentLevel {
+  Site
+  ProductionLine
+  WorkUnit
+}
+
+# The kind of value a machine reading holds, using ISA-95's data type names.
+# Values are stored as strings; this says how to read them.
+enum PropertyDataType {
+  string
+  integer
+  float
+  boolean
+}
+
+enum MaterialUse {
+  Consumed
+  Produced
+}
+
+# A subset of ISA-95's job order dispatch status values.
+enum DispatchStatus {
+  Waiting
+  Running
+  Completed
+}
+
+# A subset of ISA-95's request state values.
+enum RequestState {
+  Waiting
+  Running
+  Completed
+}
+
+enum LotStatus {
+  Available
+  Consumed
+}
+
+# ---------------------------------------------------------------- Equipment
+
+# The site, its production lines and their machines (work units), linked
+# parent to child.
+type Equipment {
+  id: String! @id
+  label: String!
+  equipmentLevel: EquipmentLevel! @search
+  equipmentClass: EquipmentClass @hasInverse(field: equipment)
+  parent: Equipment @hasInverse(field: children)
+  children: [Equipment]
+  properties: [EquipmentProperty] @hasInverse(field: equipment)
+}
+
+# A machine type, such as Mixer or Oven. Rules are defined on the class so
+# they apply to every machine of that type.
+type EquipmentClass {
+  id: String! @id
+  label: String!
+  equipment: [Equipment]
+  properties: [EquipmentClassProperty] @hasInverse(field: equipmentClass)
+}
+
+# A reading that every machine of a class has, such as a mixer's state.
+type EquipmentClassProperty {
+  id: String! @id
+  label: String!
+  equipmentClass: EquipmentClass!
+  dataType: PropertyDataType!
+  unitOfMeasure: String
+  equipmentProperties: [EquipmentProperty] @hasInverse(field: classProperty)
+}
+
+# One machine's live value for one class property.
+type EquipmentProperty {
+  id: String! @id
+  equipment: Equipment!
+  classProperty: EquipmentClassProperty!
+  value: String @search(by: [hash])
+}
+
+# ---------------------------------------------------------------- Materials
+
+type MaterialDefinition {
+  id: String! @id
+  label: String!
+  baseUnitOfMeasure: String!
+  lots: [MaterialLot] @hasInverse(field: materialDefinition)
+}
+
+type MaterialLot {
+  id: String! @id
+  materialDefinition: MaterialDefinition!
+  quantity: Float!
+  unitOfMeasure: String!
+  status: LotStatus! @search
+  # Genealogy: the job responses that consumed or produced this lot.
+  materialActuals: [MaterialActual] @hasInverse(field: materialLot)
+}
+
+# ---------------------------------------------------------------- Recipe
+
+# The template for one step, such as Mix dough, and the machine type it
+# runs on. Its material specifications are for one unit of a job order's
+# quantity (one loaf), so a job order scales them by its quantity.
+type WorkMaster {
+  id: String! @id
+  label: String!
+  equipmentClass: EquipmentClass!
+  materialSpecifications: [MaterialSpecification] @hasInverse(field: workMaster)
+}
+
+# One material a work master consumes or produces, for one unit of a job
+# order's quantity.
+type MaterialSpecification {
+  id: String! @id
+  workMaster: WorkMaster!
+  materialDefinition: MaterialDefinition!
+  materialUse: MaterialUse! @search
+  quantity: Float!
+  unitOfMeasure: String!
+}
+
+# ---------------------------------------------------------------- Orders and jobs
+
+# An order from ERP: what to make, not how.
+type OperationsRequest {
+  id: String! @id
+  label: String!
+  quantity: Int!
+  requestState: RequestState! @search
+  workRequests: [WorkRequest] @hasInverse(field: operationsRequest)
+}
+
+# A batch. Its progress is read from its job orders, not stored.
+type WorkRequest {
+  id: String! @id
+  label: String!
+  operationsRequest: OperationsRequest!
+  quantity: Int!
+  jobOrders: [JobOrder] @hasInverse(field: workRequest)
+}
+
+# One step of a batch on one machine: a mix job or a bake job.
+type JobOrder {
+  id: String! @id
+  workRequest: WorkRequest!
+  workMaster: WorkMaster!
+  # The machine it was sent to; empty until it is dispatched.
+  equipment: Equipment
+  quantity: Int!
+  dispatchStatus: DispatchStatus! @search
+  jobResponse: JobResponse @hasInverse(field: jobOrder)
+}
+
+# What a job order actually did.
+type JobResponse {
+  id: String! @id
+  jobOrder: JobOrder!
+  equipment: Equipment!
+  startTime: DateTime
+  endTime: DateTime
+  materialActuals: [MaterialActual] @hasInverse(field: jobResponse)
+}
+
+# A lot a job response consumed or produced: the genealogy edges.
+type MaterialActual {
+  id: String! @id
+  jobResponse: JobResponse!
+  materialLot: MaterialLot!
+  materialUse: MaterialUse! @search
+  quantity: Float!
+  unitOfMeasure: String!
+}
