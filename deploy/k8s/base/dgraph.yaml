@@ -1,0 +1,75 @@
+# Dgraph as a single pod from the standalone image (Zero and Alpha in one container).
+# No auth: keep this a ClusterIP service and reach it with kubectl port-forward.
+apiVersion: v1
+kind: Service
+metadata:
+  name: dgraph
+  labels:
+    app: dgraph
+spec:
+  type: ClusterIP
+  selector:
+    app: dgraph
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: grpc
+      port: 9080
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: dgraph
+  labels:
+    app: dgraph
+spec:
+  serviceName: dgraph
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dgraph
+  template:
+    metadata:
+      labels:
+        app: dgraph
+    spec:
+      containers:
+        - name: dgraph
+          image: dgraph/standalone:v25.5.1
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: grpc
+              containerPort: 9080
+          env:
+            # Alpha reads any flag from DGRAPH_ALPHA_<FLAG>. Keep its cache
+            # well inside the memory limit, since Zero shares the container.
+            - name: DGRAPH_ALPHA_CACHE
+              value: size-mb=512
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              memory: 2Gi
+          volumeMounts:
+            # The image's working directory: Zero and Alpha write p/, w/ and zw/ here.
+            - name: data
+              mountPath: /dgraph
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        # No storageClassName: uses the cluster default (standard in kind, local-path in k3s).
+        resources:
+          requests:
+            storage: 5Gi
