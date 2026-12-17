@@ -88,7 +88,7 @@ The seed mutations use `upsert: true`, so loading twice doesn't create duplicate
 
 ## Steps
 
-1. **Check the image.** The latest Dgraph release is v25.5.1 (checked 2026-12-17). Confirm `dgraph/standalone:v25.5.1` exists for arm64 (both the Mac and the EC2 server are ARM). Run it once with Docker and post a tiny schema to `/admin/schema` to confirm GraphQL works in v25. While it's running, check how extra Alpha flags reach the standalone image (stage 7 needs CDC turned on), so that stage doesn't force a switch away from standalone.
+1. ✅ **Check the image.** The latest Dgraph release is v25.5.1 (checked 2026-12-17). Confirm `dgraph/standalone:v25.5.1` exists for arm64 (both the Mac and the EC2 server are ARM). Run it once with Docker and post a tiny schema to `/admin/schema` to confirm GraphQL works in v25. While it's running, check how extra Alpha flags reach the standalone image (stage 7 needs CDC turned on), so that stage doesn't force a switch away from standalone.
 2. ✅ **Cluster.** Install kind (latest is v0.33.0, checked 2026-12-17; defaults to Kubernetes v1.37.0) and create the cluster from `deploy/kind/cluster.yaml`.
 3. **Dgraph.** Write the namespace, StatefulSet, Service and kustomization files. Apply them and wait for the pod to be ready.
 4. **Schema.** Write `graph/schema.graphql` and post it through a port-forward.
@@ -122,7 +122,9 @@ These go in `graph/queries/` and are the "done when" check.
 
 - **Dgraph has no auth here.** The standalone image has no login, and `/admin` can drop everything. It's fine behind a port-forward. On AWS (stage 1b) it must stay a ClusterIP service, never on the ingress.
 - **Schema changes aren't migrations.** Posting a new GraphQL schema replaces the old one but leaves existing data in place. Renaming or retyping a field leaves the old data behind under the old name. While the schema is settling, reset and reload rather than patching.
-- **Admin access from outside the pod.** Dgraph only allows admin operations from addresses on its allow list. Port-forwarded traffic arrives as localhost inside the pod, so it should be fine, but if schema posts are refused, this is the first thing to check.
+- **Admin access from outside the pod.** The standalone image's start script (`/run.sh`) sets `DGRAPH_ALPHA_SECURITY='whitelist=0.0.0.0/0'`, so admin operations are allowed from any address. Port-forwarding works, and so does any pod in the cluster: another reason Dgraph must never be exposed.
+- **Extra Alpha flags.** `/run.sh` just runs `dgraph zero &` then `dgraph alpha`, and Alpha reads any flag from a `DGRAPH_ALPHA_<FLAG>` environment variable. So stage 7 can turn on CDC with an env var on the pod, e.g. `DGRAPH_ALPHA_CDC='kafka=redpanda:9092'` (v25.5.1 still has the `--cdc` superflag). No need to leave the standalone image. The one flag you can't set this way is `--security`, because `/run.sh` overwrites it.
+- **Image.** `dgraph/standalone:v25.5.1` is built for both linux/amd64 and linux/arm64.
 - **Memory.** The EC2 server has 8 GB shared with Redpanda, Restate and the Go services. Give Dgraph a limit around 2 GB from the start, so local runs show early whether that's enough.
 - **kind data is throwaway.** `kind delete cluster` deletes the volume too. Anything that matters lives in `graph/`, not in the database.
 
