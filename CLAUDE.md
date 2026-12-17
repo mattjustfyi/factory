@@ -12,4 +12,4 @@ This project simulates a manufacturing data hub modelled on Rhize. Mentioning Rh
 
 ## Docs
 
-- [docs/working-plan.md](docs/working-plan.md): goals, architecture and staged build plan.
+- [docs/plan/working-plan.md](docs/plan/working-plan.md): goals, architecture and staged build plan. Detailed plans for each stage go in docs/plan/ too.
