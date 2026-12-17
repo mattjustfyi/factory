@@ -15,8 +15,8 @@ This project simulates a manufacturing data hub modelled on Rhize. Mentioning Rh
 ## Plans
 
 - When a commit finishes a piece of planned work, mark it with a ✅ in that same commit, in both places it appears:
-  - the detailed plan for that stage
-  - the matching item in [docs/working-plan.md](docs/working-plan.md)
+  - the detailed plan for that stage, in docs/plan/
+  - the matching item in [docs/plan/working-plan.md](docs/plan/working-plan.md)
 - When every item in a stage is done, mark the stage's heading with a ✅ too.
 
 ## Pull requests
@@ -37,5 +37,5 @@ This project simulates a manufacturing data hub modelled on Rhize. Mentioning Rh
 
 ## Docs
 
-- [docs/working-plan.md](docs/working-plan.md): goals, architecture and staged build plan.
+- [docs/plan/working-plan.md](docs/plan/working-plan.md): goals, architecture and staged build plan. Detailed plans for each stage go in docs/plan/ too.
 - [docs/decisions.md](docs/decisions.md): the user's decision log.
