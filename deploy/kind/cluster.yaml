@@ -1,0 +1,8 @@
+# Local kind cluster for the factory: one control-plane node, no extras.
+# Dgraph is reached with kubectl port-forward, so no port mappings are needed.
+# The node image is kind's default for its version (v0.33.0 uses Kubernetes v1.37.0).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: factory
+nodes:
+  - role: control-plane
