@@ -1,0 +1,145 @@
+# Factory working plan
+
+Dec 16, 2026 · @Matt
+
+## Goal and scope
+
+A small, fake bread factory running on Kubernetes, with a mini version of Rhize in the middle. The point is hands-on practice with the parts Rhize is built on (Dgraph, Redpanda, Restate) and the way data and triggers move between them.
+
+- **In scope:** two production lines, a graph model of the factory, machine simulators, a mini "agent", a mini "ISA-95 service" with rules, workflows in Restate, and a web page to start orders and watch progress.
+- **Out of scope for now:** a real ERP, real machine protocols (OPC UA), quality checks, login and permissions, and the audit trail.
+- **Style:** choreography. No single workflow runs an order from start to finish. Each machine update triggers the next small step, and the plan lives in the graph.
+
+## How to use this plan
+
+This section is for whoever builds this, including an AI implementor.
+
+- **A guide, not a spec.** Where the plan gives implementation details, treat them as a starting point, not a rule.
+- **It will change.** Expect tweaks or bigger changes as things are learned or blockers come up. Update the plan when that happens.
+- **Raise what matters.** Suggest changes or ask questions when the work drifts away from how Rhize does things, or when a choice would make later stages harder. Skip nitpicks and easily reversed choices.
+- **Matt learns by doing.** He wants a hands-on feel for the systems side: Restate, Redpanda, the graph and how the parts fit together. He doesn’t need to write the Go code, though he may read it to follow along. Keep his hands-on parts small enough that the build doesn’t slow down.
+- **Plan each stage before starting it.** Before each stage, write a more detailed plan for it, including what Matt will try himself.
+
+## The factory
+
+**Equipment:** two lines, each with one mixer and one oven.
+
+| Line | Mixer | Oven |
+| --- | --- | --- |
+| Line 1 | Mixer 1 | Oven 1 |
+| Line 2 | Mixer 2 | Oven 2 |
+
+**Materials:** flour, water and yeast go in; dough is the in-between product; bread comes out.
+
+**Recipe per loaf:** 500 g flour, 350 g water, 10 g yeast.
+
+**Orders and batches:** an order of 1,000 loaves is split into 10 batches of 100. Each batch goes through one line: mix, then bake. Batch states are *waiting → mixing → mixed → baking → done*.
+
+**Lots:** each finished mix creates a dough lot, and each bake creates a bread lot. Each lot records what it was made from (flour, water and yeast lots go into a dough lot; a dough lot goes into a bread lot), so you can trace any loaf back to its ingredients.
+
+**Machine state:** each machine has a *state* property (idle, running, done) and the batch it's working on. This is what changes when a machine reports in, and what rules watch.
+
+**In ISA-95 terms:** each line is a production line and each machine a work unit. Mixer and Oven are equipment classes, and rules are defined on the class so they apply to every mixer or oven. Flour, water, yeast, dough and bread are material definitions, and lots are material lots. The 1,000-loaf order is the request from ERP. Each batch is a job order, and what actually ran (start, end, lots used and made) is a job response. Lot genealogy hangs off the job responses.
+
+## Components and pods
+
+Everything runs in one Kubernetes cluster, in one namespace: kind on your Mac for trying things, and k3s (a lightweight Kubernetes) on one AWS EC2 server for the public version at your subdomain. Only the web app is reachable from the internet.
+
+| Component | What it is | Pods | Stands in for |
+| --- | --- | --- | --- |
+| **Dgraph** | The graph database: machines, materials, orders, batches, lots | 1 (standalone) | RhizeDB |
+| **Redpanda** | The message log that machine updates land on | 1 | Kafka / Redpanda |
+| **Restate** | Runs workflows reliably and delivers messages to them | 1 | Restate |
+| **Web app** (Go) | Page with the order button and the live view; reads Dgraph, starts orders through Restate | 1 | Admin UI or a customer app |
+| **Mini ISA-95 service** (Go) | Takes each machine update, writes it to the graph, checks rules, starts workflows | 1 | ISA-95 service |
+| **Workflows** (Go) | The handlers: start order, mixer done, oven done, complete order, stall check | 1 | Rhize’s BPMN workflows (drawn in its UI, run on Restate) |
+| **Machine simulators** (Go) | One pod per machine (4). Gets "start batch N", waits a few seconds, reports done. Also plays the agent's role by publishing straight to Redpanda | 4 | Real machine + agent |
+
+Restate is installed from its public Helm chart. Dgraph and Redpanda run as single plain pods, because their charts default to multi-node clusters. Your own Go services start as plain Kubernetes files and become your own Helm chart later.
+
+The mini ISA-95 service and the workflows can live in one Go program at first. Splitting them later is easy.
+
+## How data flows and what triggers what
+
+**Starting an order**
+
+1. You press *Order 1,000 loaves* on the web page.
+2. The web app asks Restate to run the **start order** workflow.
+3. Start order writes the order and 10 *waiting* batches to the graph, then tells each free mixer to start the next waiting batch.
+
+**A batch moving through a line**
+
+1. A mixer simulator gets "start batch 3", waits, then publishes "Mixer 1: state = done, batch 3" to Redpanda. The batch ID is the one it was given in the start command, echoed back the way a PLC would. The order, line and materials are looked up in the graph.
+2. Restate picks the message up from Redpanda and hands it to the **mini ISA-95 service**.
+3. That service updates Mixer 1's state in the graph, then checks its rule list. The rule "mixer state changed to done" matches, so it starts the **mixer done** workflow.
+4. Mixer done marks batch 3 *mixed*, creates the dough lot, tells the oven on the same line to bake it, and gives the mixer the next waiting batch if there is one.
+5. The oven reports done the same way. The rule "oven state changed to done" starts **oven done**, which marks the batch *done* and creates the bread lot.
+
+**Finishing**
+
+1. Oven done checks whether every batch in the order is done. If so, it starts **complete order**.
+2. Complete order marks the order complete (doing nothing if it's already complete) and logs "1,000 loaves done" where the ERP would hear it.
+
+**Safety nets**
+
+- **One update at a time per machine.** Simulators key their Redpanda messages by equipment ID. Restate’s Kafka subscription uses that key as the virtual object key, so each machine’s updates are handled in order, one at a time.
+- **One update at a time per order.** Both lines can finish batches at the same moment, so order-level updates go through a Restate virtual object keyed by order ID. Restate queues them so they never overlap. Handing a mixer its next waiting batch also happens inside this object, so two mixers can’t claim the same batch.
+- **Safe to run twice.** Messages can arrive more than once, so every step checks before it acts (e.g. a batch already marked *mixed* is left alone).
+- **Stall check.** A timer workflow looks for batches stuck in one state too long and flags them on the page. With no conductor, this is how you notice something got dropped.
+
+**Direction summary**
+
+- **Up** (machines → Rhize): simulator → Redpanda → Restate → mini ISA-95 service → graph → rule → workflow.
+- **Down** (Rhize → machines): workflow → Restate → simulator (plain HTTP call) for now; a later stage moves this to a dispatch topic read by a SCADA-like simulator, so Rhize no longer talks to machines directly, simulating communication with SCADA rather than with the machines directly.
+- **Reading:** web page → web app → Dgraph (polls every second or two).
+
+## First three stages
+
+These are horizontal slices: each adds one layer and ends with something you can see.
+
+### Stage 1a: the factory in a graph
+
+- Create a kind cluster on your Mac and run Dgraph as a single pod from the dgraph/standalone image, with a volume (one node, no replicas).
+- Write the graph schema as a Dgraph GraphQL schema (posted to /admin/schema), using ISA-95 names: equipment, equipment classes, material definitions, material lots, job orders and job responses.
+- Load starting data: 2 lines, 4 machines, 5 materials, and a starting stock lot each of flour, water and yeast.
+- **Done when:** you can query the factory locally through Dgraph’s GraphQL endpoint (curl or any GraphQL client).
+
+### Stage 1b: live on AWS
+
+- One EC2 server (ARM, 8 GB memory) running k3s, a fixed IP, your subdomain pointing at it, HTTPS from Let’s Encrypt, and a placeholder page. Firewall open only for web traffic, plus SSH from your own IP.
+- Set an AWS billing alert.
+- **Done when:** the placeholder page loads over HTTPS at your subdomain.
+
+### Stage 2: a page and an order button
+
+- A small Go web app in its own pod, deployed with a plain Kubernetes file.
+- Push the image to a registry (GitHub Container Registry, built for arm64) so the k3s server on AWS can pull it. Locally, kind can load it directly.
+- Lay the page out in three labelled sections: ERP at the top (order button and order status), Rhize in the centre (machines, orders and batches), and shop floor and logs at the side or bottom. Keep the ERP section’s code separate from the rest, so it could move into its own app later.
+- The page shows the machines and any orders with their batches as a simple list. Every second or two, the page asks the web app for the latest data; the web app gets it from Dgraph with a GraphQL query and sends it back as plain JSON. The web app does nothing in between.
+- An *Order 1,000 loaves* button writes the order and 10 waiting batches straight to Dgraph. No Restate yet.
+- A *Reset* button clears orders, so you can rerun.
+- **Done when:** pressing the button makes the order and its 10 batches appear on the page.
+
+### Stage 3: machines that talk
+
+- Run Redpanda as a single pod in dev-container mode (one broker, no TLS, about 1 GB memory).
+- Four simulator pods. Each has a "start batch" endpoint: it waits 5 seconds, then publishes a state message to Redpanda.
+- Trigger them by hand (curl) for now.
+- **Done when:** you see the messages arrive in Redpanda Console or with `rpk topic consume`.
+
+After stage 3, the next step is to connect the two halves: install Restate, have it feed Redpanda messages into the mini ISA-95 service, and have that service update machine state in the graph.
+
+## Later stages, rough list only
+
+4. Restate installed; Redpanda → Restate → mini ISA-95 service updates machine state in the graph.
+5. Rule list plus the mixer done and oven done workflows; one line runs a whole order end to end.
+6. Start order moved into Restate; the ERP section’s button calls it the way an outside ERP would, not through a shortcut inside the web app.
+7. Activity feed on the page, showing what happens behind the scenes. Dgraph’s change tracking (CDC, free from Dgraph v25) sends every database change to a Redpanda topic. Simulators, workflows and the web app send short log messages to a separate log topic, which Restate doesn’t read. Database reads go through one shared function that logs them, skipping the page’s own refreshes. The web app streams both topics into a scrolling list on the page, filterable by batch or source. Check that the dgraph/standalone image accepts the CDC setting; if not, run Dgraph’s two parts as separate pods.
+8. Live factory view on the page, replacing the polling list. A drawing laid out the ISA-95 way (site → Line 1 and Line 2 → mixer and oven), with each machine’s state and current batch beside it, and waiting and finished batches next to the order. The web app reads Dgraph’s change topic from the previous stage in the background and pushes each change to the open page (SSE), which updates the drawing straight away. Later: lines tracing lots from ingredients to dough to bread.
+9. Second line switched on; virtual object per order; complete order made safe to run twice.
+10. Stall check timer workflow.
+11. Dispatch through a topic, simulating how Rhize talks to control systems like SCADA rather than to the machines directly: workflows publish work directives to a Redpanda topic, and a SCADA-like simulator for each line consumes them and starts its machines. This simulates Rhize talking to a site’s SCADA or line control system, which then runs the machines, rather than Rhize commanding machines directly. It replaces workflows calling the machine simulators over HTTP.
+12. Observability: Prometheus and Grafana, mirroring Rhize.
+13. Extras: QuestDB for oven temperatures, a "which flour went into this bread?" trace query, a separate fake ERP, crash a pod mid-order to watch Restate recover.
+
+This list will change once you start building.
