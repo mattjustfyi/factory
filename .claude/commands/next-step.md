@@ -1,0 +1,38 @@
+---
+description: Work out the next unit of planned work, do only that, and open a PR
+---
+
+Do exactly one unit of planned work, then stop. Fetch `origin/main` first and base your branch on it.
+
+## 1. Find the current stage
+
+It's the first stage in [docs/plan/working-plan.md](../../docs/plan/working-plan.md) whose heading has no ✅. Stages 1a to 3 have their own sections. Stage 4 onwards is only the rough numbered list, so the first item there without a ✅ is the current stage.
+
+## 2. No detailed plan yet? Write one, and nothing else
+
+If `docs/plan/` has no detailed plan for the stage:
+
+- For a stage that's only in the rough list, first turn its list item into a proper stage section in the working plan, in the same style as the others.
+- Write `docs/plan/stage-<id>-<slug>.md` with the same layout as [stage-1a-factory-graph.md](../../docs/plan/stage-1a-factory-graph.md), and link it from the stage's section.
+- List the open decisions and ask Matt about them. Don't decide them for him. When he answers, suggest decision-log entries in his own words.
+- The plan gets its own PR. Don't start any step.
+
+## 3. Otherwise, do the first step without a ✅
+
+Do only that step from the stage's detailed plan.
+
+- Stop at anything listed under "What you'll try yourself": give Matt the commands, then wait for him to report what happened before going on.
+- Ask before installing anything.
+- Look up the latest version of each tool, image or dependency the step uses, rather than trusting the plan or memory. If it has changed, update the version and "checked" date in the plan.
+
+## 4. Mark progress
+
+In the same commit as the work:
+
+- Mark the step ✅.
+- Mark a working-plan item ✅ only when everything it covers is finished; one item can span several steps.
+- When it's the stage's last step, make sure all its working-plan items are ✅, and mark the stage heading ✅.
+
+## 5. Finish
+
+Commit, push and open a PR against `main`, then stop. Don't start a session for the next step: Matt starts a new one himself with `/next-step`.
