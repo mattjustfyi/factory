@@ -90,7 +90,7 @@ The seed mutations use `upsert: true`, so loading twice doesn't create duplicate
 
 1. ✅ **Check the image.** The latest Dgraph release is v25.5.1 (checked 2026-12-17). Confirm `dgraph/standalone:v25.5.1` exists for arm64 (both the Mac and the EC2 server are ARM). Run it once with Docker and post a tiny schema to `/admin/schema` to confirm GraphQL works in v25. While it's running, check how extra Alpha flags reach the standalone image (stage 7 needs CDC turned on), so that stage doesn't force a switch away from standalone.
 2. ✅ **Cluster.** Install kind (latest is v0.33.0, checked 2026-12-17; defaults to Kubernetes v1.37.0) and create the cluster from `deploy/kind/cluster.yaml`.
-3. **Dgraph.** Write the namespace, StatefulSet, Service and kustomization files. Apply them and wait for the pod to be ready.
+3. ✅ **Dgraph.** Write the namespace, StatefulSet, Service and kustomization files. Apply them and wait for the pod to be ready.
 4. **Schema.** Write `graph/schema.graphql` and post it through a port-forward.
 5. **Seed.** Write the seed files and `graph-load.sh`. Load, then load again to check nothing doubles.
 6. **Queries.** Write the example queries and run them.
