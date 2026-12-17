@@ -8,7 +8,7 @@ This project simulates a manufacturing data hub modelled on Rhize. Mentioning Rh
 
 ## Agent instruction files
 
-- AGENTS.md and CLAUDE.md are identical copies, so every tool reads the same instructions. When you change one, make the same change to the other in the same commit.
+- CLAUDE.md is the real file and AGENTS.md is a symlink to it, so every tool reads the same instructions. Edit CLAUDE.md, and keep AGENTS.md a symlink.
 
 ## Docs
 
