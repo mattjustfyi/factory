@@ -122,9 +122,21 @@ Detailed plan: [stage-1a-factory-graph.md](stage-1a-factory-graph.md)
 
 ### Stage 1b: live on AWS
 
+Detailed plan: [stage-1b-live-on-aws.md](stage-1b-live-on-aws.md)
+
 - One EC2 server (ARM, 8 GB memory) running k3s, a fixed IP, your subdomain pointing at it, HTTPS from Let’s Encrypt, and a placeholder page. Firewall open only for web traffic, plus SSH from your own IP.
 - Set an AWS billing alert.
+- The AWS pieces are made with Terraform, HTTPS certificates come from cert-manager, and the server is stopped when not in use. The subdomain, region and anything else specific to you live in an untracked settings file, never in the repo.
 - **Done when:** the placeholder page loads over HTTPS at your subdomain.
+
+### Stage 1c: the graph on AWS
+
+- Deploy Dgraph to the k3s server: the AWS overlay includes the base, as the local one does. Same image, same 2 GB memory limit, volume on k3s's local-path storage.
+- Load the schema and starting data with the existing `scripts/graph-load.sh`, through a port-forward over the SSH tunnel.
+- **Security.** Dgraph has no login, and `/admin` can drop everything. It stays a ClusterIP service: never on the ingress, never a NodePort or LoadBalancer, and its ports (8080, 9080) stay closed in the AWS firewall. The only way in is `kubectl port-forward` over the SSH tunnel to the Kubernetes API. Check from outside the server that 8080 and 9080 don't answer, and that the public subdomain has no route to Dgraph.
+- **Testing it's running.** With the port-forward open, Dgraph on AWS looks like the local one: run the example queries with curl, or point a GraphQL client (Altair, Insomnia or similar) at the forwarded `/graphql`. Use a different local port from the kind cluster's (e.g. 18080 for AWS, 8080 for local), so both can be open at once and it's clear which one you're talking to. The scripts already take `DGRAPH_URL`.
+- Check the data survives the Dgraph pod restarting and the server rebooting, and how much memory Dgraph uses next to k3s.
+- **Done when:** stage 1a's example queries return the factory from Dgraph on AWS through the tunnel, in curl and a GraphQL client, and Dgraph can't be reached from the internet.
 
 ### Stage 2: a page and an order button
 
@@ -160,3 +172,9 @@ After stage 3, the next step is to connect the two halves: install Restate, have
 14. Extras: QuestDB for oven temperatures, a "which flour went into this bread?" trace query, a separate fake ERP, crash a pod mid-order to watch Restate recover.
 
 This list will change once you start building.
+
+## Additional ideas
+
+Low priority, not planned. Pick one up only if there's time once the stages above are done.
+
+- **ArgoCD.** Deploy the factory from Git with ArgoCD instead of running `helm` by hand. ArgoCD runs in the cluster, watches a Git repository and applies the Helm charts itself whenever the settings change. The data hub's deployment wizard marks ArgoCD as its preferred way to deploy, though its main install docs use plain Helm. Fits after the Go services become a Helm chart.
