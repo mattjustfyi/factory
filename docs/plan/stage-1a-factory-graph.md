@@ -63,9 +63,9 @@ Only equipment, classes, materials, lots and work masters get data in this stage
 | Lines | `line-1`, `line-2` (children of `bakery`) |
 | Equipment classes | `mixer`, `oven`, each with class properties `state` (a string: idle, running or done) and `jobOrder` (a string) |
 | Machines | `mixer-1` and `oven-1` under `line-1`; `mixer-2` and `oven-2` under `line-2`. Each with `state = idle` and an empty `jobOrder` |
-| Materials | `flour`, `water`, `yeast` (g); `dough` (g); `bread` (loaves) |
+| Materials | `flour`, `water`, `yeast` (kg); `dough` (kg); `bread` (loaves) |
 | Stock lots | `flour-lot-0001` 5,000 kg, `water-lot-0001` 3,500 kg, `yeast-lot-0001` 100 kg: enough for 10 orders |
-| Work masters | `mix-dough` on `mixer`: consumes 500 g flour, 350 g water, 10 g yeast, produces 860 g dough. `bake-bread` on `oven`: consumes 860 g dough, produces 1 loaf. Quantities are per loaf of the job order |
+| Work masters | `mix-dough` on `mixer`: consumes 0.5 kg flour, 0.35 kg water, 0.01 kg yeast, produces 0.86 kg dough. `bake-bread` on `oven`: consumes 0.86 kg dough, produces 1 loaf. Quantities are per loaf of the job order |
 
 Whether lots actually go down as they're used is a stage 5 question; the schema just has a `quantity`.
 
@@ -94,7 +94,7 @@ The seed mutations use `upsert: true`, so loading twice doesn't create duplicate
 2. ✅ **Cluster.** Install kind (latest is v0.33.0, checked 2026-12-17; defaults to Kubernetes v1.37.0) and create the cluster from `deploy/kind/cluster.yaml`.
 3. ✅ **Dgraph.** Write the namespace, StatefulSet, Service and kustomization files. Apply them and wait for the pod to be ready.
 4. ✅ **Schema.** Write `graph/schema.graphql` and post it through a port-forward.
-5. **Seed.** Write the seed files and `graph-load.sh`. Load, then load again to check nothing doubles.
+5. ✅ **Seed.** Write the seed files and `graph-load.sh`. Load, then load again to check nothing doubles.
 6. **Queries.** Write the example queries and run them.
 7. **Persistence.** Delete the Dgraph pod, let the StatefulSet recreate it, rerun the queries.
 8. **Reset.** Write `graph-reset.sh` and check a reset ends in the same state as a fresh load.

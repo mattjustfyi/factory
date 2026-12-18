@@ -117,7 +117,7 @@ Detailed plan: [stage-1a-factory-graph.md](stage-1a-factory-graph.md)
 
 - ✅ Create a kind cluster on your Mac and run Dgraph as a single pod from the dgraph/standalone image, with a volume (one node, no replicas).
 - ✅ Write the graph schema as a Dgraph GraphQL schema (posted to /admin/schema), using ISA-95 names: equipment, equipment classes, material definitions, material lots, work masters, operations requests, work requests, job orders and job responses.
-- Load starting data: 2 lines, 4 machines, 5 materials, a starting stock lot each of flour, water and yeast, and the recipe as two work masters (mix dough, bake bread).
+- ✅ Load starting data: 2 lines, 4 machines, 5 materials, a starting stock lot each of flour, water and yeast, and the recipe as two work masters (mix dough, bake bread).
 - **Done when:** you can query the factory locally through Dgraph’s GraphQL endpoint (curl or any GraphQL client).
 
 ### Stage 1b: live on AWS

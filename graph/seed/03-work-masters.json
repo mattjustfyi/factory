@@ -1,0 +1,95 @@
+{
+  "query": "mutation SeedWorkMasters($workMasters: [AddWorkMasterInput!]!, $specifications: [AddMaterialSpecificationInput!]!) { workMasters: addWorkMaster(input: $workMasters, upsert: true) { numUids } specifications: addMaterialSpecification(input: $specifications, upsert: true) { numUids } }",
+  "variables": {
+    "workMasters": [
+      {
+        "id": "mix-dough",
+        "label": "Mix dough",
+        "equipmentClass": {
+          "id": "mixer"
+        }
+      },
+      {
+        "id": "bake-bread",
+        "label": "Bake bread",
+        "equipmentClass": {
+          "id": "oven"
+        }
+      }
+    ],
+    "specifications": [
+      {
+        "id": "mix-dough-flour",
+        "workMaster": {
+          "id": "mix-dough"
+        },
+        "materialDefinition": {
+          "id": "flour"
+        },
+        "materialUse": "Consumed",
+        "quantity": 0.5,
+        "unitOfMeasure": "kg"
+      },
+      {
+        "id": "mix-dough-water",
+        "workMaster": {
+          "id": "mix-dough"
+        },
+        "materialDefinition": {
+          "id": "water"
+        },
+        "materialUse": "Consumed",
+        "quantity": 0.35,
+        "unitOfMeasure": "kg"
+      },
+      {
+        "id": "mix-dough-yeast",
+        "workMaster": {
+          "id": "mix-dough"
+        },
+        "materialDefinition": {
+          "id": "yeast"
+        },
+        "materialUse": "Consumed",
+        "quantity": 0.01,
+        "unitOfMeasure": "kg"
+      },
+      {
+        "id": "mix-dough-dough",
+        "workMaster": {
+          "id": "mix-dough"
+        },
+        "materialDefinition": {
+          "id": "dough"
+        },
+        "materialUse": "Produced",
+        "quantity": 0.86,
+        "unitOfMeasure": "kg"
+      },
+      {
+        "id": "bake-bread-dough",
+        "workMaster": {
+          "id": "bake-bread"
+        },
+        "materialDefinition": {
+          "id": "dough"
+        },
+        "materialUse": "Consumed",
+        "quantity": 0.86,
+        "unitOfMeasure": "kg"
+      },
+      {
+        "id": "bake-bread-bread",
+        "workMaster": {
+          "id": "bake-bread"
+        },
+        "materialDefinition": {
+          "id": "bread"
+        },
+        "materialUse": "Produced",
+        "quantity": 1,
+        "unitOfMeasure": "loaf"
+      }
+    ]
+  }
+}
