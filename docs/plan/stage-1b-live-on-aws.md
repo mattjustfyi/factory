@@ -15,6 +15,7 @@ Dgraph isn't deployed to AWS in this stage. The stage proves the server, the dom
 ### Decided
 
 - **Terraform makes the AWS pieces.** The SSH key pair, security group, server and Elastic IP are Terraform files in `deploy/aws/`, so `terraform plan` shows what would change and `terraform destroy` tears it all down. Terraform rather than OpenTofu because it's what job ads ask for; the files would be the same in either. AWS credentials come from your AWS login on the Mac (`~/.aws/`), never from the files.
+- **Its own AWS account.** The factory runs in a `factory` member account in your existing AWS organization, not in the management account or alongside another project. Its bill is separate, an account-wide budget covers only the factory, and closing the account removes everything. You sign in through the organization's IAM Identity Center portal, with a `factory` profile in the AWS CLI. In your own checkout, an untracked `.envrc` (`export AWS_PROFILE=factory`) makes direnv pick the profile; the scripts take it from the settings file, so they work without direnv.
 - **The Terraform state file is never committed.** `terraform.tfstate` (and its `.backup`) records everything Terraform made, in plain text: account ID, IPs, resource IDs. It stays on the Mac and is gitignored, along with the `.terraform/` folder. If it's lost, Terraform forgets what it made and the clean-up is by hand in the console.
 - **DNS stays at Namecheap.** You add one A record by hand in Namecheap for the subdomain, pointing at the Elastic IP. Terraform doesn't manage DNS. Because the record lives outside Terraform, delete it by hand if the Elastic IP is ever released: a record left pointing at an IP AWS has handed to someone else would show their server at your subdomain.
 - **Nothing specific to you goes in the repo.** No subdomain, region, AWS account ID, IP addresses, email address or SSH key. They live in one untracked settings file, `deploy/aws/settings.env`, which is gitignored. The repo has `deploy/aws/settings.env.example` with placeholder values (`factory.example.com`), and the README uses the placeholders too. A small wrapper passes the settings to Terraform (as `TF_VAR_…` variables) and fills the domain into the Kubernetes files when deploying.
@@ -32,7 +33,7 @@ Dgraph isn't deployed to AWS in this stage. The stage proves the server, the dom
 - **k3s as it comes.** Keep Traefik (ingress) and local-path storage, both bundled. On one server, k3s's built-in load balancer simply binds 80 and 443 on the host, which is what we want.
 - **Placeholder page.** A plain `nginx` pod serving one static HTML page from a ConfigMap, with a Service and an Ingress. It's replaced by the web app in stage 2.
 - **AWS overlay.** `deploy/k8s/aws/` gets the placeholder and the ingress. It doesn't include the base (Dgraph) yet: stage 1c adds it.
-- **Billing alert.** An AWS Budgets monthly cost budget (say $60) that emails you at 80% actual and 100% forecast. Set up by hand in the console, first, before the server exists. Budgets is account-wide rather than part of this project, so it isn't in Terraform.
+- **Billing alert.** An AWS Budgets monthly cost budget (say $60) that emails you at 80% actual and 100% forecast. Set up by hand in the console, first, before the server exists. It lives in the factory account, so it covers only the factory. Made by hand rather than in Terraform, so `terraform destroy` can't remove it.
 - **Let's Encrypt staging first.** Request a certificate from Let's Encrypt's staging server, check it works, then switch to production. Production has strict rate limits, and a broken setup can lock you out for a week. The email Let's Encrypt sends expiry notices to comes from the settings file.
 - **Start and stop.** `scripts/aws-start.sh` and `scripts/aws-stop.sh` wrap `aws ec2 start-instances` and `stop-instances`, finding the instance by its tag. An automatic nightly stop can come later if it's easy to forget.
 
@@ -40,8 +41,8 @@ Dgraph isn't deployed to AWS in this stage. The stage proves the server, the dom
 
 | File | What it is |
 | --- | --- |
-| `.gitignore` | `deploy/aws/settings.env`, `*.tfstate`, `*.tfstate.*`, `.terraform/`, `*.tfvars` (the repo has no `.gitignore` yet) |
-| `deploy/aws/settings.env.example` | Placeholder settings: domain, region, your IP for SSH, path to your SSH public key, Let's Encrypt email. Copy to `settings.env` and fill in |
+| `.gitignore` | `.envrc` (already there), `deploy/aws/settings.env`, `*.tfstate`, `*.tfstate.*`, `.terraform/`, `*.tfvars` |
+| `deploy/aws/settings.env.example` | Placeholder settings: AWS CLI profile, domain, region, your IP for SSH, path to your SSH public key, Let's Encrypt email. Copy to `settings.env` and fill in |
 | `deploy/aws/*.tf` | Terraform: AWS provider (pinned), variables, SSH key pair, security group, instance, Elastic IP, and outputs (the IP, the SSH command) |
 | `deploy/aws/.terraform.lock.hcl` | Terraform's record of exact provider versions. Committed, as Terraform recommends; it holds nothing personal |
 | `deploy/aws/k3s-install.sh` | Installs k3s on the server, pinned to a version. Passed as the instance's user data, or run over SSH |
@@ -58,7 +59,7 @@ Before each commit in this stage, check the diff for anything personal: the doma
 
 ## Steps
 
-1. **Billing alert.** Create the budget in the console and check the confirmation email arrives.
+1. ✅ **Account and billing alert.** Create the `factory` member account in the organization, give yourself access to it in IAM Identity Center, and make the `factory` CLI profile with `aws configure sso`. Check `aws sts get-caller-identity` shows the factory account. Create the budget in the factory account and check it appears in the Budgets list with both alerts. (An email-only budget sends no confirmation email.)
 2. **Settings and `.gitignore`.** Write `.gitignore` and `settings.env.example`. Fill in your own `settings.env` and check `git status` doesn't list it.
 3. **Server.** Write the Terraform files. Install Terraform (latest v1.17.3, AWS provider v6.75.0, both checked 2026-12-19), then `terraform init`, `plan` and `apply` through `aws-tf.sh`. Check `git status` doesn't list the state file. SSH in.
 4. **DNS.** Add the A record at Namecheap. Check it resolves with `dig`.
@@ -91,7 +92,7 @@ Small, hands-on parts, each about 10–20 minutes:
 - **Let's Encrypt needs port 80.** The HTTP-01 challenge comes in on port 80, so it must stay open even after the redirect to HTTPS.
 - **The subdomain is public anyway.** Every Let's Encrypt certificate is published in public Certificate Transparency logs, so scanners find the subdomain within minutes. Keeping it out of the repo stops the code being linked to the server, but the real protection is that nothing except the web page is exposed.
 - **Stopped still costs a little.** The Elastic IP (about $3.60 a month) and the disk are charged while the server is stopped. Running all the time is roughly $55–60 a month plus tax; check the t4g.large price for your region on the EC2 pricing page.
-- **Tearing down for good.** `terraform destroy` removes the server and the Elastic IP. Then delete the A record at Namecheap by hand.
+- **Tearing down for good.** `terraform destroy` removes the server and the Elastic IP. Then delete the A record at Namecheap by hand. Closing the factory account removes anything left over.
 - **Images must be arm64.** Every image the cluster pulls needs an arm64 build. nginx, Dgraph, Redpanda and Restate all have one; your own Go images get built for arm64 from stage 2.
 
 ## Out of scope for this stage
