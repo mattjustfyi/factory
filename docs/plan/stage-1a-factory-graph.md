@@ -96,7 +96,7 @@ The seed mutations use `upsert: true`, so loading twice doesn't create duplicate
 4. ✅ **Schema.** Write `graph/schema.graphql` and post it through a port-forward.
 5. ✅ **Seed.** Write the seed files and `graph-load.sh`. Load, then load again to check nothing doubles.
 6. ✅ **Queries.** Write the example queries and run them.
-7. **Persistence.** Delete the Dgraph pod, let the StatefulSet recreate it, rerun the queries.
+7. ✅ **Persistence.** Delete the Dgraph pod, let the StatefulSet recreate it, rerun the queries.
 8. **Reset.** Write `graph-reset.sh` and check a reset ends in the same state as a fresh load.
 9. **Docs.** README section on running it locally.
 
@@ -126,6 +126,7 @@ These go in `graph/queries/` and are the "done when" check.
 - **Schema changes aren't migrations.** Posting a new GraphQL schema replaces the old one but leaves existing data in place. Renaming or retyping a field leaves the old data behind under the old name. While the schema is settling, reset and reload rather than patching.
 - **Admin access from outside the pod.** The standalone image's start script (`/run.sh`) sets `DGRAPH_ALPHA_SECURITY='whitelist=0.0.0.0/0'`, so admin operations are allowed from any address. Port-forwarding works, and so does any pod in the cluster: another reason Dgraph must never be exposed.
 - **Extra Alpha flags.** `/run.sh` just runs `dgraph zero &` then `dgraph alpha`, and Alpha reads any flag from a `DGRAPH_ALPHA_<FLAG>` environment variable. So stage 7 can turn on CDC with an env var on the pod, e.g. `DGRAPH_ALPHA_CDC='kafka=redpanda:9092'` (v25.5.1 still has the `--cdc` superflag). No need to leave the standalone image. The one flag you can't set this way is `--security`, because `/run.sh` overwrites it.
+- **Slow, unclean shutdown.** `/run.sh` is a bash script running as the container's main process, and it doesn't pass SIGTERM on to Zero and Alpha. Deleting the pod waits the full 30-second grace period, then Kubernetes kills it and the old pod shows `Error`. Dgraph recovers from its write-ahead log on start, so the data survives (checked in step 7), but every restart is a crash. If it starts to matter, replace `/run.sh` with a start command that passes SIGTERM on and sets `DGRAPH_ALPHA_SECURITY` itself.
 - **Image.** `dgraph/standalone:v25.5.1` is built for both linux/amd64 and linux/arm64.
 - **Memory.** The EC2 server has 8 GB shared with Redpanda, Restate and the Go services. Give Dgraph a limit around 2 GB from the start, so local runs show early whether that's enough.
 - **kind data is throwaway.** `kind delete cluster` deletes the volume too. Anything that matters lives in `graph/`, not in the database.
