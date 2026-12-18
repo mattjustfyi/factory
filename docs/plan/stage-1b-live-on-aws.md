@@ -8,7 +8,7 @@ One small ARM server on AWS running k3s, reachable at your subdomain over HTTPS,
 
 **Done when:** the placeholder page loads over HTTPS at your subdomain with a valid Let's Encrypt certificate, `http://` redirects to `https://`, and the only open ports are 80 and 443 (plus SSH from your IP).
 
-Dgraph isn't deployed to AWS in this stage. The stage proves the server, the domain and HTTPS. Stage 2 is the first to deploy the factory there.
+Dgraph isn't deployed to AWS in this stage. The stage proves the server, the domain and HTTPS. Stage 1c is the first to deploy the factory there, starting with Dgraph.
 
 ## Decisions
 
@@ -35,7 +35,7 @@ Dgraph isn't deployed to AWS in this stage. The stage proves the server, the dom
 - **Reaching the cluster from the Mac.** Copy k3s's kubeconfig to the Mac, pointed at `https://127.0.0.1:6443`, and open the API with `ssh -L 6443:localhost:6443`. Then `kubectl` works from the Mac as it does with kind, with a separate context name (`factory-aws`).
 - **k3s as it comes.** Keep Traefik (ingress) and local-path storage, both bundled. Drop servicelb only if it gets in the way: on one server it simply binds 80 and 443 on the host, which is what we want.
 - **Placeholder page.** A plain `nginx` pod serving one static HTML page from a ConfigMap, with a Service and an Ingress. It's replaced by the web app in stage 2.
-- **AWS overlay.** `deploy/k8s/aws/` gets the placeholder and the ingress. It doesn't include the base (Dgraph) yet: stage 2 adds it.
+- **AWS overlay.** `deploy/k8s/aws/` gets the placeholder and the ingress. It doesn't include the base (Dgraph) yet: stage 1c adds it.
 - **Billing alert.** An AWS Budgets monthly cost budget (say $60) that emails you at 80% actual and 100% forecast. Set up first, before the server exists.
 - **Let's Encrypt staging first.** Request a certificate from Let's Encrypt's staging server, check it works, then switch to production. Production has strict rate limits, and a broken setup can lock you out for a week.
 
@@ -80,7 +80,7 @@ Small, hands-on parts, each about 10–20 minutes:
 
 ## Things to know
 
-- **Dgraph must never be on the ingress.** It has no login and `/admin` can drop everything (see stage 1a). When stage 2 brings it to AWS, it stays a ClusterIP service, reached only through `kubectl port-forward` over the tunnel.
+- **Dgraph must never be on the ingress.** It has no login and `/admin` can drop everything (see stage 1a). When stage 1c brings it to AWS, it stays a ClusterIP service, reached only through `kubectl port-forward` over the tunnel.
 - **The Kubernetes API stays closed.** Opening 6443 to the internet, even with k3s's client certificates, is a common way clusters get attacked. The tunnel costs one extra command.
 - **Ubuntu updates.** Turn on unattended security upgrades. A reboot now and then restarts k3s and every pod, which is fine for this project.
 - **Let's Encrypt needs port 80.** The HTTP-01 challenge comes in on port 80, so it must stay open even after the redirect to HTTPS.
@@ -89,6 +89,6 @@ Small, hands-on parts, each about 10–20 minutes:
 
 ## Out of scope for this stage
 
-- Deploying Dgraph or the graph data to AWS (stage 2).
+- Deploying Dgraph or the graph data to AWS (stage 1c).
 - Pushing images to a registry (stage 2).
 - Backups, monitoring (stage 13), more than one server, and automatic deploys from GitHub.
