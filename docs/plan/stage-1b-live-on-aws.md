@@ -60,7 +60,7 @@ Before each commit in this stage, check the diff for anything personal: the doma
 ## Steps
 
 1. ✅ **Account and billing alert.** Create the `factory` member account in the organization, give yourself access to it in IAM Identity Center, and make the `factory` CLI profile with `aws configure sso`. Check `aws sts get-caller-identity` shows the factory account. Create the budget in the factory account and check it appears in the Budgets list with both alerts. (An email-only budget sends no confirmation email.)
-2. **Settings and `.gitignore`.** Write `.gitignore` and `settings.env.example`. Fill in your own `settings.env` and check `git status` doesn't list it.
+2. ✅ **Settings and `.gitignore`.** Write `.gitignore` and `settings.env.example`. Fill in your own `settings.env` and check `git status` doesn't list it.
 3. **Server.** Write the Terraform files. Install Terraform (latest v1.17.3, AWS provider v6.75.0, both checked 2026-12-19), then `terraform init`, `plan` and `apply` through `aws-tf.sh`. Check `git status` doesn't list the state file. SSH in.
 4. **DNS.** Add the A record at Namecheap. Check it resolves with `dig`.
 5. **k3s.** Install k3s (latest v1.37.4+k3s1, checked 2026-12-19; same Kubernetes minor as kind's v1.37) with `k3s-install.sh`. Copy the kubeconfig to the Mac, open the tunnel, and check `kubectl get nodes` from the Mac.

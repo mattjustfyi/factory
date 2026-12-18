@@ -1,2 +1,11 @@
 # direnv settings, local to each machine
 .envrc
+
+# Settings specific to you: domain, region, IPs, email (see settings.env.example)
+deploy/aws/settings.env
+
+# Terraform state records account IDs, IPs and resource IDs in plain text
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
