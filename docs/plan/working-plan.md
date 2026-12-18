@@ -122,6 +122,8 @@ Detailed plan: [stage-1a-factory-graph.md](stage-1a-factory-graph.md)
 
 ### Stage 1b: live on AWS
 
+Detailed plan: [stage-1b-live-on-aws.md](stage-1b-live-on-aws.md)
+
 - One EC2 server (ARM, 8 GB memory) running k3s, a fixed IP, your subdomain pointing at it, HTTPS from Let’s Encrypt, and a placeholder page. Firewall open only for web traffic, plus SSH from your own IP.
 - Set an AWS billing alert.
 - **Done when:** the placeholder page loads over HTTPS at your subdomain.
