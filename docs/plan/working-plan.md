@@ -125,7 +125,7 @@ Detailed plan: [stage-1a-factory-graph.md](stage-1a-factory-graph.md)
 Detailed plan: [stage-1b-live-on-aws.md](stage-1b-live-on-aws.md)
 
 - One EC2 server (ARM, 8 GB memory) running k3s, a fixed IP, your subdomain pointing at it, HTTPS from Let’s Encrypt, and a placeholder page. Firewall open only for web traffic, plus SSH from your own IP.
-- Set an AWS billing alert.
+- ✅ Set an AWS billing alert, in a separate AWS account for the factory.
 - The AWS pieces are made with Terraform, HTTPS certificates come from cert-manager, and the server is stopped when not in use. The subdomain, region and anything else specific to you live in an untracked settings file, never in the repo.
 - **Done when:** the placeholder page loads over HTTPS at your subdomain.
 
