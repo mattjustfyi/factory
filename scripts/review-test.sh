@@ -4,6 +4,6 @@ set -euo pipefail
 
 # Print how many lines each file passed in has.
 for f in "$@"; do
-  lines=$(wc -l < "$f")
+  lines=$(wc -l < "$file")
   echo "$f: $lines lines"
 done
