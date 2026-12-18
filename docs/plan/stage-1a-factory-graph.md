@@ -1,4 +1,4 @@
-# Stage 1a: the factory in a graph
+# ✅ Stage 1a: the factory in a graph
 
 Dec 17, 2026 · detailed plan for stage 1a of the [working plan](working-plan.md)
 
@@ -98,7 +98,7 @@ The seed mutations use `upsert: true`, so loading twice doesn't create duplicate
 6. ✅ **Queries.** Write the example queries and run them.
 7. ✅ **Persistence.** Delete the Dgraph pod, let the StatefulSet recreate it, rerun the queries.
 8. ✅ **Reset.** Write `graph-reset.sh` and check a reset ends in the same state as a fresh load.
-9. **Docs.** README section on running it locally.
+9. ✅ **Docs.** README section on running it locally.
 
 ## What you'll try yourself
 
