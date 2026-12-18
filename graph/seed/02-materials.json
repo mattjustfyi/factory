@@ -1,0 +1,61 @@
+{
+  "query": "mutation SeedMaterials($materials: [AddMaterialDefinitionInput!]!, $lots: [AddMaterialLotInput!]!) { materials: addMaterialDefinition(input: $materials, upsert: true) { numUids } lots: addMaterialLot(input: $lots, upsert: true) { numUids } }",
+  "variables": {
+    "materials": [
+      {
+        "id": "flour",
+        "label": "Flour",
+        "baseUnitOfMeasure": "kg"
+      },
+      {
+        "id": "water",
+        "label": "Water",
+        "baseUnitOfMeasure": "kg"
+      },
+      {
+        "id": "yeast",
+        "label": "Yeast",
+        "baseUnitOfMeasure": "kg"
+      },
+      {
+        "id": "dough",
+        "label": "Dough",
+        "baseUnitOfMeasure": "kg"
+      },
+      {
+        "id": "bread",
+        "label": "Bread",
+        "baseUnitOfMeasure": "loaf"
+      }
+    ],
+    "lots": [
+      {
+        "id": "flour-lot-0001",
+        "materialDefinition": {
+          "id": "flour"
+        },
+        "quantity": 5000,
+        "unitOfMeasure": "kg",
+        "status": "Available"
+      },
+      {
+        "id": "water-lot-0001",
+        "materialDefinition": {
+          "id": "water"
+        },
+        "quantity": 3500,
+        "unitOfMeasure": "kg",
+        "status": "Available"
+      },
+      {
+        "id": "yeast-lot-0001",
+        "materialDefinition": {
+          "id": "yeast"
+        },
+        "quantity": 100,
+        "unitOfMeasure": "kg",
+        "status": "Available"
+      }
+    ]
+  }
+}

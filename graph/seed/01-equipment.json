@@ -1,0 +1,202 @@
+{
+  "query": "mutation SeedEquipment($classes: [AddEquipmentClassInput!]!, $classProperties: [AddEquipmentClassPropertyInput!]!, $site: [AddEquipmentInput!]!, $lines: [AddEquipmentInput!]!, $machines: [AddEquipmentInput!]!, $properties: [AddEquipmentPropertyInput!]!) { classes: addEquipmentClass(input: $classes, upsert: true) { numUids } classProperties: addEquipmentClassProperty(input: $classProperties, upsert: true) { numUids } site: addEquipment(input: $site, upsert: true) { numUids } lines: addEquipment(input: $lines, upsert: true) { numUids } machines: addEquipment(input: $machines, upsert: true) { numUids } properties: addEquipmentProperty(input: $properties, upsert: true) { numUids } }",
+  "variables": {
+    "classes": [
+      {
+        "id": "mixer",
+        "label": "Mixer"
+      },
+      {
+        "id": "oven",
+        "label": "Oven"
+      }
+    ],
+    "classProperties": [
+      {
+        "id": "mixer-state",
+        "label": "state",
+        "equipmentClass": {
+          "id": "mixer"
+        },
+        "dataType": "string"
+      },
+      {
+        "id": "mixer-jobOrder",
+        "label": "jobOrder",
+        "equipmentClass": {
+          "id": "mixer"
+        },
+        "dataType": "string"
+      },
+      {
+        "id": "oven-state",
+        "label": "state",
+        "equipmentClass": {
+          "id": "oven"
+        },
+        "dataType": "string"
+      },
+      {
+        "id": "oven-jobOrder",
+        "label": "jobOrder",
+        "equipmentClass": {
+          "id": "oven"
+        },
+        "dataType": "string"
+      }
+    ],
+    "site": [
+      {
+        "id": "bakery",
+        "label": "Bakery",
+        "equipmentLevel": "Site"
+      }
+    ],
+    "lines": [
+      {
+        "id": "line-1",
+        "label": "Line 1",
+        "equipmentLevel": "ProductionLine",
+        "parent": {
+          "id": "bakery"
+        }
+      },
+      {
+        "id": "line-2",
+        "label": "Line 2",
+        "equipmentLevel": "ProductionLine",
+        "parent": {
+          "id": "bakery"
+        }
+      }
+    ],
+    "machines": [
+      {
+        "id": "mixer-1",
+        "label": "Mixer 1",
+        "equipmentLevel": "WorkUnit",
+        "parent": {
+          "id": "line-1"
+        },
+        "equipmentClass": {
+          "id": "mixer"
+        }
+      },
+      {
+        "id": "oven-1",
+        "label": "Oven 1",
+        "equipmentLevel": "WorkUnit",
+        "parent": {
+          "id": "line-1"
+        },
+        "equipmentClass": {
+          "id": "oven"
+        }
+      },
+      {
+        "id": "mixer-2",
+        "label": "Mixer 2",
+        "equipmentLevel": "WorkUnit",
+        "parent": {
+          "id": "line-2"
+        },
+        "equipmentClass": {
+          "id": "mixer"
+        }
+      },
+      {
+        "id": "oven-2",
+        "label": "Oven 2",
+        "equipmentLevel": "WorkUnit",
+        "parent": {
+          "id": "line-2"
+        },
+        "equipmentClass": {
+          "id": "oven"
+        }
+      }
+    ],
+    "properties": [
+      {
+        "id": "mixer-1-state",
+        "equipment": {
+          "id": "mixer-1"
+        },
+        "classProperty": {
+          "id": "mixer-state"
+        },
+        "value": "idle"
+      },
+      {
+        "id": "mixer-1-jobOrder",
+        "equipment": {
+          "id": "mixer-1"
+        },
+        "classProperty": {
+          "id": "mixer-jobOrder"
+        },
+        "value": ""
+      },
+      {
+        "id": "oven-1-state",
+        "equipment": {
+          "id": "oven-1"
+        },
+        "classProperty": {
+          "id": "oven-state"
+        },
+        "value": "idle"
+      },
+      {
+        "id": "oven-1-jobOrder",
+        "equipment": {
+          "id": "oven-1"
+        },
+        "classProperty": {
+          "id": "oven-jobOrder"
+        },
+        "value": ""
+      },
+      {
+        "id": "mixer-2-state",
+        "equipment": {
+          "id": "mixer-2"
+        },
+        "classProperty": {
+          "id": "mixer-state"
+        },
+        "value": "idle"
+      },
+      {
+        "id": "mixer-2-jobOrder",
+        "equipment": {
+          "id": "mixer-2"
+        },
+        "classProperty": {
+          "id": "mixer-jobOrder"
+        },
+        "value": ""
+      },
+      {
+        "id": "oven-2-state",
+        "equipment": {
+          "id": "oven-2"
+        },
+        "classProperty": {
+          "id": "oven-state"
+        },
+        "value": "idle"
+      },
+      {
+        "id": "oven-2-jobOrder",
+        "equipment": {
+          "id": "oven-2"
+        },
+        "classProperty": {
+          "id": "oven-jobOrder"
+        },
+        "value": ""
+      }
+    ]
+  }
+}
