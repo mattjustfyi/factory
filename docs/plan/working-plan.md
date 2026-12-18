@@ -171,3 +171,9 @@ After stage 3, the next step is to connect the two halves: install Restate, have
 14. Extras: QuestDB for oven temperatures, a "which flour went into this bread?" trace query, a separate fake ERP, crash a pod mid-order to watch Restate recover.
 
 This list will change once you start building.
+
+## Additional ideas
+
+Low priority, not planned. Pick one up only if there's time once the stages above are done.
+
+- **ArgoCD.** Deploy the factory from Git with ArgoCD instead of running `helm` by hand. ArgoCD runs in the cluster, watches a Git repository and applies the Helm charts itself whenever the settings change. The data hub's deployment wizard marks ArgoCD as its preferred way to deploy, though its main install docs use plain Helm. Fits after the Go services become a Helm chart.
