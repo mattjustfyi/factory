@@ -1,0 +1,28 @@
+# The factory layout: the site, its lines, and each line's machines with
+# their class and current readings.
+query FactoryLayout {
+  queryEquipment(filter: { equipmentLevel: { eq: Site } }) {
+    id
+    label
+    children {
+      id
+      label
+      equipmentLevel
+      children {
+        id
+        label
+        equipmentLevel
+        equipmentClass {
+          id
+          label
+        }
+        properties {
+          classProperty {
+            label
+          }
+          value
+        }
+      }
+    }
+  }
+}

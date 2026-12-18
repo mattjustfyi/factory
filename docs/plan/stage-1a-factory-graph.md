@@ -95,7 +95,7 @@ The seed mutations use `upsert: true`, so loading twice doesn't create duplicate
 3. ✅ **Dgraph.** Write the namespace, StatefulSet, Service and kustomization files. Apply them and wait for the pod to be ready.
 4. ✅ **Schema.** Write `graph/schema.graphql` and post it through a port-forward.
 5. ✅ **Seed.** Write the seed files and `graph-load.sh`. Load, then load again to check nothing doubles.
-6. **Queries.** Write the example queries and run them.
+6. ✅ **Queries.** Write the example queries and run them.
 7. **Persistence.** Delete the Dgraph pod, let the StatefulSet recreate it, rerun the queries.
 8. **Reset.** Write `graph-reset.sh` and check a reset ends in the same state as a fresh load.
 9. **Docs.** README section on running it locally.
