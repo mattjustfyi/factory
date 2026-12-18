@@ -40,7 +40,7 @@ Dgraph isn't deployed to AWS in this stage. The stage proves the server, the dom
 
 | File | What it is |
 | --- | --- |
-| `.gitignore` | `deploy/aws/settings.env`, `*.tfstate`, `*.tfstate.*`, `.terraform/`, `*.tfvars` (the repo has no `.gitignore` yet) |
+| `.gitignore` | `.envrc` (already there), `deploy/aws/settings.env`, `*.tfstate`, `*.tfstate.*`, `.terraform/`, `*.tfvars` |
 | `deploy/aws/settings.env.example` | Placeholder settings: domain, region, your IP for SSH, path to your SSH public key, Let's Encrypt email. Copy to `settings.env` and fill in |
 | `deploy/aws/*.tf` | Terraform: AWS provider (pinned), variables, SSH key pair, security group, instance, Elastic IP, and outputs (the IP, the SSH command) |
 | `deploy/aws/.terraform.lock.hcl` | Terraform's record of exact provider versions. Committed, as Terraform recommends; it holds nothing personal |
