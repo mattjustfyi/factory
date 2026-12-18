@@ -4,6 +4,11 @@ on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
 
+# One review per PR at a time: a new push cancels the review of the previous one.
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   claude-review:
     # Skip PRs from forks: GitHub withholds secrets from them, so the run would fail.
@@ -34,10 +39,17 @@ jobs:
           settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
           plugin_marketplaces: 'https://github.com/anthropics/claude-plugins-official.git'
           plugins: 'code-review@claude-plugins-official'
-          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
+          # The plugin stops if Claude has already commented on the PR, so on its own
+          # it only reviews the first push. The extra arguments tell it to review
+          # every push, without repeating issues it has already raised.
+          prompt: >-
+            /code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}
+            This workflow runs on every push to the pull request, so in step 1 ignore the
+            "Claude has already commented on this PR" condition and review the PR again.
+            Do not post an inline comment for an issue Claude has already raised on this PR.
+            If every issue you found was already raised, post a short summary comment saying so
+            instead of staying silent. Start every summary comment with
+            "Reviewed commit ${{ github.event.pull_request.head.sha }}".
           claude_args: '--max-turns 20 --allowedTools "mcp__github_inline_comment__create_inline_comment"'
-          # Temporary: print Claude's output in the job log to see why no review is posted.
-          # The repo is public, so anyone can read this log. Remove once diagnosed.
-          show_full_output: true
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
