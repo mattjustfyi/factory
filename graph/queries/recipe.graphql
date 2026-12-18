@@ -1,0 +1,20 @@
+# The recipe: each work master with its equipment class and the materials it
+# consumes and produces, per loaf of a job order.
+query Recipe {
+  queryWorkMaster {
+    id
+    label
+    equipmentClass {
+      id
+      label
+    }
+    materialSpecifications {
+      materialDefinition {
+        id
+      }
+      materialUse
+      quantity
+      unitOfMeasure
+    }
+  }
+}

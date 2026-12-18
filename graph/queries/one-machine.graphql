@@ -1,0 +1,22 @@
+# One machine: mixer-1 with its line, class and current readings.
+query OneMachine {
+  getEquipment(id: "mixer-1") {
+    id
+    label
+    parent {
+      id
+      label
+    }
+    equipmentClass {
+      id
+      label
+    }
+    properties {
+      classProperty {
+        label
+        dataType
+      }
+      value
+    }
+  }
+}

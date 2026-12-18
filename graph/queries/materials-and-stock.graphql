@@ -1,0 +1,15 @@
+# Materials and stock: every material definition with its lots and
+# quantities.
+query MaterialsAndStock {
+  queryMaterialDefinition {
+    id
+    label
+    baseUnitOfMeasure
+    lots {
+      id
+      quantity
+      unitOfMeasure
+      status
+    }
+  }
+}
