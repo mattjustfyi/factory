@@ -111,7 +111,7 @@ The mini ISA-95 service and the workflows can live in one Go program at first. S
 
 These are horizontal slices: each adds one layer and ends with something you can see.
 
-### Stage 1a: the factory in a graph
+### ✅ Stage 1a: the factory in a graph
 
 Detailed plan: [stage-1a-factory-graph.md](stage-1a-factory-graph.md)
 
