@@ -1,2 +1,13 @@
 # direnv settings, local to each machine
 .envrc
+
+# Settings live in ~/.config/factory/, outside the repo. This catches a copy
+# left here by mistake.
+settings.env
+
+# Terraform state lives in ~/.config/factory/ too. These catch stray copies:
+# state records account IDs, IPs and resource IDs in plain text
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
