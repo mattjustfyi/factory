@@ -41,8 +41,7 @@ export TF_VAR_region="$AWS_REGION"
 export TF_VAR_ssh_allowed_cidr="$SSH_ALLOWED_CIDR"
 TF_VAR_ssh_public_key="$(<"$key_path")"
 export TF_VAR_ssh_public_key
-# The private key sits next to the public one, without the .pub. Kept as
-# written in the settings (with ~), so the output has no home folder in it.
+# The private key sits next to the public one, without the .pub.
 export TF_VAR_ssh_private_key_path="${SSH_PUBLIC_KEY_PATH%.pub}"
 
 # Terraform's working folder (the downloaded provider) lives outside the repo

@@ -28,7 +28,7 @@ resource "aws_security_group" "factory" {
 
 resource "aws_vpc_security_group_ingress_rule" "http" {
   security_group_id = aws_security_group.factory.id
-  description       = "HTTP, needed for Let's Encrypt and the redirect"
+  description       = "HTTP, for Lets Encrypt and the redirect to HTTPS"
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
@@ -46,7 +46,7 @@ resource "aws_vpc_security_group_ingress_rule" "https" {
 
 resource "aws_vpc_security_group_ingress_rule" "ssh" {
   security_group_id = aws_security_group.factory.id
-  description       = "SSH from the developer's address only"
+  description       = "SSH from the developer address only"
   ip_protocol       = "tcp"
   from_port         = 22
   to_port           = 22
