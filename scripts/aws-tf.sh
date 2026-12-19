@@ -8,6 +8,10 @@
 # Usage: scripts/aws-tf.sh init|plan|apply|output|destroy [terraform args...]
 set -euo pipefail
 
+# The state and Terraform's working folder record the server's IP and the
+# account ID, so keep everything this script creates readable only by you.
+umask 077
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SETTINGS="${FACTORY_SETTINGS:-$HOME/.config/factory/settings.env}"
 CONFIG_DIR="$(dirname "$SETTINGS")"
@@ -18,6 +22,8 @@ if [[ ! -f "$SETTINGS" ]]; then
   exit 1
 fi
 
+# The settings file is run as shell code, so only point this at a file you
+# wrote yourself.
 set -a
 # shellcheck source=/dev/null
 source "$SETTINGS"
