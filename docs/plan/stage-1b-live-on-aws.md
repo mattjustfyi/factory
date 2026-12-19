@@ -15,13 +15,14 @@ Dgraph isn't deployed to AWS in this stage. The stage proves the server, the dom
 ### Decided
 
 - **Terraform makes the AWS pieces.** The SSH key pair, security group, server and Elastic IP are Terraform files in `deploy/aws/`, so `terraform plan` shows what would change and `terraform destroy` tears it all down. Terraform rather than OpenTofu because it's what job ads ask for; the files would be the same in either. AWS credentials come from your AWS login on the Mac (`~/.aws/`), never from the files.
-- **Its own AWS account.** The factory runs in a `factory` member account in your existing AWS organization, not in the management account or alongside another project. Its bill is separate, an account-wide budget covers only the factory, and closing the account removes everything. You sign in through the organization's IAM Identity Center portal, with a `factory` profile in the AWS CLI. In your own checkout, an untracked `.envrc` (`export AWS_PROFILE=factory`) makes direnv pick the profile; the scripts take it from the settings file, so they work without direnv.
-- **The Terraform state file is never committed.** `terraform.tfstate` (and its `.backup`) records everything Terraform made, in plain text: account ID, IPs, resource IDs. It stays on the Mac and is gitignored, along with the `.terraform/` folder. If it's lost, Terraform forgets what it made and the clean-up is by hand in the console.
+- **Its own AWS account.** The factory runs in a `factory` member account in your existing AWS organization, not in the management account or alongside another project. Its bill is separate, an account-wide budget covers only the factory, and closing the account removes everything. You sign in through the organization's IAM Identity Center portal, with a `factory` profile in the AWS CLI. The scripts take the profile from the settings file, so nothing else needs setting.
+- **The Terraform state file lives outside the repo.** `terraform.tfstate` (and its `.backup`) records everything Terraform made, in plain text: account ID, IPs, resource IDs. It goes in `~/.config/factory/`, next to the settings, so every checkout and worktree uses the same one and removing a worktree can't delete it. `aws-tf.sh` points Terraform's local backend there, and puts Terraform's working folder (the downloaded AWS provider, normally `.terraform/`) in `~/.config/factory/` too. The repo's `.gitignore` still lists the state and `.terraform/` to catch stray copies. If the state is lost, Terraform forgets what it made and the clean-up is by hand in the console.
 - **DNS stays at Namecheap.** You add one A record by hand in Namecheap for the subdomain, pointing at the Elastic IP. Terraform doesn't manage DNS. Because the record lives outside Terraform, delete it by hand if the Elastic IP is ever released: a record left pointing at an IP AWS has handed to someone else would show their server at your subdomain.
-- **Nothing specific to you goes in the repo.** No subdomain, region, AWS account ID, IP addresses, email address or SSH key. They live in one untracked settings file, `deploy/aws/settings.env`, which is gitignored. The repo has `deploy/aws/settings.env.example` with placeholder values (`factory.example.com`), and the README uses the placeholders too. A small wrapper passes the settings to Terraform (as `TF_VAR_…` variables) and fills the domain into the Kubernetes files when deploying.
+- **Nothing specific to you goes in the repo.** No subdomain, region, AWS account ID, IP addresses, email address or SSH key. They live in one settings file outside the repo, `~/.config/factory/settings.env` (or wherever `FACTORY_SETTINGS` points), so every checkout and worktree shares it and it can't be committed by mistake. The repo has `deploy/aws/settings.env.example` with placeholder values (`factory.example.com`), and the README uses the placeholders too. A small wrapper passes the settings to Terraform (as `TF_VAR_…` variables) and fills the domain into the Kubernetes files when deploying.
 - **cert-manager handles HTTPS certificates**, installed from its Helm chart, with Let's Encrypt as the issuer. Certificates are stored in the cluster as Kubernetes secrets, so they survive Traefik restarts and server reboots, and repeated restarts can't use up Let's Encrypt's limits on repeat requests.
 - **Stopped when not in use, for now.** The server is started for a work session and stopped afterwards, which cuts the bill to about $6 a month plus the hours it runs. It switches to always on just before the job application goes in. The Elastic IP and the disk survive a stop, so the domain, k3s and its data come back by themselves.
 - **Region** is set in the settings file, not in the repo.
+- **Credentials are up to the developer.** AWS sign-in, the SSH key and the kubeconfig stay outside the repo folder. How each developer keeps them away from other programs, including AI agents, is their choice; the plan doesn't prescribe a tool.
 
 ### Smaller choices (made here; easy to change)
 
@@ -41,16 +42,16 @@ Dgraph isn't deployed to AWS in this stage. The stage proves the server, the dom
 
 | File | What it is |
 | --- | --- |
-| `.gitignore` | `.envrc` (already there), `deploy/aws/settings.env`, `*.tfstate`, `*.tfstate.*`, `.terraform/`, `*.tfvars` |
-| `deploy/aws/settings.env.example` | Placeholder settings: AWS CLI profile, domain, region, your IP for SSH, path to your SSH public key, Let's Encrypt email. Copy to `settings.env` and fill in |
+| `.gitignore` | `.envrc` (already there), and as a safety net against stray copies: `settings.env`, `*.tfstate`, `*.tfstate.*`, `.terraform/`, `*.tfvars` |
+| `deploy/aws/settings.env.example` | Placeholder settings: AWS CLI profile, domain, region, your IP for SSH, path to your SSH public key, Let's Encrypt email. Copy to `~/.config/factory/settings.env` and fill in |
 | `deploy/aws/*.tf` | Terraform: AWS provider (pinned), variables, SSH key pair, security group, instance, Elastic IP, and outputs (the IP, the SSH command) |
 | `deploy/aws/.terraform.lock.hcl` | Terraform's record of exact provider versions. Committed, as Terraform recommends; it holds nothing personal |
 | `deploy/aws/k3s-install.sh` | Installs k3s on the server, pinned to a version. Passed as the instance's user data, or run over SSH |
 | `deploy/k8s/aws/kustomization.yaml` | The AWS overlay |
 | `deploy/k8s/aws/placeholder.yaml` | nginx Deployment, ConfigMap with the page, Service, Ingress with TLS. Host is `factory.example.com`, replaced from the settings file when deploying |
 | `deploy/k8s/aws/cluster-issuer.yaml` | Let's Encrypt staging and production issuers for cert-manager |
-| `scripts/aws-tf.sh` | Loads `settings.env` and runs Terraform with it |
-| `scripts/aws-deploy.sh` | Loads `settings.env`, fills in the domain and applies the AWS overlay |
+| `scripts/aws-tf.sh` | Loads the settings and runs Terraform with them, keeping its state and working folder in `~/.config/factory/` |
+| `scripts/aws-deploy.sh` | Loads the settings, fills in the domain and applies the AWS overlay |
 | `scripts/aws-tunnel.sh` | Opens the SSH tunnel to the Kubernetes API |
 | `scripts/aws-start.sh`, `scripts/aws-stop.sh` | Start and stop the server |
 | `README.md` | A short section on the settings file, reaching the server, deploying, and starting and stopping it |
@@ -60,8 +61,8 @@ Before each commit in this stage, check the diff for anything personal: the doma
 ## Steps
 
 1. ✅ **Account and billing alert.** Create the `factory` member account in the organization, give yourself access to it in IAM Identity Center, and make the `factory` CLI profile with `aws configure sso`. Check `aws sts get-caller-identity` shows the factory account. Create the budget in the factory account and check it appears in the Budgets list with both alerts. (An email-only budget sends no confirmation email.)
-2. ✅ **Settings and `.gitignore`.** Write `.gitignore` and `settings.env.example`. Fill in your own `settings.env` and check `git status` doesn't list it.
-3. **Server.** Write the Terraform files. Install Terraform (latest v1.17.3, AWS provider v6.75.0, both checked 2026-12-19), then `terraform init`, `plan` and `apply` through `aws-tf.sh`. Check `git status` doesn't list the state file. SSH in.
+2. ✅ **Settings and `.gitignore`.** Write `.gitignore` and `settings.env.example`. Copy the example to `~/.config/factory/settings.env` and fill it in.
+3. **Server.** Write the Terraform files. Install Terraform (latest v1.17.3, AWS provider v6.75.0, both checked 2026-12-19), then `init`, `plan` and `apply` through `aws-tf.sh`, run by you. Check the state file is in `~/.config/factory/` and `git status` lists nothing new. The Elastic IP has `prevent_destroy`, so it can't be removed (and the DNS record broken) without editing the file first. The instance ignores changes to its image after it's made, so a newer Ubuntu image doesn't make Terraform replace the server and wipe its disk. SSH in.
 4. **DNS.** Add the A record at Namecheap. Check it resolves with `dig`.
 5. **k3s.** Install k3s (latest v1.37.4+k3s1, checked 2026-12-19; same Kubernetes minor as kind's v1.37) with `k3s-install.sh`. Copy the kubeconfig to the Mac, open the tunnel, and check `kubectl get nodes` from the Mac.
 6. **Placeholder over HTTP.** Write the AWS overlay with the placeholder and a plain-HTTP ingress. Deploy it with `aws-deploy.sh` and load the page over `http://`.
@@ -87,8 +88,9 @@ Small, hands-on parts, each about 10–20 minutes:
 
 - **Dgraph must never be on the ingress.** It has no login and `/admin` can drop everything (see stage 1a). When stage 1c brings it to AWS, it stays a ClusterIP service, reached only through `kubectl port-forward` over the tunnel.
 - **The Kubernetes API stays closed.** Opening 6443 to the internet, even with k3s's client certificates, is a common way clusters get attacked. The tunnel costs one extra command.
-- **Your IP changes.** Home IPs change now and then. When SSH stops working, update the IP in `settings.env` and run `terraform apply` again.
+- **Your IP changes.** Home IPs change now and then. When SSH stops working, update the IP in your settings file and run `terraform apply` again.
 - **Ubuntu updates.** Turn on unattended security upgrades. A stopped server gets none, so expect it to catch up for a few minutes after a long break. A reboot restarts k3s and every pod, which is fine for this project.
+- **Worktrees share one setup.** Settings and Terraform state are outside the repo, so a new worktree needs nothing copied in. `aws-tf.sh init` downloads nothing new if the provider is already in `~/.config/factory/`.
 - **Let's Encrypt needs port 80.** The HTTP-01 challenge comes in on port 80, so it must stay open even after the redirect to HTTPS.
 - **The subdomain is public anyway.** Every Let's Encrypt certificate is published in public Certificate Transparency logs, so scanners find the subdomain within minutes. Keeping it out of the repo stops the code being linked to the server, but the real protection is that nothing except the web page is exposed.
 - **Stopped still costs a little.** The Elastic IP (about $3.60 a month) and the disk are charged while the server is stopped. Running all the time is roughly $55–60 a month plus tax; check the t4g.large price for your region on the EC2 pricing page.
