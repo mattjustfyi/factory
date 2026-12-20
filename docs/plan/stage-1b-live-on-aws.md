@@ -70,7 +70,7 @@ Before each commit in this stage, check the diff for anything personal: the doma
 6. ✅ **Placeholder over HTTP.** Write the AWS overlay with the placeholder (nginx 1.30.9-alpine, the latest stable, checked 2026-12-20) and a plain-HTTP ingress. Deploy it with `aws-deploy.sh` and load the page over `http://`.
 7. ✅ **HTTPS.** Install Helm on your workstation (latest v4.3.3, checked 2026-12-20), then cert-manager (latest v1.22.0, checked 2026-12-20) from its chart. Add the issuers and get a certificate from Let's Encrypt staging. When it's issued, switch to production and turn on the HTTP-to-HTTPS redirect.
 8. ✅ **Stop and start.** Write the start and stop scripts. Stop the server, start it again, and check the page comes back over HTTPS on the same IP.
-9. **Lock-down check.** From outside, check only 80 and 443 answer (`nmap` or `nc`), and that SSH refuses connections from other addresses.
+9. ✅ **Lock-down check.** From outside, check only 80 and 443 answer (`nmap` or `nc`), and that SSH refuses connections from other addresses.
 10. **Docs.** README section on the settings file, reaching the server, opening the tunnel, deploying, and starting and stopping it. Note the rough monthly cost.
 
 ## What you'll try yourself
@@ -90,7 +90,8 @@ Small, hands-on parts, each about 10–20 minutes:
 
 - **Dgraph must never be on the ingress.** It has no login and `/admin` can drop everything (see stage 1a). When stage 1c brings it to AWS, it stays a ClusterIP service, reached only through `kubectl port-forward` over the tunnel.
 - **The Kubernetes API stays closed.** Opening 6443 to the internet, even with k3s's client certificates, is a common way clusters get attacked. The tunnel costs one extra command.
-- **Your IP changes.** Home IPs change now and then. When SSH stops working, update the IP in your settings file and run `terraform apply` again.
+- **A VPN can make every port look open.** Some VPNs answer every connection themselves, so `nc` reports every port open, even ones nothing listens on. Run the lock-down check with the VPN off, and confirm SSH from the allowed address with a real login rather than `nc`.
+- **Your IP changes.** Home IPs change now and then. So does a VPN's exit address. When SSH stops working, update the IP in your settings file and run `scripts/aws-tf.sh apply` again.
 - **Ubuntu updates.** Turn on unattended security upgrades. A stopped server gets none, so expect it to catch up for a few minutes after a long break. A reboot restarts k3s and every pod, which is fine for this project.
 - **Worktrees share one setup.** Settings and Terraform state are outside the repo, so a new worktree needs nothing copied in. `aws-tf.sh init` downloads nothing new if the provider is already in `~/.config/factory/`.
 - **A failed certificate request waits an hour.** After a failure, cert-manager backs off before retrying (1 hour, then longer). Let's Encrypt occasionally fails an order with "Certificate not found" on its side. To retry straight away, delete the Certificate (`kubectl -n factory delete certificate placeholder-tls`): the ingress recreates it at once, without the failure, and the old certificate keeps serving meanwhile.
