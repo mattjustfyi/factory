@@ -180,6 +180,8 @@ scripts/aws-start.sh
 
 The IP and the disk survive a stop, so the subdomain, k3s and the page come back by themselves, a minute or two after `aws-start.sh` finishes.
 
+On a stop, Kubernetes stops the pods before the server shuts down, giving them up to 25 seconds (graceful node shutdown, set up by `k3s-install.sh`). If the server was set up before that, rerun the install script once to turn it on; it restarts k3s but not the pods.
+
 ### What it costs
 
 Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07–0.08 for each hour it runs. Left running all month, it's about $55–65 plus tax. Prices vary by region; check the EC2 pricing page for yours.
