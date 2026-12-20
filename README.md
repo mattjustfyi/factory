@@ -4,7 +4,7 @@ A small, fake bread factory running on Kubernetes, with a mini manufacturing dat
 
 The goals, architecture and staged build plan are in [docs/plan/working-plan.md](docs/plan/working-plan.md).
 
-So far the factory is a graph: Dgraph in a local kind cluster, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe). There's also a server on AWS running k3s, which serves a placeholder page over HTTPS at your own subdomain. The graph isn't on it yet.
+So far the factory is a graph: Dgraph in a local kind cluster, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe). There's also a server on AWS running k3s, which serves a placeholder page over HTTPS at your own subdomain and runs the same graph, reachable only through an SSH tunnel.
 
 ## Running it locally
 
@@ -166,6 +166,40 @@ scripts/aws-deploy.sh
 
 It fills in your subdomain and email from the settings file. On a new setup, deploy with `--staging` first: the certificate comes from Let's Encrypt's staging server, which browsers don't trust but which has loose rate limits. Once `kubectl -n factory get certificate` shows it ready, deploy again without the flag for the real one.
 
+### The graph on AWS
+
+Dgraph runs on the server just as on kind, but it has no login and its `/admin` endpoint can drop everything, so it's never on the internet: no ingress, no open port. The only way in is a port-forward through the tunnel.
+
+With the tunnel open, forward Dgraph in another terminal and leave it running:
+
+```bash
+scripts/aws-graph-forward.sh
+```
+
+It forwards to `http://localhost:18080`, not 8080, so kind's Dgraph can stay forwarded to 8080 at the same time. The port is what tells the two apart. The forward only listens on `127.0.0.1`, and it stops when the tunnel drops or the Dgraph pod restarts: start it again once the tunnel or the pod is back.
+
+In a third terminal, load the schema and starting data. Running it again is safe, as on kind:
+
+```bash
+DGRAPH_URL=http://localhost:18080 scripts/graph-load.sh
+```
+
+Query it the same way as on kind, with `localhost:18080` in place of `localhost:8080`. Point a GraphQL client at `http://localhost:18080/graphql`, or use curl:
+
+```bash
+jq -Rs '{query: .}' graph/queries/factory-layout.graphql | curl -sS -H 'Content-Type: application/json' --data-binary @- http://localhost:18080/graphql | jq
+```
+
+To drop everything on AWS and load the starting data again:
+
+```bash
+DGRAPH_URL=http://localhost:18080 scripts/graph-reset.sh
+```
+
+Set `DGRAPH_URL` on each command like this, and don't `export` it. `graph-reset.sh` doesn't ask before dropping everything, so a `DGRAPH_URL` left exported in a shell turns a routine kind reset into an AWS one.
+
+The data lives on a volume on the server's disk (k3s's `local-path` storage). It survives the pod restarting and the server stopping and starting, but not `scripts/aws-tf.sh destroy` or the server being replaced.
+
 ### Starting and stopping
 
 The server is meant to run only while you're working on it:
@@ -189,7 +223,8 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 ### Things to know on AWS
 
 - **When SSH or the tunnel stops working, your IP has probably changed.** See [When your IP changes](#when-your-ip-changes).
-- **Never put Dgraph on the ingress.** When the graph comes to AWS, it's reached only through a port-forward over the tunnel.
+- **Never put Dgraph on the ingress.** It's reached only through a port-forward over the tunnel. Keep its Service `ClusterIP`, and keep 8080 and 9080 closed in the firewall.
+- **Memory:** with the graph loaded, about 6.4 GiB of the server's 7.6 GiB is free. There's no swap, so a pod that runs out is killed rather than slowing down: give each new pod a memory limit, as Dgraph has.
 - **Tearing it down:** `scripts/aws-tf.sh destroy` removes everything Terraform made. The Elastic IP is protected against that, so remove `prevent_destroy` from it in [deploy/aws/main.tf](deploy/aws/main.tf) first. Then delete the A record by hand, so your subdomain doesn't point at an IP AWS has handed to someone else.
 
 ## Layout
@@ -200,6 +235,6 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `deploy/aws/` | Terraform for the AWS server, the k3s install script and the example settings file |
 | `deploy/k8s/` | Kubernetes files: `base/` (Dgraph and the placeholder page) plus a `local/` overlay and an `aws/` one (the base plus the placeholder's HTTPS ingress and certificate issuers) |
 | `graph/` | GraphQL schema, seed data and example queries |
-| `scripts/` | Load and reset scripts for the graph, and the `aws-*` scripts for the server |
+| `scripts/` | Load and reset scripts for the graph, and the `aws-*` scripts for the server and for forwarding its graph |
 | `docs/plan/` | Working plan and detailed stage plans |
 | `docs/decisions.md` | Decision log |

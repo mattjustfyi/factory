@@ -1,4 +1,4 @@
-# Stage 1c: the graph on AWS
+# ✅ Stage 1c: the graph on AWS
 
 Dec 20, 2026 · detailed plan for stage 1c of the [working plan](working-plan.md)
 
@@ -67,7 +67,7 @@ Decided for this stage:
 8. ✅ **Lock-down check.** From outside the server, with the VPN off, check that 8080, 9080, 5080 and 6080 don't answer, and that `https://<subdomain>/graphql`, `/admin`, `/alter` and `/health` don't reach Dgraph. Check the Dgraph Service is still ClusterIP and no Ingress points at it. Inside the cluster, check the network policy: a throwaway pod in another namespace can't reach `dgraph.factory:8080`, and one in `factory` reaches 8080 but not the pod's 5080, 6080 or 7080.
 9. ✅ **Persistence.** Delete the Dgraph pod and rerun the queries. Then stop and start the server with the scripts and rerun them again, and check Dgraph's logs for whether it was stopped cleanly or killed.
 10. ✅ **Memory.** With the graph loaded, check how much memory Dgraph and the server use (`kubectl top pod`, `kubectl top node`, `free -h` over SSH). Note the numbers under "Things to know", with what that leaves for later stages.
-11. **Docs.** README section on Dgraph on AWS: forwarding, loading, resetting, querying, and the local port to use.
+11. ✅ **Docs.** README section on Dgraph on AWS: forwarding, loading, resetting, querying, and the local port to use.
 
 ## What you'll try yourself
 
