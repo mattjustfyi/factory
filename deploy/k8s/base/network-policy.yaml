@@ -14,6 +14,8 @@ kind: NetworkPolicy
 metadata:
   name: dgraph
 spec:
+  # Must match the Dgraph pod's labels in dgraph.yaml: if they drift apart,
+  # this policy selects nothing and Dgraph is open again, with no warning.
   podSelector:
     matchLabels:
       app: dgraph
@@ -21,6 +23,8 @@ spec:
     - Ingress
   ingress:
     - from:
+        # Pods in this namespace only: with no namespaceSelector, an empty
+        # podSelector doesn't reach other namespaces.
         - podSelector: {}
       ports:
         - protocol: TCP
