@@ -31,6 +31,8 @@ Decided for this stage:
 
   It's coarse on purpose: every pod in `factory` gets full admin rights on Dgraph, including the web app and simulators later. Narrowing it by pod label (only the pods that need the graph), a default-deny for the rest of the namespace, and egress rules are left for when there are more pods.
 
+- **Images are pinned by digest as well as tag**, e.g. `dgraph/standalone:v25.5.2@sha256:…`. A tag is a label the publisher can move; a digest is a fingerprint of the exact contents, so the cluster runs exactly what was tested and refuses anything re-pushed under the same tag. The digest is the multi-platform one (the image index), so arm64 and amd64 both still work. This applies to both images in the repo, Dgraph and nginx, and to every image added later. On each version bump the agent looks up the new digest along with the version, and CLAUDE.md says so. A bot such as Renovate can take this over once there are more images.
+
 ### Smaller choices (made here; easy to change)
 
 - **Dgraph v25.5.2.** It came out on 2026-12-19 as a security release (three fixes, no other changes), and is built for arm64. The base moves to it, so kind gets it too.
@@ -43,17 +45,19 @@ Decided for this stage:
 
 | File | What it is |
 | --- | --- |
-| `deploy/k8s/base/dgraph.yaml` | Image moves to v25.5.2, and a security context that passes restricted. Plus a start command that replaces `/run.sh` and passes SIGTERM on |
+| `deploy/k8s/base/dgraph.yaml` | Image moves to v25.5.2, pinned by digest, and a security context that passes restricted. Plus a start command that replaces `/run.sh` and passes SIGTERM on |
 | `deploy/k8s/base/namespace.yaml` | Gets the pod security labels from the AWS overlay, with `enforce` raised to restricted |
 | `deploy/k8s/base/network-policy.yaml` | Lets only pods in the `factory` namespace reach Dgraph, on 8080 and 9080 |
 | `deploy/k8s/aws/kustomization.yaml` | Includes `../base`. Comment updated |
+| `deploy/k8s/aws/placeholder.yaml` | nginx image pinned by digest |
+| `CLAUDE.md` | One line: pin images by tag and digest, and look up the digest on every bump |
 | `deploy/k8s/aws/namespace.yaml` | Removed: the base brings the namespace |
 | `scripts/aws-graph-forward.sh` | Port-forwards Dgraph on AWS to `127.0.0.1:18080`, through the tunnel |
 | `README.md` | "Running it on AWS" gets a section on Dgraph: forwarding, loading, querying |
 
 ## Steps
 
-1. **Image.** Move the base to `dgraph/standalone:v25.5.2` (latest, checked 2026-12-20). Apply it on kind, rerun the example queries, and check the data from before the upgrade is still there.
+1. **Image and digests.** Move the base to `dgraph/standalone:v25.5.2` (latest, checked 2026-12-20), pinned by digest. Pin the placeholder's `nginx:1.30.9-alpine` by digest too (checking it's still the latest stable). Look the digests up from the registry (Docker Hub's API or `docker buildx imagetools inspect`) and check each is the multi-platform index with an arm64 build. Add a line to CLAUDE.md's "Dependencies and versions": pin images by tag and digest, and look up the new digest on every bump. Apply on kind, rerun the example queries, and check the data from before the upgrade is still there.
 2. **Restricted.** Move the namespace labels into the base and raise `enforce` to restricted. Give Dgraph a security context that passes it. Apply on kind and check there's no pod security warning, `id` in the pod isn't root, Zero and Alpha start, the existing data (written as root) is still readable, the queries run and a pod restart keeps the data. If `/run.sh` or the old files get in the way, a fresh volume is fine: kind's data is throwaway.
 3. **Clean shutdown.** Write the start command and put it in the StatefulSet. On kind, delete the pod and check it stops in a few seconds rather than 30, the old pod ends `Completed` rather than `Error`, Zero's and Alpha's logs show them shutting down, and the logs of the new pod show no write-ahead-log replay. Kill Alpha inside the pod and check the pod restarts. Rerun the queries. Optionally, try `whitelist=127.0.0.1` in `DGRAPH_ALPHA_SECURITY`: a port-forward arrives on the pod's own loopback, so admin through the tunnel may still work. It would also block the web app in stage 2, so it's a test, not a change.
 4. **Network policy.** Write the policy and add it to the base. Apply on kind and check nothing changes (kind doesn't enforce it).
