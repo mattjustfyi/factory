@@ -131,6 +131,8 @@ Detailed plan: [stage-1b-live-on-aws.md](stage-1b-live-on-aws.md)
 
 ### Stage 1c: the graph on AWS
 
+Detailed plan: [stage-1c-graph-on-aws.md](stage-1c-graph-on-aws.md)
+
 - Deploy Dgraph to the k3s server: the AWS overlay includes the base, as the local one does. Same image, same 2 GB memory limit, volume on k3s's local-path storage.
 - Load the schema and starting data with the existing `scripts/graph-load.sh`, through a port-forward over the SSH tunnel.
 - **Security.** Dgraph has no login, and `/admin` can drop everything. It stays a ClusterIP service: never on the ingress, never a NodePort or LoadBalancer, and its ports (8080, 9080) stay closed in the AWS firewall. The only way in is `kubectl port-forward` over the SSH tunnel to the Kubernetes API. Check from outside the server that 8080 and 9080 don't answer, and that the public subdomain has no route to Dgraph.
