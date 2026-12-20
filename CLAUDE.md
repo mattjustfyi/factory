@@ -26,6 +26,7 @@ This project simulates a manufacturing data hub modelled on Rhize. Mentioning Rh
   - `go list -m <module>@latest`
   - `helm search repo <chart>`
 - When bumping a major version, read the release notes for breaking changes.
+- Pin container images by tag and digest (`image:tag@sha256:…`), using the multi-platform index digest. On every bump, look up the new digest from the registry along with the version.
 
 ## Agent instruction files
 
