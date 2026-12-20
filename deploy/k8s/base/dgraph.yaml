@@ -54,8 +54,9 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       # Each container runs one Dgraph process as PID 1, so both get SIGTERM
-      # straight from Kubernetes and stop in about a second.
-      terminationGracePeriodSeconds: 30
+      # straight from Kubernetes and stop in about a second. 60 seconds, as in
+      # Dgraph's single-server example, leaves room for a busy Alpha to flush.
+      terminationGracePeriodSeconds: 60
       containers:
         # Zero manages the cluster: membership, transaction timestamps, which
         # Alpha holds which data. Alpha reaches it on localhost:5080.
