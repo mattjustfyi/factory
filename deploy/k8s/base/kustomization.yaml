@@ -5,4 +5,4 @@ resources:
   - namespace.yaml
   - dgraph.yaml
   - network-policy.yaml
-  - placeholder
+  - placeholder.yaml

@@ -133,7 +133,7 @@ Detailed plan: [stage-1b-live-on-aws.md](stage-1b-live-on-aws.md)
 
 Detailed plan: [stage-1c-graph-on-aws.md](stage-1c-graph-on-aws.md)
 
-- Deploy Dgraph to the k3s server: the AWS overlay includes the base, as the local one does. Same image, same 2 GB memory limit, volume on k3s's local-path storage.
+- ✅ Deploy Dgraph to the k3s server: the AWS overlay includes the base, as the local one does. Same image, same 2 GB memory limit, volume on k3s's local-path storage.
 - Load the schema and starting data with the existing `scripts/graph-load.sh`, through a port-forward over the SSH tunnel.
 - **Security.** Dgraph has no login, and `/admin` can drop everything. It stays a ClusterIP service: never on the ingress, never a NodePort or LoadBalancer, and its ports (8080, 9080) stay closed in the AWS firewall. The only way in is `kubectl port-forward` over the SSH tunnel to the Kubernetes API. Check from outside the server that 8080 and 9080 don't answer, and that the public subdomain has no route to Dgraph.
 - **Testing it's running.** With the port-forward open, Dgraph on AWS looks like the local one: run the example queries with curl, or point a GraphQL client (Altair, Insomnia or similar) at the forwarded `/graphql`. Use a different local port from the kind cluster's (e.g. 18080 for AWS, 8080 for local), so both can be open at once and it's clear which one you're talking to. The scripts already take `DGRAPH_URL`.
@@ -180,3 +180,4 @@ This list will change once you start building.
 Low priority, not planned. Pick one up only if there's time once the stages above are done.
 
 - **ArgoCD.** Deploy the factory from Git with ArgoCD instead of running `helm` by hand. ArgoCD runs in the cluster, watches a Git repository and applies the Helm charts itself whenever the settings change. The data hub's deployment wizard marks ArgoCD as its preferred way to deploy, though its main install docs use plain Helm. Fits after the Go services become a Helm chart.
+- **HSTS on the ingress.** A Traefik `headers` middleware with `stsSeconds`, next to `redirect-https`, so browsers refuse plain HTTP for the subdomain. Left out while the setup still changes a lot: once a browser has seen HSTS it gives no way past a certificate warning, so a `--staging` certificate or a failed renewal would lock you out of the site until the browser's HSTS entry is cleared or expires. It protects little for now, since HTTP already redirects to HTTPS and the site has no logins or cookies. When added, start with a short `stsSeconds` and leave out `includeSubDomains`.
