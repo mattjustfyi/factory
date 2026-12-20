@@ -1,0 +1,29 @@
+# Only pods in the factory namespace can reach Dgraph, and only on its HTTP
+# (8080) and gRPC (9080) ports. Everything else is refused, including Alpha's
+# internal 7080 and any pod in another namespace.
+#
+# Coarse on purpose: every factory pod gets full admin rights on Dgraph.
+# Narrowing it by pod label, a default-deny for the rest of the namespace and
+# egress rules come later, once there are more pods.
+#
+# Both k3s and kind (kindnet, since kind v0.24) enforce network policies, so
+# kind refuses what AWS refuses. kubectl port-forward doesn't go through the
+# pod network, so it isn't affected.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dgraph
+spec:
+  podSelector:
+    matchLabels:
+      app: dgraph
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 9080
