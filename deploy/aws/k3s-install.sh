@@ -26,18 +26,32 @@ curl -sfL "$INSTALLER_URL" -o "$installer"
 # (0s) unless set. 30 seconds in all, because Ubuntu's unattended-upgrades
 # caps logind's InhibitDelayMaxSec at 30; a longer grace period would need
 # that capped file masked. Keep every pod's terminationGracePeriodSeconds well
-# under 25. The installer restarts k3s, so rerunning this script applies it.
-sudo install -d -m 0755 /etc/rancher/k3s
-sudo tee /etc/rancher/k3s/config.yaml >/dev/null <<'EOF'
+# under 25.
+K3S_CONFIG=/etc/rancher/k3s/config.yaml
+config="$(cat <<'EOF'
 kubelet-arg:
   - "shutdown-grace-period=30s"
   - "shutdown-grace-period-critical-pods=5s"
 EOF
+)"
+config_changed=false
+if [[ "$(sudo cat "$K3S_CONFIG" 2>/dev/null)" != "$config" ]]; then
+  sudo install -d -m 0755 "$(dirname "$K3S_CONFIG")"
+  printf '%s\n' "$config" | sudo tee "$K3S_CONFIG" >/dev/null
+  config_changed=true
+fi
 
 # Traefik (ingress), local-path storage, CoreDNS and metrics-server stay on,
 # as k3s ships them. The kubeconfig stays readable by root only; fetch it with
 # scripts/aws-kubeconfig.sh.
 sudo env INSTALL_K3S_VERSION="$K3S_VERSION" sh "$installer" server
+
+# The installer only restarts k3s when the version or its service file
+# changes, not when config.yaml does. Restarting k3s leaves the pods running.
+if [[ "$config_changed" == true ]]; then
+  echo "k3s config changed; restarting k3s..."
+  sudo systemctl restart k3s
+fi
 
 echo "Waiting for the node to be ready..."
 # The node takes a few seconds to register after k3s starts, and kubectl wait
