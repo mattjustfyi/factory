@@ -18,6 +18,22 @@ installer="$(mktemp)"
 trap 'rm -f "$installer"' EXIT
 curl -sfL "$INSTALLER_URL" -o "$installer"
 
+# Graceful node shutdown. k3s's service doesn't stop its pods when it stops,
+# so on a server stop the OS signals the containers directly and kills any
+# that are slow (Dgraph Zero was killed mid-shutdown). With these settings the
+# kubelet holds a systemd delay lock and stops pods the Kubernetes way first:
+# regular pods in the first 25 seconds, then system pods in the last 5. Off
+# (0s) unless set. 30 seconds in all, because Ubuntu's unattended-upgrades
+# caps logind's InhibitDelayMaxSec at 30; a longer grace period would need
+# that capped file masked. Keep every pod's terminationGracePeriodSeconds well
+# under 25. The installer restarts k3s, so rerunning this script applies it.
+sudo install -d -m 0755 /etc/rancher/k3s
+sudo tee /etc/rancher/k3s/config.yaml >/dev/null <<'EOF'
+kubelet-arg:
+  - "shutdown-grace-period=30s"
+  - "shutdown-grace-period-critical-pods=5s"
+EOF
+
 # Traefik (ingress), local-path storage, CoreDNS and metrics-server stay on,
 # as k3s ships them. The kubeconfig stays readable by root only; fetch it with
 # scripts/aws-kubeconfig.sh.
