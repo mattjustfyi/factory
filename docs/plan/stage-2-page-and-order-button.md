@@ -1,0 +1,119 @@
+# Stage 2: a page and an order button
+
+Dec 20, 2026 · detailed plan for stage 2 of the [working plan](working-plan.md)
+
+## Goal
+
+A small Go web app in its own pod, on kind and on AWS, in place of the placeholder page. The page shows the machines and any orders with their batches, refreshing every second or two. An *Order 1,000 loaves* button writes an order, its 10 waiting batches and their 20 jobs straight to Dgraph, and a *Reset* button clears orders so you can run it again.
+
+**Done when:** pressing the button makes the order and its 10 batches appear on the page, on kind and at the public subdomain, and Reset clears them again, without Dgraph itself becoming reachable from the internet.
+
+## Decisions
+
+### Decided
+
+From the working plan and earlier stages:
+
+- **One Go web app, one pod, a plain Kubernetes file.** Helm comes later.
+- **The image goes to GitHub Container Registry, built for arm64** so the k3s server can pull it. kind loads it directly.
+- **Three labelled sections on the page:** ERP at the top (order button and order status), the data hub in the centre (machines, orders and batches), shop floor and logs at the side or bottom. The ERP section's code is kept apart (`internal/web/erp`), so it could become its own app later.
+- **Polling, not pushing.** Every second or two the page asks the web app for the latest data; the web app runs one GraphQL query against Dgraph and returns plain JSON. It does nothing in between. Live updates (SSE) come in stage 8.
+- **The order button writes straight to Dgraph.** No Restate yet: stage 6 moves this into a start order workflow.
+- **ISA-95 names in the graph.** The order is an `OperationsRequest`, each batch a `WorkRequest` and each job a `JobOrder` pointing at its work master. A batch's progress is read from its two job orders, not stored. Job orders aren't sent to a machine yet, so their `equipment` stays empty.
+- **Every pod passes the restricted pod security level**, and every image is pinned by tag and digest (stage 1c). The web app gets a memory limit, since the server has no swap.
+- **Only the web app is public.** Dgraph stays a ClusterIP service behind its network policy. The web app talks to it inside the cluster.
+
+### Open (for Matt)
+
+1. **Who can press the buttons on the public site?** On AWS, anyone who finds the subdomain could press *Order* and *Reset*. The data is throwaway, so the harm is small: someone clears your orders or fills the graph with them. Options:
+   - **a. Leave them open**, with simple limits in the web app: one order every few seconds, at most a handful of open orders. Easiest, and fine while nothing matters.
+   - **b. Put the whole site behind a password** (a Traefik basic-auth middleware on the ingress, password kept in your settings file and stored as a Kubernetes Secret). Nothing visible without it.
+   - **c. Public page, password only for the buttons.** Anyone can watch; pressing needs the password. More code in the web app.
+   - **d. Buttons only on kind for now**: AWS shows the read-only page until there's a login.
+
+   Recommendation: **a** for this stage, revisited before anything worth keeping is in the graph. The plan currently assumes a; b or c would add a step.
+
+2. **Where are images built?**
+   - **a. GitHub Actions**, on every push to `main` that touches the web app: builds for arm64 (and amd64, so kind on an Intel machine works too), pushes to GHCR, tagged with the commit. Repeatable and needs nothing on your machine, but adds a workflow file and its permissions to review.
+   - **b. On your machine**, with `docker buildx` and a script that pushes to GHCR. Simple and fast to try, but needs a GitHub token with `write:packages` on the VM, and what's on the server depends on whose machine built it.
+
+   Recommendation: **a**, with a local build for kind either way.
+
+3. **Public or private image?** The repo is public, so the image holds nothing that isn't already visible. A public GHCR package needs no pull secret on k3s. A private one needs a token stored on the server as an image pull secret. Recommendation: **public**.
+
+## Smaller choices (made here; easy to change)
+
+- **Go 1.27.5** (latest, checked 2026-12-20), module `github.com/mattjustfyi/factory`. Standard library only: `net/http` for the server and for talking to Dgraph, `embed` for the page and the GraphQL query files, `encoding/json` for the rest. No GraphQL client library: the queries are short `.graphql` files next to the code, posted as JSON, as the scripts already do.
+- **Plain HTML, CSS and JavaScript**, embedded in the binary, with no build step and no framework. The page fetches `/api/state` with `fetch` every 2 seconds and redraws three lists. Easy to replace when stage 8 brings the live drawing.
+- **The web app's API** is three routes: `GET /api/state` (machines, orders, batches and each batch's progress), `POST /api/erp/orders` (the order button), `POST /api/reset`. The browser never sends GraphQL: the web app only runs its own fixed queries and mutations, so the public site can't be used as a way into Dgraph.
+- **One mutation per order.** The order, its 10 work requests and 20 job orders go in one nested `addOperationsRequest` mutation, which Dgraph runs as one transaction: an order is never half written.
+- **IDs from the clock.** `order-20261220-142501` (UTC, to the second), with work requests `order-…-batch-03` and job orders `order-…-batch-03-mix` and `-bake`. Readable and stable, and stage 3's simulators can echo them back. Two presses in the same second get a `-2` suffix, or a 409; either is fine.
+- **Batch progress.** Worked out in the web app from the two job orders' `dispatchStatus`: both Waiting → *waiting*; mix Running → *mixing*; mix Completed and bake Waiting → *mixed*; bake Running → *baking*; bake Completed → *done*. Everything is *waiting* in this stage, but the code is ready for stage 5.
+- **Reset clears orders only.** It deletes every operations request, work request, job order, job response and material actual, and puts each machine's `state` back to `idle` and `jobOrder` to empty. Equipment, materials, lots and work masters stay. Lots made by later stages are left to stage 5 to decide.
+- **The web app replaces the placeholder.** The placeholder's Deployment, Service and ConfigMap go; the ingress (renamed `webapp`) points at the web app's Service. The redirect to HTTPS and the certificate stay as they are. kind reaches it with a port-forward on `localhost:8081`, as the placeholder was.
+- **Image.** Built from `golang:1.27.5` into `gcr.io/distroless/static-debian13:nonroot`: a static binary, no shell, runs as uid 65532. Both pinned by digest, looked up when the Dockerfile is written. The web app's image is tagged with the commit (`ghcr.io/mattjustfyi/factory-webapp:<sha>`) and pinned by digest in the Kubernetes file too.
+- **Pod.** One replica, port 8080, restricted security context, read-only root filesystem, no service account token, readiness probe on `/healthz`, memory 32 MiB requested and 128 MiB limit. `DGRAPH_URL` is an env var, `http://dgraph:8080` by default.
+- **A network policy for the web app.** It accepts traffic only on 8080, from Traefik on AWS (the `kube-system` namespace) and from inside `factory`. Dgraph's own policy already lets it in, since it's in `factory`.
+- **GitHub Actions versions** (if decision 2 is a; latest, checked 2026-12-20): `actions/checkout` v7.0.1, `actions/setup-go` v7.1.0, `docker/setup-qemu-action` v4.4.0, `docker/setup-buildx-action` v4.4.1, `docker/login-action` v4.8.0, `docker/metadata-action` v6.2.0, `docker/build-push-action` v7.4.0. Each pinned by commit SHA in the workflow, with the version in a comment.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `go.mod` | The Go module |
+| `cmd/webapp/main.go` | Starts the server: reads `DGRAPH_URL` and the port, wires up the three sections, shuts down cleanly on SIGTERM |
+| `internal/graph/` | A tiny GraphQL client: posts a query with variables to Dgraph and decodes the result or its errors |
+| `internal/web/erp/` | The ERP section: the order button's handler and the order mutation |
+| `internal/web/hub/` | The data hub section: the state query, batch progress and reset |
+| `internal/web/floor/` | The shop floor and logs section: empty for now, a heading on the page until stage 3 |
+| `internal/web/static/` | `index.html`, `app.js`, `style.css`, embedded in the binary |
+| `build/webapp.Dockerfile` | Two-stage build into distroless, multi-platform |
+| `.github/workflows/webapp-image.yml` | Builds and pushes the image (if decision 2 is a) |
+| `deploy/k8s/base/webapp.yaml` | Deployment and ClusterIP Service |
+| `deploy/k8s/base/webapp-network-policy.yaml` | Who can reach the web app |
+| `deploy/k8s/base/placeholder.yaml` | Removed |
+| `deploy/k8s/aws/webapp-ingress.yaml` | Was `placeholder-ingress.yaml`, now pointing at the web app |
+| `deploy/k8s/local/kustomization.yaml` | Swaps the GHCR image for the locally built one, which kind loads |
+| `scripts/webapp-kind.sh` | Builds the image locally, loads it into kind and restarts the pod |
+| `README.md` | Running the web app locally and on AWS; layout table updated |
+
+## Steps
+
+1. **Go.** Check the latest Go release and install it on the VM (ask first). `go mod init`, then a web app that serves the empty three-section page and `/healthz`. Run it on the VM and open it.
+2. **Read the graph.** The GraphQL client and the state query. With kind's Dgraph forwarded on 8080, run the web app on the VM and check `/api/state` returns the four machines and no orders.
+3. **The page.** The three sections, polling `/api/state` every 2 seconds and listing machines and orders. Change a machine's state with a mutation by hand and watch the page follow.
+4. **Order button.** The ERP section and its mutation. Press it, check the page shows the order with 10 waiting batches, and query the graph to check 1 operations request, 10 work requests and 20 job orders, each pointing at its work master.
+5. **Reset.** Press it and check orders are gone and the machines, materials, lots and work masters are untouched, compared with a fresh `graph-load.sh`. Press Order twice in a row and check two separate orders.
+6. **Image.** Write the Dockerfile, with both base images' latest tags and multi-platform digests looked up. Build it on the VM, check it runs as non-root and is small.
+7. **On kind.** `webapp.yaml`, its network policy and `webapp-kind.sh`; remove the placeholder. Apply, check the pod passes restricted with no warning, port-forward to `localhost:8081`, and repeat steps 4 and 5 through the pod.
+8. **Build pipeline.** The GitHub Actions workflow (or the local push script, per decision 2), making the GHCR package public. Check the pushed image's index has arm64 and amd64, and pin the AWS image by digest.
+9. **On AWS.** Switch the ingress to the web app and deploy with `aws-deploy.sh`. Check the page loads over HTTPS at the subdomain and the buttons work. Check again that Dgraph isn't reachable: `/graphql`, `/admin` and `/alter` on the subdomain reach the web app's 404, not Dgraph.
+10. **Memory.** `kubectl top pod` for the web app on AWS, noted under "Things to know".
+11. **Docs.** README sections on running the web app on kind and on AWS, and the layout table.
+
+## What you'll try yourself
+
+Small, hands-on parts, each about 10–20 minutes:
+
+- **Read the state query** in `internal/web/hub/` and run it yourself in Altair against `localhost:8080/graphql`. Then compare with what `/api/state` returns: the same data, reshaped for the page.
+- **Watch the page follow the graph.** With the page open, set `mixer-1`'s `state` to `running` in Altair and see it change within 2 seconds. Set it back.
+- **Press Order, then find it in the graph**: query the newest operations request with its work requests and job orders, and follow one job order to its work master.
+- **Load an image into kind by hand**: `docker build`, `kind load docker-image`, `kubectl rollout restart`, and watch the new pod replace the old one. Then `kubectl exec` fails, since distroless has no shell: see why that's a feature.
+- **Look at the image** with `docker buildx imagetools inspect ghcr.io/mattjustfyi/factory-webapp:<sha>`: one tag, two platforms, each with its own digest.
+- **Try to reach Dgraph through the web app** on the public site (`/graphql`, `/admin`, `/api/graphql`) and see each one fail.
+
+## Things to know
+
+- **The web app has full admin rights on Dgraph.** Dgraph has no login, and the network policy lets every `factory` pod in. So the web app, the first public pod, could drop the graph if it had a bug or were taken over. It only ever runs its own fixed queries, and the browser never sends GraphQL, which keeps the risk small. Dgraph's ACL login (stage 1c's "Dgraph's admin API has no login") would let the web app have a read-and-write-only account; worth doing before the graph holds anything worth keeping.
+- **Polling costs little.** One open page sends one small query every 2 seconds. Ten open pages is still nothing for Dgraph, but the rate isn't limited by anything other than how many people have the page open.
+- **Reset is a delete, not a drop.** It runs GraphQL `delete…` mutations with filters, not `/alter`, so it can't take the schema or the factory with it. It's still public (see decision 1).
+- **Dgraph's GraphQL deletes don't cascade.** Deleting an operations request leaves its work requests and job orders behind, so reset deletes each type in turn, children first.
+- **kind and imagePullPolicy.** A locally loaded image must not be pulled: the local overlay uses a fixed local tag with `imagePullPolicy: IfNotPresent`, and `webapp-kind.sh` restarts the Deployment after each load.
+
+## Out of scope for this stage
+
+- Restate, Redpanda and the simulators: nothing moves after an order is written.
+- Live updates (SSE) and the factory drawing (stages 7 and 8).
+- A login for the site, beyond what decision 1 picks.
+- Dgraph's ACL login and a tighter network policy for Dgraph.
+- Helm.

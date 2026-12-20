@@ -142,6 +142,8 @@ Detailed plan: [stage-1c-graph-on-aws.md](stage-1c-graph-on-aws.md)
 
 ### Stage 2: a page and an order button
 
+Detailed plan: [stage-2-page-and-order-button.md](stage-2-page-and-order-button.md)
+
 - A small Go web app in its own pod, deployed with a plain Kubernetes file.
 - Push the image to a registry (GitHub Container Registry, built for arm64) so the k3s server on AWS can pull it. Locally, kind can load it directly.
 - Lay the page out in three labelled sections: ERP at the top (order button and order status), Rhize in the centre (machines, orders and batches), and shop floor and logs at the side or bottom. Keep the ERP section’s code separate from the rest, so it could move into its own app later.
