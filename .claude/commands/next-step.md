@@ -8,7 +8,17 @@ Do exactly one unit of planned work, then stop. Fetch `origin/main` first and ba
 
 It's the first stage in [docs/plan/working-plan.md](../../docs/plan/working-plan.md) whose heading has no ✅. Stages 1a to 3 have their own sections. Stage 4 onwards is only the rough numbered list, so the first item there without a ✅ is the current stage.
 
-## 2. No detailed plan yet? Write one, and nothing else
+## 2. Brief Matt first
+
+Once you know what's next (a stage plan to write, or a step to do), tell Matt before doing any of it. A few short sentences in plain words, little jargon:
+
+- What it's for: what it achieves, prevents or solves.
+- The problem behind it, if there is one.
+- Any risks to keep in mind.
+
+Keep it brief; he'll ask if he wants more. Then carry on without waiting.
+
+## 3. No detailed plan yet? Write one, and nothing else
 
 If `docs/plan/` has no detailed plan for the stage:
 
@@ -17,7 +27,7 @@ If `docs/plan/` has no detailed plan for the stage:
 - List the open decisions and ask Matt about them. Don't decide them for him. When he answers, suggest decision-log entries in his own words.
 - The plan gets its own PR. Don't start any step.
 
-## 3. Otherwise, do the first step without a ✅
+## 4. Otherwise, do the first step without a ✅
 
 Do only that step from the stage's detailed plan.
 
@@ -25,7 +35,7 @@ Do only that step from the stage's detailed plan.
 - Ask before installing anything.
 - Look up the latest version of each tool, image or dependency the step uses, rather than trusting the plan or memory. If it has changed, update the version and "checked" date in the plan.
 
-## 4. Mark progress
+## 5. Mark progress
 
 In the same commit as the work:
 
@@ -33,6 +43,6 @@ In the same commit as the work:
 - Mark a working-plan item ✅ only when everything it covers is finished; one item can span several steps.
 - When it's the stage's last step, make sure all its working-plan items are ✅, and mark the stage heading ✅.
 
-## 5. Finish
+## 6. Finish
 
 Commit, push and open a PR against `main`, then stop. Don't start a session for the next step: Matt starts a new one himself with `/next-step`.
