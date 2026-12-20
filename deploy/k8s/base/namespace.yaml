@@ -1,4 +1,12 @@
+# Pod Security: refuse any pod that isn't fully locked down (restricted): no
+# root, no privilege escalation, no Linux capabilities, the default seccomp
+# profile. kind gets the same labels as AWS, so a pod AWS would refuse is
+# refused locally first. Every pod in the factory has to pass restricted.
 apiVersion: v1
 kind: Namespace
 metadata:
   name: factory
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

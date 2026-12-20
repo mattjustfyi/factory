@@ -35,6 +35,23 @@ spec:
       labels:
         app: dgraph
     spec:
+      # Dgraph never talks to the Kubernetes API, so it gets no token.
+      automountServiceAccountToken: false
+      # Passes the restricted pod security level (see namespace.yaml). The image
+      # runs as root only because it never switches user; Dgraph doesn't need it.
+      # 1000 is the image's own ubuntu user.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        # Makes the volume writable for that group. OnRootMismatch skips the
+        # re-chown when the volume's top folder already has the right owner.
+        # Storage that makes hostPath volumes (kind's standard, k3s's
+        # local-path) ignores it, but those volumes start world-writable.
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: dgraph
           image: dgraph/standalone:v25.5.2@sha256:ef8b9f63749d33e532e77ae9965cd388fca2814d476c4058e786aed6863defc3
@@ -48,6 +65,11 @@ spec:
             # well inside the memory limit, since Zero shares the container.
             - name: DGRAPH_ALPHA_CACHE
               value: size-mb=512
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           readinessProbe:
             httpGet:
               path: /health
@@ -64,6 +86,14 @@ spec:
             # The image's working directory: Zero and Alpha write p/, w/ and zw/ here.
             - name: data
               mountPath: /dgraph
+            # Zero and Alpha write their log files to /tmp, and the root
+            # filesystem is read-only.
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
   volumeClaimTemplates:
     - metadata:
         name: data
