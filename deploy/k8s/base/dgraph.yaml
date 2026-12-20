@@ -62,23 +62,23 @@ spec:
         # Alpha holds which data. Alpha reaches it on localhost:5080.
         - name: zero
           image: dgraph/dgraph:v25.5.2@sha256:ef1d6c1405f7cb8b4c7dccb77d5d3b9ea6da29ba553aad8ae9a1953456796c0f
-          command: ["dgraph", "zero"]
-          ports:
-            - name: zero-grpc
-              containerPort: 5080
-            - name: zero-http
-              containerPort: 6080
+          # --bindall=false: Zero's ports (gRPC 5080, HTTP 6080) listen on
+          # localhost only, so nothing outside the pod can reach them, network
+          # policy or not. Hence no ports listed here.
+          command: ["dgraph", "zero", "--bindall=false"]
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          # An HTTP probe would come in on the pod's IP, which Zero doesn't
+          # listen on, so the probe runs curl inside the container instead.
           readinessProbe:
-            httpGet:
-              path: /health
-              port: zero-http
+            exec:
+              command: ["curl", "-fsS", "-o", "/dev/null", "http://localhost:6080/health"]
             initialDelaySeconds: 5
             periodSeconds: 5
+            timeoutSeconds: 2
           resources:
             requests:
               cpu: 50m
