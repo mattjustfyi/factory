@@ -2,13 +2,25 @@
 # Deploy the AWS overlay (deploy/k8s/aws) to the factory server.
 #
 # Loads ~/.config/factory/settings.env (or the file FACTORY_SETTINGS points
-# to), replaces the placeholder host factory.example.com with FACTORY_DOMAIN,
-# and applies the result with kubectl through the tunnel.
+# to), replaces the placeholder host factory.example.com with FACTORY_DOMAIN
+# and the placeholder email you@example.com with LETSENCRYPT_EMAIL, and applies
+# the result with kubectl through the tunnel.
 #
-# Needs scripts/aws-kubeconfig.sh run once, and scripts/aws-tunnel.sh open.
+# Needs scripts/aws-kubeconfig.sh run once, scripts/aws-tunnel.sh open, and
+# cert-manager installed (see deploy/k8s/aws/cluster-issuer.yaml).
 #
-# Usage: scripts/aws-deploy.sh
+# Usage: scripts/aws-deploy.sh [--staging]
+#   --staging  get the certificate from Let's Encrypt's staging server, which
+#              browsers don't trust but which has loose rate limits. Use it to
+#              check a new setup, then deploy again without it.
 set -euo pipefail
+
+ISSUER=letsencrypt-production
+case "${1:-}" in
+  "") ;;
+  --staging) ISSUER=letsencrypt-staging ;;
+  *) echo "Usage: $0 [--staging]" >&2; exit 1 ;;
+esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SETTINGS="${FACTORY_SETTINGS:-$HOME/.config/factory/settings.env}"
@@ -34,11 +46,31 @@ if [[ "$FACTORY_DOMAIN" == "factory.example.com" ]]; then
   exit 1
 fi
 
+# The email goes into a sed expression too, so accept only plain addresses.
+if [[ ! "${LETSENCRYPT_EMAIL:-}" =~ ^[A-Za-z0-9._%+-]+@($label\.)+$label$ ]]; then
+  echo "LETSENCRYPT_EMAIL in $SETTINGS is missing or isn't a plain email address." >&2
+  exit 1
+fi
+if [[ "$LETSENCRYPT_EMAIL" == *@example.com ]]; then
+  echo "LETSENCRYPT_EMAIL is still the example value. Set your own address in $SETTINGS." >&2
+  exit 1
+fi
+
 if [[ ! -f "$KUBECONFIG_FILE" ]]; then
   echo "No kubeconfig at $KUBECONFIG_FILE. Run scripts/aws-kubeconfig.sh first." >&2
   exit 1
 fi
 
+kube() { kubectl --kubeconfig "$KUBECONFIG_FILE" --context factory-aws "$@"; }
+
+if ! kube get crd clusterissuers.cert-manager.io >/dev/null 2>&1; then
+  echo "cert-manager isn't installed on the server (or the tunnel isn't open)." >&2
+  echo "See deploy/k8s/aws/cluster-issuer.yaml for the install command." >&2
+  exit 1
+fi
+
 kubectl kustomize "$ROOT/deploy/k8s/aws" \
-  | sed "s/factory\.example\.com/$FACTORY_DOMAIN/g" \
-  | kubectl --kubeconfig "$KUBECONFIG_FILE" --context factory-aws apply -f -
+  | sed -e "s/factory\.example\.com/$FACTORY_DOMAIN/g" \
+        -e "s/you@example\.com/$LETSENCRYPT_EMAIL/g" \
+        -e "s/cluster-issuer: letsencrypt-production/cluster-issuer: $ISSUER/" \
+  | kube apply -f -

@@ -1,11 +1,19 @@
 # Factory server on AWS (k3s). For now only the placeholder page; stage 1c adds
 # the base (Dgraph).
 #
-# The ingress host is factory.example.com here. scripts/aws-deploy.sh replaces
-# it with FACTORY_DOMAIN from your settings file when deploying.
+# The ingress host is factory.example.com and the Let's Encrypt email is
+# you@example.com here. scripts/aws-deploy.sh replaces them with FACTORY_DOMAIN
+# and LETSENCRYPT_EMAIL from your settings file when deploying.
+#
+# Needs cert-manager installed first: see cluster-issuer.yaml.
+#
+# kustomize doesn't know ClusterIssuers are cluster-wide, so it gives them the
+# namespace below too. kubectl apply drops it for cluster-wide kinds, so it's
+# harmless here (kustomize issue #2498).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: factory
 resources:
   - namespace.yaml
   - placeholder.yaml
+  - cluster-issuer.yaml
