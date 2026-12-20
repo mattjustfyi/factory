@@ -129,7 +129,7 @@ Detailed plan: [stage-1b-live-on-aws.md](stage-1b-live-on-aws.md)
 - ✅ The AWS pieces are made with Terraform, HTTPS certificates come from cert-manager, and the server is stopped when not in use. The subdomain, region and anything else specific to you live in a settings file outside the repo folder, with the Terraform state next to it. Credentials stay outside the repo too; how each developer guards them is up to them.
 - **Done when:** the placeholder page loads over HTTPS at your subdomain.
 
-### Stage 1c: the graph on AWS
+### ✅ Stage 1c: the graph on AWS
 
 Detailed plan: [stage-1c-graph-on-aws.md](stage-1c-graph-on-aws.md)
 
