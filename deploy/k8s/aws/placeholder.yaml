@@ -1,0 +1,141 @@
+# A placeholder page: nginx serving one static page from a ConfigMap, behind
+# k3s's bundled Traefik ingress. The web app replaces it in stage 2.
+#
+# It's the only thing reachable from the internet, so it runs locked down: as
+# nginx's own non-root user, on port 8080, with a read-only filesystem, no
+# Linux capabilities and no Kubernetes API token. That passes the "restricted"
+# Pod Security level.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: placeholder-page
+  labels:
+    app: placeholder
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Factory</title>
+    </head>
+    <body>
+      <h1>Factory</h1>
+      <p>A small simulated bread factory. Coming soon.</p>
+    </body>
+    </html>
+  # Replaces the image's default server: a non-root user can't bind port 80,
+  # and server_tokens off keeps the nginx version out of headers and error pages.
+  default.conf: |
+    server {
+        listen 8080;
+        server_tokens off;
+        root /usr/share/nginx/html;
+        index index.html;
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: placeholder
+  labels:
+    app: placeholder
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: placeholder
+  template:
+    metadata:
+      labels:
+        app: placeholder
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        # The nginx user in the official image.
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nginx
+          image: nginx:1.30.9-alpine
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: page
+              mountPath: /usr/share/nginx/html/index.html
+              subPath: index.html
+              readOnly: true
+            - name: page
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+              readOnly: true
+            # The only places nginx writes: temp files and its pid file.
+            - name: cache
+              mountPath: /var/cache/nginx
+            - name: run
+              mountPath: /run
+      volumes:
+        - name: page
+          configMap:
+            name: placeholder-page
+        - name: cache
+          emptyDir: {}
+        - name: run
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: placeholder
+  labels:
+    app: placeholder
+spec:
+  type: ClusterIP
+  selector:
+    app: placeholder
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Plain HTTP for now. Step 7 adds TLS from cert-manager and the redirect.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: placeholder
+  labels:
+    app: placeholder
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: factory.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: placeholder
+                port:
+                  name: http

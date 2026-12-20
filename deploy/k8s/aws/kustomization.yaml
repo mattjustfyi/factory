@@ -1,0 +1,11 @@
+# Factory server on AWS (k3s). For now only the placeholder page; stage 1c adds
+# the base (Dgraph).
+#
+# The ingress host is factory.example.com here. scripts/aws-deploy.sh replaces
+# it with FACTORY_DOMAIN from your settings file when deploying.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: factory
+resources:
+  - namespace.yaml
+  - placeholder.yaml

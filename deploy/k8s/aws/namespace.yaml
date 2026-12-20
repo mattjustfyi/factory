@@ -1,0 +1,16 @@
+# The overlay doesn't include the base yet (stage 1c adds it), so it brings its
+# own copy of the namespace. Drop this file when it includes ../base, and move
+# the labels there.
+#
+# Pod Security: refuse pods that need host access or privileges (baseline), and
+# warn about any that aren't fully locked down (restricted). The placeholder
+# passes restricted. Whether to enforce restricted is decided in stage 1c, once
+# it's clear what Dgraph needs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: factory
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
