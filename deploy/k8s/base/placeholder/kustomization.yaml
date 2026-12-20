@@ -1,7 +1,0 @@
-# The placeholder page, on its own so the AWS overlay can include it without
-# the rest of the base until stage 1c step 5. Then the overlay includes ../base
-# and this folder can fold back into it.
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-  - placeholder.yaml

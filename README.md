@@ -137,7 +137,7 @@ scripts/aws-tunnel.sh
 
 ### Deploying
 
-Install cert-manager once, with the Helm command at the top of [deploy/k8s/aws/cluster-issuer.yaml](deploy/k8s/aws/cluster-issuer.yaml). Then deploy the AWS overlay (the placeholder page, its ingress and the Let's Encrypt issuers):
+Install cert-manager once, with the Helm command at the top of [deploy/k8s/aws/cluster-issuer.yaml](deploy/k8s/aws/cluster-issuer.yaml). Then deploy the AWS overlay (the base, as on kind: Dgraph and the placeholder page; plus the page's ingress and the Let's Encrypt issuers):
 
 ```bash
 scripts/aws-deploy.sh
@@ -175,7 +175,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | --- | --- |
 | `deploy/kind/` | kind cluster config |
 | `deploy/aws/` | Terraform for the AWS server, the k3s install script and the example settings file |
-| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph and the placeholder page) plus a `local/` overlay and an `aws/` one (for now only the placeholder page, its HTTPS ingress and certificate issuers) |
+| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph and the placeholder page) plus a `local/` overlay and an `aws/` one (the base plus the placeholder's HTTPS ingress and certificate issuers) |
 | `graph/` | GraphQL schema, seed data and example queries |
 | `scripts/` | Load and reset scripts for the graph, and the `aws-*` scripts for the server |
 | `docs/plan/` | Working plan and detailed stage plans |

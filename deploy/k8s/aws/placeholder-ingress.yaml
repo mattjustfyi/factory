@@ -1,5 +1,5 @@
 # The placeholder page on the internet: an HTTPS ingress for the page in
-# ../base/placeholder. AWS only, since kind has no domain or certificates.
+# ../base/placeholder.yaml. AWS only, since kind has no domain or certificates.
 
 # Sends http:// requests to https://. Requests that are already HTTPS pass
 # through untouched. cert-manager answers Let's Encrypt's challenge with an

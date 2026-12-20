@@ -1,6 +1,7 @@
-# Factory server on AWS (k3s). For now only the placeholder page (shared with
-# kind, from ../base/placeholder) and its HTTPS ingress; stage 1c step 5
-# includes the whole base (Dgraph too).
+# Factory server on AWS (k3s): the whole base, as on kind (the namespace,
+# Dgraph, its network policy and the placeholder page), plus the placeholder's
+# HTTPS ingress and the Let's Encrypt issuers. Dgraph gets no ingress: it stays
+# a ClusterIP service, reached only by kubectl port-forward over the SSH tunnel.
 #
 # The ingress host is factory.example.com and the Let's Encrypt email is
 # you@example.com here. scripts/aws-deploy.sh replaces them with FACTORY_DOMAIN
@@ -15,7 +16,6 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: factory
 resources:
-  - namespace.yaml
-  - ../base/placeholder
+  - ../base
   - placeholder-ingress.yaml
   - cluster-issuer.yaml
