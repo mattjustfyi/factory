@@ -52,9 +52,38 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
+      # Long enough for Alpha and Zero to stop cleanly; they take a few seconds.
+      terminationGracePeriodSeconds: 30
       containers:
         - name: dgraph
           image: dgraph/standalone:v25.5.2@sha256:ef8b9f63749d33e532e77ae9965cd388fca2814d476c4058e786aed6863defc3
+          # Replaces the image's /run.sh, which doesn't pass SIGTERM on, so every
+          # pod stop was a crash. This one stops Alpha, then Zero, and waits for
+          # both. If either exits on its own, it stops the other and exits
+          # non-zero, so Kubernetes restarts the pod. Bash, not the image's sh
+          # (dash), for `wait -n`.
+          command:
+            - /bin/bash
+            - -c
+            - |
+              # Admin operations from any address, as /run.sh allowed. That's
+              # why the Service must stay ClusterIP.
+              export DGRAPH_ALPHA_SECURITY='whitelist=0.0.0.0/0'
+
+              stop() {
+                kill -TERM "$alpha" 2>/dev/null; wait "$alpha"
+                kill -TERM "$zero" 2>/dev/null; wait "$zero"
+              }
+
+              dgraph zero & zero=$!
+              dgraph alpha & alpha=$!
+              trap 'echo "start: got SIGTERM, stopping Alpha then Zero"; stop; echo "start: stopped"; exit 0' TERM INT
+
+              # Returns when either exits, or when the trap runs.
+              wait -n "$zero" "$alpha"
+              echo "start: Zero or Alpha exited on its own (status $?), stopping the other"
+              stop
+              exit 1
           ports:
             - name: http
               containerPort: 8080
