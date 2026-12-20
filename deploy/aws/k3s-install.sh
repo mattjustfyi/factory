@@ -27,18 +27,23 @@ curl -sfL "$INSTALLER_URL" -o "$installer"
 # caps logind's InhibitDelayMaxSec at 30; a longer grace period would need
 # that capped file masked. Keep every pod's terminationGracePeriodSeconds well
 # under 25.
-K3S_CONFIG=/etc/rancher/k3s/config.yaml
-config="$(cat <<'EOF'
-kubelet-arg:
-  - "shutdown-grace-period=30s"
-  - "shutdown-grace-period-critical-pods=5s"
+#
+# Set in a kubelet config drop-in, in the folder k3s passes as --config-dir.
+# The kubelet's --shutdown-grace-period flags are gone in this version: passed
+# as kubelet-arg, the kubelet refuses to start and k3s stops with it.
+DROPIN=/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/50-graceful-shutdown.conf
+dropin="$(cat <<'EOF'
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+shutdownGracePeriod: 30s
+shutdownGracePeriodCriticalPods: 5s
 EOF
 )"
-config_changed=false
-if [[ "$(sudo cat "$K3S_CONFIG" 2>/dev/null)" != "$config" ]]; then
-  sudo install -d -m 0755 "$(dirname "$K3S_CONFIG")"
-  printf '%s\n' "$config" | sudo tee "$K3S_CONFIG" >/dev/null
-  config_changed=true
+dropin_changed=false
+if [[ "$(sudo cat "$DROPIN" 2>/dev/null)" != "$dropin" ]]; then
+  sudo install -d -m 0755 "$(dirname "$DROPIN")"
+  printf '%s\n' "$dropin" | sudo tee "$DROPIN" >/dev/null
+  dropin_changed=true
 fi
 
 # Traefik (ingress), local-path storage, CoreDNS and metrics-server stay on,
@@ -47,9 +52,10 @@ fi
 sudo env INSTALL_K3S_VERSION="$K3S_VERSION" sh "$installer" server
 
 # The installer only restarts k3s when the version or its service file
-# changes, not when config.yaml does. Restarting k3s leaves the pods running.
-if [[ "$config_changed" == true ]]; then
-  echo "k3s config changed; restarting k3s..."
+# changes, not when the kubelet config does. Restarting k3s leaves the pods
+# running.
+if [[ "$dropin_changed" == true ]]; then
+  echo "Kubelet config changed; restarting k3s..."
   sudo systemctl restart k3s
 fi
 
