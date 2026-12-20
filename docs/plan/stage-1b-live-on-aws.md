@@ -52,6 +52,7 @@ Dgraph isn't deployed to AWS in this stage. The stage proves the server, the dom
 | `deploy/k8s/aws/cluster-issuer.yaml` | Let's Encrypt staging and production issuers for cert-manager |
 | `scripts/aws-tf.sh` | Loads the settings and runs Terraform with them, keeping its state and working folder in `~/.config/factory/` |
 | `scripts/aws-deploy.sh` | Loads the settings, fills in the domain and applies the AWS overlay |
+| `scripts/aws-kubeconfig.sh` | Copies k3s's kubeconfig to `~/.kube/factory-aws.yaml`, with the context named `factory-aws` |
 | `scripts/aws-tunnel.sh` | Opens the SSH tunnel to the Kubernetes API |
 | `scripts/aws-start.sh`, `scripts/aws-stop.sh` | Start and stop the server |
 | `README.md` | A short section on the settings file, reaching the server, deploying, and starting and stopping it |
@@ -64,7 +65,7 @@ Before each commit in this stage, check the diff for anything personal: the doma
 2. ✅ **Settings and `.gitignore`.** Write `.gitignore` and `settings.env.example`. Copy the example to `~/.config/factory/settings.env` and fill it in.
 3. ✅ **Server.** Write the Terraform files. Install Terraform (latest v1.17.3, AWS provider v6.75.0, both checked 2026-12-19), then `init`, `plan` and `apply` through `aws-tf.sh`, run by you. Check the state file is in `~/.config/factory/` and `git status` lists nothing new. The Elastic IP has `prevent_destroy`, so it can't be removed (and the DNS record broken) without editing the file first. The instance ignores changes to its image after it's made, so a newer Ubuntu image doesn't make Terraform replace the server and wipe its disk. SSH in.
 4. ✅ **DNS.** Add the A record at Namecheap. Check it resolves with `dig`.
-5. **k3s.** Install k3s (latest v1.37.4+k3s1, checked 2026-12-19; same Kubernetes minor as kind's v1.37) with `k3s-install.sh`. Copy the kubeconfig to the Mac, open the tunnel, and check `kubectl get nodes` from the Mac.
+5. ✅ **k3s.** Install k3s (latest v1.37.4+k3s1, checked 2026-12-19; same Kubernetes minor as kind's v1.37) with `k3s-install.sh`. Copy the kubeconfig to the Mac, open the tunnel, and check `kubectl get nodes` from the Mac.
 6. **Placeholder over HTTP.** Write the AWS overlay with the placeholder and a plain-HTTP ingress. Deploy it with `aws-deploy.sh` and load the page over `http://`.
 7. **HTTPS.** Install Helm on the Mac, then cert-manager (latest v1.22.0, checked 2026-12-19) from its chart. Add the issuers and get a certificate from Let's Encrypt staging. When it's issued, switch to production and turn on the HTTP-to-HTTPS redirect.
 8. **Stop and start.** Write the start and stop scripts. Stop the server, start it again, and check the page comes back over HTTPS on the same IP.
