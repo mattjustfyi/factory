@@ -135,6 +135,27 @@ scripts/aws-tunnel.sh
 
 `kubectl --context factory-aws` now reaches the server, and `kubectl config use-context factory-aws` makes it the default. Switch back to the kind cluster with `kubectl config use-context kind-factory`.
 
+### When your IP changes
+
+SSH, and so the tunnel, only works from the one address in `SSH_ALLOWED_CIDR`. Your public IP can change often, for example if you're on a VPN that changes IP, or turn the VPN on or off. When it does, `aws-tunnel.sh` stops with "Tunnel not open" instead of opening the tunnel. To let your new address in:
+
+1. Find your current IP:
+
+   ```bash
+   curl -s https://checkip.amazonaws.com
+   ```
+
+2. Set `SSH_ALLOWED_CIDR` in the settings file to that IP, with `/32` on the end.
+3. Apply it. This changes only the SSH rule in the firewall:
+
+   ```bash
+   scripts/aws-tf.sh apply
+   ```
+
+4. Open the tunnel again with `scripts/aws-tunnel.sh`.
+
+The site itself isn't affected: only SSH is limited to your address.
+
 ### Deploying
 
 Install cert-manager once, with the Helm command at the top of [deploy/k8s/aws/cluster-issuer.yaml](deploy/k8s/aws/cluster-issuer.yaml). Then deploy the AWS overlay (the base, as on kind: Dgraph and the placeholder page; plus the page's ingress and the Let's Encrypt issuers):
@@ -165,7 +186,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 
 ### Things to know on AWS
 
-- **When SSH stops working, your IP has probably changed** (a new home IP, or a VPN). Update `SSH_ALLOWED_CIDR` in the settings file and run `scripts/aws-tf.sh apply`.
+- **When SSH or the tunnel stops working, your IP has probably changed.** See [When your IP changes](#when-your-ip-changes).
 - **Never put Dgraph on the ingress.** When the graph comes to AWS, it's reached only through a port-forward over the tunnel.
 - **Tearing it down:** `scripts/aws-tf.sh destroy` removes everything Terraform made. The Elastic IP is protected against that, so remove `prevent_destroy` from it in [deploy/aws/main.tf](deploy/aws/main.tf) first. Then delete the A record by hand, so your subdomain doesn't point at an IP AWS has handed to someone else.
 
