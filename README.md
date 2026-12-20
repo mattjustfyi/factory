@@ -4,7 +4,7 @@ A small, fake bread factory running on Kubernetes, with a mini manufacturing dat
 
 The goals, architecture and staged build plan are in [docs/plan/working-plan.md](docs/plan/working-plan.md).
 
-So far the factory is a graph: Dgraph in a local kind cluster, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe).
+So far the factory is a graph: Dgraph in a local kind cluster, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe). There's also a server on AWS running k3s, which serves a placeholder page over HTTPS at your own subdomain. The graph isn't on it yet.
 
 ## Running it locally
 
@@ -65,13 +65,110 @@ Both scripts talk to `http://localhost:8080` by default. Set `DGRAPH_URL` to use
 - **Dgraph has no login here**, and its `/admin` endpoint can drop everything. Reach it only through a port-forward; never expose it.
 - **Schema changes aren't migrations.** Posting a new schema leaves old data behind under the old field names. After changing [graph/schema.graphql](graph/schema.graphql), run `scripts/graph-reset.sh` rather than patching.
 
+## Running it on AWS
+
+One ARM server (`t4g.large`, 8 GB) in its own AWS account, running k3s, with a fixed IP and your subdomain pointing at it. Only ports 80 and 443 are open to everyone, plus SSH from your own IP. The Kubernetes API stays closed: you reach it through an SSH tunnel.
+
+You need the AWS CLI, Terraform, kubectl, Helm and an SSH key just for this server.
+
+### The settings file
+
+Nothing specific to you is in the repo: no subdomain, region, IPs, account ID or email. They live in one settings file outside it, which every checkout and worktree shares:
+
+```bash
+mkdir -p ~/.config/factory && cp deploy/aws/settings.env.example ~/.config/factory/settings.env
+```
+
+Fill in your own values. The comments in the file say what each one is. To keep it somewhere else, set `FACTORY_SETTINGS` to its path. The Terraform state and Terraform's working folder sit next to it, in `~/.config/factory/`, so they can't be committed either. Keep that folder: if the state is lost, Terraform forgets what it made and the clean-up is by hand in the AWS console.
+
+The settings file is run as shell code, so only use one you wrote yourself.
+
+### Making the server
+
+The scripts take the AWS profile from the settings file. Sign in first (for an IAM Identity Center profile, `aws sso login`), then:
+
+```bash
+scripts/aws-tf.sh init
+```
+
+```bash
+scripts/aws-tf.sh plan
+```
+
+```bash
+scripts/aws-tf.sh apply
+```
+
+`scripts/aws-tf.sh output` shows the server's IP and the SSH command. Point your subdomain's A record at the IP at your DNS provider; Terraform doesn't manage DNS.
+
+Install k3s on the server, using the IP from the output:
+
+```bash
+ssh -i ~/.ssh/factory_ed25519 ubuntu@<server IP> 'bash -s' < deploy/aws/k3s-install.sh
+```
+
+### Reaching the cluster
+
+Copy k3s's kubeconfig to `~/.kube/factory-aws.yaml`, with its context named `factory-aws`, and add it to kubectl. This only needs doing once:
+
+```bash
+scripts/aws-kubeconfig.sh
+```
+
+```bash
+export KUBECONFIG=~/.kube/config:~/.kube/factory-aws.yaml
+```
+
+Then, whenever you want to use the cluster, open the tunnel in a separate terminal and leave it running:
+
+```bash
+scripts/aws-tunnel.sh
+```
+
+`kubectl --context factory-aws` now reaches the server, and `kubectl config use-context factory-aws` makes it the default. Switch back to the kind cluster with `kubectl config use-context kind-factory`.
+
+### Deploying
+
+Install cert-manager once, with the Helm command at the top of [deploy/k8s/aws/cluster-issuer.yaml](deploy/k8s/aws/cluster-issuer.yaml). Then deploy the AWS overlay (the placeholder page, its ingress and the Let's Encrypt issuers):
+
+```bash
+scripts/aws-deploy.sh
+```
+
+It fills in your subdomain and email from the settings file. On a new setup, deploy with `--staging` first: the certificate comes from Let's Encrypt's staging server, which browsers don't trust but which has loose rate limits. Once `kubectl -n factory get certificate` shows it ready, deploy again without the flag for the real one.
+
+### Starting and stopping
+
+The server is meant to run only while you're working on it:
+
+```bash
+scripts/aws-stop.sh
+```
+
+```bash
+scripts/aws-start.sh
+```
+
+The IP and the disk survive a stop, so the subdomain, k3s and the page come back by themselves, a minute or two after `aws-start.sh` finishes.
+
+### What it costs
+
+Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07–0.08 for each hour it runs. Left running all month, it's about $55–65 plus tax. Prices vary by region; check the EC2 pricing page for yours.
+
+### Things to know on AWS
+
+- **When SSH stops working, your IP has probably changed** (a new home IP, or a VPN). Update `SSH_ALLOWED_CIDR` in the settings file and run `scripts/aws-tf.sh apply`.
+- **Never put Dgraph on the ingress.** When the graph comes to AWS, it's reached only through a port-forward over the tunnel.
+- **Tearing it down:** `scripts/aws-tf.sh destroy` removes everything Terraform made. The Elastic IP is protected against that, so remove `prevent_destroy` from it in [deploy/aws/main.tf](deploy/aws/main.tf) first. Then delete the A record by hand, so your subdomain doesn't point at an IP AWS has handed to someone else.
+
 ## Layout
 
 | Path | What's there |
 | --- | --- |
 | `deploy/kind/` | kind cluster config |
-| `deploy/k8s/` | Kubernetes files: `base/` plus a `local/` overlay (an `aws/` one comes later) |
+| `deploy/aws/` | Terraform for the AWS server, the k3s install script and the example settings file |
+| `deploy/k8s/` | Kubernetes files: `base/` plus a `local/` overlay and an `aws/` one (for now only the placeholder page and certificate issuers) |
 | `graph/` | GraphQL schema, seed data and example queries |
-| `scripts/` | Load and reset scripts for the graph |
+| `scripts/` | Load and reset scripts for the graph, and the `aws-*` scripts for the server |
 | `docs/plan/` | Working plan and detailed stage plans |
 | `docs/decisions.md` | Decision log |
