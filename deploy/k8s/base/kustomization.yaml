@@ -4,3 +4,4 @@ namespace: factory
 resources:
   - namespace.yaml
   - dgraph.yaml
+  - placeholder
