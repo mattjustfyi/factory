@@ -36,6 +36,15 @@ if port_open; then
   exit 1
 fi
 
+# The tunnel below runs against a deadline, so a host key prompt there would
+# eat the time and look like a firewall problem. On the first connection to
+# this server, ask about the host key here, in the foreground, with no deadline.
+if ! ssh-keygen -F "$ip" >/dev/null 2>&1; then
+  echo "First connection to $ip: check and accept its host key."
+  ssh -i "$key" -o IdentitiesOnly=yes -o ConnectTimeout="$CONNECT_TIMEOUT" \
+    "ubuntu@$ip" true || fail "the first ssh to $ip didn't succeed."
+fi
+
 # -N: no remote command. ExitOnForwardFailure: fail if 6443 can't be forwarded.
 ssh -i "$key" -N -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes \
   -o ConnectTimeout="$CONNECT_TIMEOUT" \
@@ -52,7 +61,8 @@ for ((i = 0; i < WAIT_SECONDS * 2; i++)); do
     wait "$ssh_pid" || status=$?
     fail "ssh to $ip exited (status $status) before the tunnel came up."
   fi
-  if port_open; then
+  # Check ssh is still running too, in case something else took the port.
+  if port_open && kill -0 "$ssh_pid" 2>/dev/null; then
     echo "Tunnel open: kubectl --context factory-aws now reaches the server. Ctrl-C to close."
     status=0
     wait "$ssh_pid" || status=$?
