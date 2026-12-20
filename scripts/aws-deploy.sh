@@ -21,8 +21,11 @@ fi
 # shellcheck source=/dev/null
 source "$SETTINGS"
 
-# The domain goes into a sed expression, so allow only hostname characters.
-if [[ ! "${FACTORY_DOMAIN:-}" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
+# The domain goes into a sed expression, so accept only a well-formed
+# hostname: dot-separated labels of letters, digits and inner hyphens, each at
+# most 63 characters, 253 in all.
+label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+if [[ ! "${FACTORY_DOMAIN:-}" =~ ^($label\.)+$label$ ]] || (( ${#FACTORY_DOMAIN} > 253 )); then
   echo "FACTORY_DOMAIN in $SETTINGS is missing or isn't a lower-case hostname." >&2
   exit 1
 fi
