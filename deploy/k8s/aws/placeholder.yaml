@@ -119,15 +119,40 @@ spec:
       port: 80
       targetPort: http
 ---
-# Plain HTTP for now. Step 7 adds TLS from cert-manager and the redirect.
+# Sends http:// requests to https://. Requests that are already HTTPS pass
+# through untouched. cert-manager answers Let's Encrypt's challenge with an
+# ingress of its own, which this doesn't apply to, so the challenge still
+# works over plain HTTP.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  labels:
+    app: placeholder
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+# HTTPS with a certificate from Let's Encrypt, which cert-manager requests and
+# renews, storing it in the placeholder-tls secret. The issuer here is
+# production; `scripts/aws-deploy.sh --staging` swaps in letsencrypt-staging.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: placeholder
   labels:
     app: placeholder
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-production
+    # Traefik names a middleware <namespace>-<name>@kubernetescrd.
+    traefik.ingress.kubernetes.io/router.middlewares: factory-redirect-https@kubernetescrd
 spec:
   ingressClassName: traefik
+  tls:
+    - hosts:
+        - factory.example.com
+      secretName: placeholder-tls
   rules:
     - host: factory.example.com
       http:
