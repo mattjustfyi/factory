@@ -22,14 +22,20 @@ From the working plan:
 Decided for this stage:
 
 - **Dgraph passes the restricted pod security level**, and the `factory` namespace enforces restricted. The `dgraph/standalone` image runs as root only because its Dockerfile never switches user, not because Dgraph needs it. Dgraph runs as a non-root user, can't gain privileges, drops all Linux capabilities and uses the default seccomp profile, with the volume made writable for that user (`fsGroup`). This is what a security-minded team, or a customer on OpenShift, would expect. Every later pod (web app, simulators, Redpanda, Restate) has to pass restricted too.
+
+  In practice: `runAsNonRoot: true`, a fixed `runAsUser` and `runAsGroup`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` and `seccompProfile: RuntimeDefault`, plus `fsGroup` with `fsGroupChangePolicy: OnRootMismatch` so the volume isn't re-chowned on every start. Beyond what restricted asks: `automountServiceAccountToken: false`, since Dgraph never talks to the Kubernetes API, and `readOnlyRootFilesystem: true` if Zero and Alpha only write to `/dgraph` (with an `emptyDir` for `/tmp` if they need one).
 - **Dgraph shuts down cleanly.** The standalone image's `/run.sh` doesn't pass SIGTERM on to Zero and Alpha (see stage 1a's "Things to know"), so every pod restart, and on AWS every `aws-stop.sh`, was a crash that Dgraph recovered from using its write-ahead log. A small start command in the StatefulSet replaces `/run.sh`: it runs Zero and Alpha, passes SIGTERM on to both and waits for them to exit, and sets `DGRAPH_ALPHA_SECURITY` itself (still allowing admin from any address, as `/run.sh` did). Restarts take seconds rather than the full 30-second grace period. Applies to kind too.
+
+  The command lives inline in the StatefulSet (or a ConfigMap) and fetches nothing at start. It uses the image's `sh` with `trap` and `wait`, and if either Zero or Alpha exits on its own, it stops the other and exits non-zero, so Kubernetes restarts the pod rather than leaving Alpha running without Zero. `terminationGracePeriodSeconds` is set on purpose (30, unless step 3 shows a clean stop needs more).
 - **A network policy guards Dgraph.** Inside the cluster, any pod could reach Dgraph on any port, including Zero's (5080, 6080), and admin operations are allowed from any address. A NetworkPolicy in the base lets only pods in the `factory` namespace reach Dgraph, and only on 8080 and 9080. k3s enforces network policies out of the box; kind's default network doesn't, so locally it's a no-op and the check is on AWS. `kubectl port-forward` isn't affected, since it doesn't go through the pod network.
+
+  It's coarse on purpose: every pod in `factory` gets full admin rights on Dgraph, including the web app and simulators later. Narrowing it by pod label (only the pods that need the graph), a default-deny for the rest of the namespace, and egress rules are left for when there are more pods.
 
 ### Smaller choices (made here; easy to change)
 
 - **Dgraph v25.5.2.** It came out on 2026-12-19 as a security release (three fixes, no other changes), and is built for arm64. The base moves to it, so kind gets it too.
 - **Namespace in the base.** The AWS overlay's own `namespace.yaml` goes, as its comment says, and its pod security labels move to the base's namespace. kind then gets the same labels, so a pod that AWS would refuse is refused locally first.
-- **A port-forward script.** `scripts/aws-graph-forward.sh` runs `kubectl port-forward` with the `factory-aws` context, on `127.0.0.1:18080` only, so nothing else on your network can reach it, and says which cluster it forwards to.
+- **A port-forward script.** `scripts/aws-graph-forward.sh` runs `kubectl port-forward` with the `factory-aws` context, on `127.0.0.1:18080` only, so nothing else on your network can reach it, and says which cluster it forwards to. `kubectl port-forward` binds to localhost by default; the script must never pass `--address 0.0.0.0`.
 - **AWS data is throwaway, for now.** Like kind, the graph on AWS can be reset and reloaded from `graph/` at any time. That changes once later stages keep orders worth keeping; backups are out of scope here.
 - **Deploying.** `aws-deploy.sh` stays as it is: `kubectl kustomize` follows the overlay into `../base`, and its domain replacements don't touch the Dgraph files.
 
@@ -48,13 +54,13 @@ Decided for this stage:
 ## Steps
 
 1. **Image.** Move the base to `dgraph/standalone:v25.5.2` (latest, checked 2026-12-20). Apply it on kind, rerun the example queries, and check the data from before the upgrade is still there.
-2. **Restricted.** Move the namespace labels into the base and raise `enforce` to restricted. Give Dgraph a security context that passes it. Apply on kind and check there's no pod security warning, Zero and Alpha start as the non-root user, the existing data (written as root) is still readable, the queries run and a pod restart keeps the data. If `/run.sh` or the old files get in the way, a fresh volume is fine: kind's data is throwaway.
-3. **Clean shutdown.** Write the start command and put it in the StatefulSet. On kind, delete the pod and check it stops in a few seconds rather than 30, the old pod ends `Completed` rather than `Error`, Zero's and Alpha's logs show them shutting down, and the logs of the new pod show no write-ahead-log replay. Rerun the queries.
+2. **Restricted.** Move the namespace labels into the base and raise `enforce` to restricted. Give Dgraph a security context that passes it. Apply on kind and check there's no pod security warning, `id` in the pod isn't root, Zero and Alpha start, the existing data (written as root) is still readable, the queries run and a pod restart keeps the data. If `/run.sh` or the old files get in the way, a fresh volume is fine: kind's data is throwaway.
+3. **Clean shutdown.** Write the start command and put it in the StatefulSet. On kind, delete the pod and check it stops in a few seconds rather than 30, the old pod ends `Completed` rather than `Error`, Zero's and Alpha's logs show them shutting down, and the logs of the new pod show no write-ahead-log replay. Kill Alpha inside the pod and check the pod restarts. Rerun the queries. Optionally, try `whitelist=127.0.0.1` in `DGRAPH_ALPHA_SECURITY`: a port-forward arrives on the pod's own loopback, so admin through the tunnel may still work. It would also block the web app in stage 2, so it's a test, not a change.
 4. **Network policy.** Write the policy and add it to the base. Apply on kind and check nothing changes (kind doesn't enforce it).
 5. **Deploy to AWS.** Point the AWS overlay at the base and drop its `namespace.yaml`. Look at `kubectl kustomize deploy/k8s/aws` first, then deploy with `aws-deploy.sh`. Wait for the pod, and check its volume is bound on `local-path`.
 6. **Load.** Write `aws-graph-forward.sh`. With it open, run `DGRAPH_URL=http://localhost:18080 scripts/graph-load.sh`, then run it again to check nothing doubles.
 7. **Query.** Run the four example queries with curl against `localhost:18080/graphql`, and open the same endpoint in a GraphQL client.
-8. **Lock-down check.** From outside the server, with the VPN off, check that 8080, 9080, 5080 and 6080 don't answer, and that `https://<subdomain>/graphql`, `/admin`, `/alter` and `/health` don't reach Dgraph. Check the Dgraph Service is still ClusterIP and no Ingress points at it. Inside the cluster, check the network policy: a throwaway pod in another namespace can't reach `dgraph.factory:8080`, and one in `factory` reaches 8080 but not the pod's 6080.
+8. **Lock-down check.** From outside the server, with the VPN off, check that 8080, 9080, 5080 and 6080 don't answer, and that `https://<subdomain>/graphql`, `/admin`, `/alter` and `/health` don't reach Dgraph. Check the Dgraph Service is still ClusterIP and no Ingress points at it. Inside the cluster, check the network policy: a throwaway pod in another namespace can't reach `dgraph.factory:8080`, and one in `factory` reaches 8080 but not the pod's 5080, 6080 or 7080.
 9. **Persistence.** Delete the Dgraph pod and rerun the queries. Then stop and start the server with the scripts and rerun them again, and check Dgraph's logs for whether it was stopped cleanly or killed.
 10. **Memory.** With the graph loaded, check how much memory Dgraph and the server use (`kubectl top pod`, `kubectl top node`, `free -h` over SSH). Note the numbers under "Things to know", with what that leaves for later stages.
 11. **Docs.** README section on Dgraph on AWS: forwarding, loading, resetting, querying, and the local port to use.
@@ -78,11 +84,13 @@ Small, hands-on parts, each about 10–20 minutes:
 - **Port-forward isn't a firewall gap.** It runs inside the Kubernetes API connection, so it needs the tunnel and the kubeconfig. Nothing new is opened on the server.
 - **Dgraph's other ports.** The pod also listens on Zero's 5080 and 6080 and Alpha's 7080. The Service only exposes 8080 and 9080, and the AWS firewall blocks all of them, and the network policy lets only `factory` pods reach 8080 and 9080.
 - **A server stop may still be a crash.** Stopping the server shuts down k3s, but k3s doesn't stop its pods when its service stops, so on a server stop the OS may kill Dgraph rather than Kubernetes sending SIGTERM. Step 9 checks which happens. If it's a crash, Dgraph recovers from its write-ahead log on start; draining the node in `aws-stop.sh` first would make it clean.
-- **Data lives on the server's disk.** local-path keeps the volume under `/var/lib/rancher/k3s/storage/` on the 30 GB disk. It survives stops, starts and reboots, but not `terraform destroy` or replacing the server.
+- **Dgraph's admin API has no login, on purpose.** Admin operations are allowed from any address that reaches 8080, and `/alter` can drop everything. That's accepted for this stage because only the port-forward and `factory` pods can reach it. Revisit (Dgraph's ACL login, TLS, a tighter whitelist) before a second program uses the graph or it holds data worth keeping.
+- **Probes.** Dgraph has a readiness probe and no liveness probe. With the new start command exiting when either process dies, a crash restarts the pod anyway; a liveness probe would only add restarts for a hung Alpha. Left out until that happens.
+- **Data lives on the server's disk.** local-path keeps the volume under `/var/lib/rancher/k3s/storage/` on the 30 GB disk. It survives stops, starts and reboots, but not `terraform destroy` or replacing the server. The disk is encrypted at rest (`encrypted = true` in Terraform).
 
 ## Out of scope for this stage
 
 - Backups of the graph on AWS.
 - Exposing anything new to the internet. The web app (stage 2) is the first thing besides the placeholder on the ingress.
-- Dgraph's login (ACL) and TLS inside the cluster.
+- Dgraph's login (ACL) and TLS inside the cluster (see "Things to know" for when to revisit).
 - Helm, Restate, Redpanda and the Go services.
