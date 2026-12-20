@@ -17,5 +17,5 @@ ip="$("$ROOT/scripts/aws-tf.sh" output -raw public_ip)"
 
 echo "Tunnel open: kubectl --context factory-aws now reaches the server. Ctrl-C to close."
 # -N: no remote command. ExitOnForwardFailure: fail if 6443 is already taken.
-exec ssh -i "$key" -N -o ExitOnForwardFailure=yes \
+exec ssh -i "$key" -N -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes \
   -L 127.0.0.1:6443:127.0.0.1:6443 "ubuntu@$ip"
