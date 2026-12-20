@@ -1,4 +1,5 @@
-# Dgraph as a single pod from the standalone image (Zero and Alpha in one container).
+# Dgraph as a single pod with two containers, Zero and Alpha, from the official
+# dgraph/dgraph image, as in Dgraph's own single-server Kubernetes example.
 # No auth: keep this a ClusterIP service and reach it with kubectl port-forward.
 apiVersion: v1
 kind: Service
@@ -52,17 +53,61 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
+      # Each container runs one Dgraph process as PID 1, so both get SIGTERM
+      # straight from Kubernetes and stop in about a second. 60 seconds, as in
+      # Dgraph's single-server example, leaves room for a busy Alpha to flush.
+      terminationGracePeriodSeconds: 60
       containers:
-        - name: dgraph
-          image: dgraph/standalone:v25.5.2@sha256:ef8b9f63749d33e532e77ae9965cd388fca2814d476c4058e786aed6863defc3
+        # Zero manages the cluster: membership, transaction timestamps, which
+        # Alpha holds which data. Alpha reaches it on localhost:5080.
+        - name: zero
+          image: dgraph/dgraph:v25.5.2@sha256:ef1d6c1405f7cb8b4c7dccb77d5d3b9ea6da29ba553aad8ae9a1953456796c0f
+          # --bindall=false: Zero's ports (gRPC 5080, HTTP 6080) listen on
+          # localhost only, so nothing outside the pod can reach them, network
+          # policy or not. Hence no ports listed here.
+          command: ["dgraph", "zero", "--bindall=false"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # An HTTP probe would come in on the pod's IP, which Zero doesn't
+          # listen on, so the probe runs curl inside the container instead.
+          readinessProbe:
+            exec:
+              command: ["curl", "-fsS", "-o", "/dev/null", "http://localhost:6080/health"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            # The image's working directory: Zero writes zw/ here.
+            - name: data
+              mountPath: /dgraph
+            # Zero writes its log files to /tmp, and the root filesystem is read-only.
+            - name: zero-tmp
+              mountPath: /tmp
+        # Alpha holds the data and serves GraphQL (8080) and gRPC (9080).
+        - name: alpha
+          image: dgraph/dgraph:v25.5.2@sha256:ef1d6c1405f7cb8b4c7dccb77d5d3b9ea6da29ba553aad8ae9a1953456796c0f
+          command: ["dgraph", "alpha"]
           ports:
             - name: http
               containerPort: 8080
             - name: grpc
               containerPort: 9080
           env:
-            # Alpha reads any flag from DGRAPH_ALPHA_<FLAG>. Keep its cache
-            # well inside the memory limit, since Zero shares the container.
+            # Alpha reads any flag from DGRAPH_ALPHA_<FLAG>.
+            # Admin operations from any address, as the standalone image allowed.
+            # That's why the Service must stay ClusterIP.
+            - name: DGRAPH_ALPHA_SECURITY
+              value: whitelist=0.0.0.0/0
+            # Keep the cache well inside the container's memory limit.
             - name: DGRAPH_ALPHA_CACHE
               value: size-mb=512
           securityContext:
@@ -78,20 +123,21 @@ spec:
             periodSeconds: 5
           resources:
             requests:
-              cpu: 250m
-              memory: 1Gi
+              cpu: 200m
+              memory: 896Mi
             limits:
-              memory: 2Gi
+              memory: 1536Mi
           volumeMounts:
-            # The image's working directory: Zero and Alpha write p/, w/ and zw/ here.
+            # Alpha writes p/, w/ and t/ here, next to Zero's zw/.
             - name: data
               mountPath: /dgraph
-            # Zero and Alpha write their log files to /tmp, and the root
-            # filesystem is read-only.
-            - name: tmp
+            - name: alpha-tmp
               mountPath: /tmp
       volumes:
-        - name: tmp
+        - name: zero-tmp
+          emptyDir:
+            sizeLimit: 128Mi
+        - name: alpha-tmp
           emptyDir:
             sizeLimit: 256Mi
   volumeClaimTemplates:
