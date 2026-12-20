@@ -1,0 +1,6 @@
+# The overlay doesn't include the base yet (stage 1c adds it), so it brings its
+# own copy of the namespace. Drop this file when it includes ../base.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: factory
