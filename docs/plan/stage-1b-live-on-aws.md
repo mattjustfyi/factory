@@ -55,6 +55,7 @@ Dgraph isn't deployed to AWS in this stage. The stage proves the server, the dom
 | `scripts/aws-kubeconfig.sh` | Copies k3s's kubeconfig to `~/.kube/factory-aws.yaml`, with the context named `factory-aws` |
 | `scripts/aws-tunnel.sh` | Opens the SSH tunnel to the Kubernetes API |
 | `scripts/aws-start.sh`, `scripts/aws-stop.sh` | Start and stop the server |
+| `scripts/aws-instance.sh` | Shared by the start and stop scripts: loads the settings and finds the server by its tags |
 | `README.md` | A short section on the settings file, reaching the server, deploying, and starting and stopping it |
 
 Before each commit in this stage, check the diff for anything personal: the domain, region, IPs, account ID or email.
@@ -68,7 +69,7 @@ Before each commit in this stage, check the diff for anything personal: the doma
 5. ✅ **k3s.** Install k3s (latest v1.37.4+k3s1, checked 2026-12-19; same Kubernetes minor as kind's v1.37) with `k3s-install.sh`. Copy the kubeconfig to the Mac, open the tunnel, and check `kubectl get nodes` from the Mac.
 6. ✅ **Placeholder over HTTP.** Write the AWS overlay with the placeholder (nginx 1.30.9-alpine, the latest stable, checked 2026-12-20) and a plain-HTTP ingress. Deploy it with `aws-deploy.sh` and load the page over `http://`.
 7. ✅ **HTTPS.** Install Helm on your workstation (latest v4.3.3, checked 2026-12-20), then cert-manager (latest v1.22.0, checked 2026-12-20) from its chart. Add the issuers and get a certificate from Let's Encrypt staging. When it's issued, switch to production and turn on the HTTP-to-HTTPS redirect.
-8. **Stop and start.** Write the start and stop scripts. Stop the server, start it again, and check the page comes back over HTTPS on the same IP.
+8. ✅ **Stop and start.** Write the start and stop scripts. Stop the server, start it again, and check the page comes back over HTTPS on the same IP.
 9. **Lock-down check.** From outside, check only 80 and 443 answer (`nmap` or `nc`), and that SSH refuses connections from other addresses.
 10. **Docs.** README section on the settings file, reaching the server, opening the tunnel, deploying, and starting and stopping it. Note the rough monthly cost.
 
@@ -95,6 +96,7 @@ Small, hands-on parts, each about 10–20 minutes:
 - **A failed certificate request waits an hour.** After a failure, cert-manager backs off before retrying (1 hour, then longer). Let's Encrypt occasionally fails an order with "Certificate not found" on its side. To retry straight away, delete the Certificate (`kubectl -n factory delete certificate placeholder-tls`): the ingress recreates it at once, without the failure, and the old certificate keeps serving meanwhile.
 - **Let's Encrypt needs port 80.** The HTTP-01 challenge comes in on port 80, so it must stay open even after the redirect to HTTPS.
 - **The subdomain is public anyway.** Every Let's Encrypt certificate is published in public Certificate Transparency logs, so scanners find the subdomain within minutes. Keeping it out of the repo stops the code being linked to the server, but the real protection is that nothing except the web page is exposed.
+- **Starting takes a few minutes.** `aws-start.sh` returns once AWS reports the server running, but k3s, Traefik and the page need another minute or two before the page answers.
 - **Stopped still costs a little.** The Elastic IP (about $3.60 a month) and the disk are charged while the server is stopped. Running all the time is roughly $55–60 a month plus tax; check the t4g.large price for your region on the EC2 pricing page.
 - **Tearing down for good.** `terraform destroy` removes the server and the Elastic IP. Then delete the A record at Namecheap by hand. Closing the factory account removes anything left over.
 - **Images must be arm64.** Every image the cluster pulls needs an arm64 build. nginx, Dgraph, Redpanda and Restate all have one; your own Go images get built for arm64 from stage 2.
