@@ -61,7 +61,7 @@ Everything runs in one Kubernetes cluster, in one namespace: kind on your Mac fo
 
 | Component | What it is | Pods | Stands in for |
 | --- | --- | --- | --- |
-| **Dgraph** | The graph database: machines, materials, orders, batches, lots | 1 (standalone) | RhizeDB |
+| **Dgraph** | The graph database: machines, materials, orders, batches, lots | 1 pod (Zero and Alpha containers) | RhizeDB |
 | **Redpanda** | The message log that machine updates land on | 1 | Kafka / Redpanda |
 | **Restate** | Runs workflows reliably and delivers messages to them | 1 | Restate |
 | **Web app** (Go) | Page with the order button and the live view; reads Dgraph, starts orders through Restate | 1 | Admin UI or a customer app |
@@ -164,7 +164,7 @@ After stage 3, the next step is to connect the two halves: install Restate, have
 4. Restate installed; Redpanda → Restate → mini ISA-95 service updates machine state in the graph.
 5. Rule list plus the mixer done and oven done workflows; one line runs a whole order end to end.
 6. Start order moved into Restate, including splitting the order into batches and jobs; the ERP section’s button calls it the way an outside ERP would, not through a shortcut inside the web app.
-7. Activity feed on the page, showing what happens behind the scenes. Dgraph’s change tracking (CDC, free from Dgraph v25) sends every database change to a Redpanda topic. Simulators, workflows and the web app send short log messages to a separate log topic, which Restate doesn’t read. Database reads go through one shared function that logs them, skipping the page’s own refreshes. The web app streams both topics into a scrolling list on the page, filterable by batch or source. Check that the dgraph/standalone image accepts the CDC setting; if not, run Dgraph’s two parts as separate pods.
+7. Activity feed on the page, showing what happens behind the scenes. Dgraph’s change tracking (CDC, free from Dgraph v25) sends every database change to a Redpanda topic. Simulators, workflows and the web app send short log messages to a separate log topic, which Restate doesn’t read. Database reads go through one shared function that logs them, skipping the page’s own refreshes. The web app streams both topics into a scrolling list on the page, filterable by batch or source. Alpha takes the CDC setting as an env var on its container (`DGRAPH_ALPHA_CDC`).
 8. Live factory view on the page, replacing the polling list. A drawing laid out the ISA-95 way (site → Line 1 and Line 2 → mixer and oven), with each machine’s state and current batch beside it, and waiting and finished batches next to the order. The web app reads Dgraph’s change topic from the previous stage in the background and pushes each change to the open page (SSE), which updates the drawing straight away. Later: lines tracing lots from ingredients to dough to bread.
 9. Second line switched on; virtual object per order; complete order made safe to run twice.
 10. Stall check timer workflow.
