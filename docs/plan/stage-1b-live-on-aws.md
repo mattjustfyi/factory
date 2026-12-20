@@ -71,7 +71,7 @@ Before each commit in this stage, check the diff for anything personal: the doma
 7. ✅ **HTTPS.** Install Helm on your workstation (latest v4.3.3, checked 2026-12-20), then cert-manager (latest v1.22.0, checked 2026-12-20) from its chart. Add the issuers and get a certificate from Let's Encrypt staging. When it's issued, switch to production and turn on the HTTP-to-HTTPS redirect.
 8. ✅ **Stop and start.** Write the start and stop scripts. Stop the server, start it again, and check the page comes back over HTTPS on the same IP.
 9. ✅ **Lock-down check.** From outside, check only 80 and 443 answer (`nmap` or `nc`), and that SSH refuses connections from other addresses.
-10. **Docs.** README section on the settings file, reaching the server, opening the tunnel, deploying, and starting and stopping it. Note the rough monthly cost.
+10. ✅ **Docs.** README section on the settings file, reaching the server, opening the tunnel, deploying, and starting and stopping it. Note the rough monthly cost.
 
 ## What you'll try yourself
 

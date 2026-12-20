@@ -120,11 +120,11 @@ Detailed plan: [stage-1a-factory-graph.md](stage-1a-factory-graph.md)
 - ✅ Load starting data: 2 lines, 4 machines, 5 materials, a starting stock lot each of flour, water and yeast, and the recipe as two work masters (mix dough, bake bread).
 - **Done when:** you can query the factory locally through Dgraph’s GraphQL endpoint (curl or any GraphQL client).
 
-### Stage 1b: live on AWS
+### ✅ Stage 1b: live on AWS
 
 Detailed plan: [stage-1b-live-on-aws.md](stage-1b-live-on-aws.md)
 
-- One EC2 server (ARM, 8 GB memory) running k3s, a fixed IP, your subdomain pointing at it, HTTPS from Let’s Encrypt, and a placeholder page. Firewall open only for web traffic, plus SSH from your own IP.
+- ✅ One EC2 server (ARM, 8 GB memory) running k3s, a fixed IP, your subdomain pointing at it, HTTPS from Let’s Encrypt, and a placeholder page. Firewall open only for web traffic, plus SSH from your own IP.
 - ✅ Set an AWS billing alert, in a separate AWS account for the factory.
 - ✅ The AWS pieces are made with Terraform, HTTPS certificates come from cert-manager, and the server is stopped when not in use. The subdomain, region and anything else specific to you live in a settings file outside the repo folder, with the Terraform state next to it. Credentials stay outside the repo too; how each developer guards them is up to them.
 - **Done when:** the placeholder page loads over HTTPS at your subdomain.
