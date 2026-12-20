@@ -16,7 +16,7 @@ You need Docker, [kind](https://kind.sigs.k8s.io/), kubectl, curl and jq.
    kind create cluster --config deploy/kind/cluster.yaml
    ```
 
-2. Run Dgraph and wait for it to be ready:
+2. Run Dgraph and the placeholder page, and wait for Dgraph to be ready:
 
    ```bash
    kubectl apply -k deploy/k8s/local
@@ -46,6 +46,14 @@ The GraphQL endpoint is `http://localhost:8080/graphql`. Point any GraphQL clien
 
 ```bash
 jq -Rs '{query: .}' graph/queries/factory-layout.graphql | curl -sS -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/graphql | jq
+```
+
+## The placeholder page
+
+kind runs the same placeholder page as the AWS server. kind has no domain or HTTPS, so forward the page's port and open `http://localhost:8081`:
+
+```bash
+kubectl -n factory port-forward svc/placeholder 8081:80
 ```
 
 ## Starting over
@@ -167,7 +175,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | --- | --- |
 | `deploy/kind/` | kind cluster config |
 | `deploy/aws/` | Terraform for the AWS server, the k3s install script and the example settings file |
-| `deploy/k8s/` | Kubernetes files: `base/` plus a `local/` overlay and an `aws/` one (for now only the placeholder page and certificate issuers) |
+| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph and the placeholder page) plus a `local/` overlay and an `aws/` one (for now only the placeholder page, its HTTPS ingress and certificate issuers) |
 | `graph/` | GraphQL schema, seed data and example queries |
 | `scripts/` | Load and reset scripts for the graph, and the `aws-*` scripts for the server |
 | `docs/plan/` | Working plan and detailed stage plans |
