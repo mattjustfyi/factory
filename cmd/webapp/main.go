@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mattjustfyi/factory/internal/graph"
+	"github.com/mattjustfyi/factory/internal/web/erp"
 	"github.com/mattjustfyi/factory/internal/web/hub"
 	"github.com/mattjustfyi/factory/internal/web/static"
 )
@@ -34,6 +35,7 @@ func main() {
 		w.Write([]byte("ok\n"))
 	})
 	mux.Handle("GET /api/state", hub.StateHandler(dgraph))
+	mux.Handle("POST /api/erp/orders", erp.New(dgraph).Handler())
 	mux.Handle("GET /", http.FileServerFS(static.Files))
 
 	srv := &http.Server{

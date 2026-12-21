@@ -47,11 +47,16 @@ section {
   opacity: 0.6;
 }
 
-#status {
+#status, #order-result {
   font-size: 0.875rem;
 }
 
-#status.error {
+#order-button {
+  font: inherit;
+  padding: 0.375rem 0.875rem;
+}
+
+#status.error, #order-result.error {
   color: #c62828;
   opacity: 1;
 }
