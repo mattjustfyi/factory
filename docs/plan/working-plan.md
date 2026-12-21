@@ -150,6 +150,7 @@ Detailed plan: [stage-2-page-and-order-button.md](stage-2-page-and-order-button.
 - ✅ The page shows the machines and any orders with their batches as a simple list. Every second or two, the page asks the web app for the latest data; the web app gets it from Dgraph with a GraphQL query and sends it back as plain JSON. The web app does nothing in between.
 - ✅ An *Order 1,000 loaves* button writes the order and 10 waiting batches, each with its mix and bake jobs, straight to Dgraph. No Restate yet.
 - ✅ No *Reset* button: each press adds a new order, the page shows the newest one, and earlier orders stay as history, as in a real factory.
+- A rate limit on the order button on the public site: 10 orders a minute, burst 10, for everyone together, so a script can't fill the server's disk.
 - **Done when:** pressing the button makes the order and its 10 batches appear on the page.
 
 ### Stage 3: machines that talk
