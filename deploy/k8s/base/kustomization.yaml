@@ -7,3 +7,5 @@ resources:
   - network-policy.yaml
   - webapp.yaml
   - webapp-network-policy.yaml
+  - redpanda.yaml
+  - redpanda-network-policy.yaml

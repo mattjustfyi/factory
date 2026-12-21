@@ -1,0 +1,117 @@
+# Redpanda as a single pod in dev-container mode: one broker, no TLS, no login.
+# Keep this a ClusterIP service: anything that reaches 9092 can read, write or
+# delete topics, and 9644 can change the broker's settings. Reach it with rpk
+# inside the pod (kubectl exec), never on the ingress.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redpanda
+  labels:
+    app: redpanda
+spec:
+  type: ClusterIP
+  selector:
+    app: redpanda
+  ports:
+    - name: kafka
+      port: 9092
+      targetPort: kafka
+    - name: admin
+      port: 9644
+      targetPort: admin
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redpanda
+  labels:
+    app: redpanda
+spec:
+  serviceName: redpanda
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redpanda
+  template:
+    metadata:
+      labels:
+        app: redpanda
+    spec:
+      automountServiceAccountToken: false
+      # Passes the restricted pod security level (see namespace.yaml). The
+      # image's redpanda user is uid 101.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: redpanda
+          image: redpandadata/redpanda:v26.3.2@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd
+          # No command: the image's entrypoint turns "redpanda start" into
+          # rpk's wrapper, which knows --mode.
+          args:
+            - redpanda
+            - start
+            - --mode=dev-container
+            # One core, and 1 GiB for Redpanda itself; the container limit
+            # below leaves headroom on top for Seastar.
+            - --smp=1
+            - --memory=1G
+            - --overprovisioned
+            # The internal RPC address can't be 0.0.0.0 unless an advertised
+            # one is given. One broker, so localhost is fine.
+            - --rpc-addr=0.0.0.0:33145
+            - --advertise-rpc-addr=127.0.0.1:33145
+            # Clients are told to connect to redpanda:9092, a name that only
+            # resolves inside the cluster.
+            - --kafka-addr=0.0.0.0:9092
+            - --advertise-kafka-addr=redpanda:9092
+          ports:
+            - name: kafka
+              containerPort: 9092
+            - name: admin
+              containerPort: 9644
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /v1/status/ready
+              port: admin
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1Gi
+            limits:
+              memory: 1536Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/redpanda/data
+            # The broker writes its config here on start, and exits without it.
+            - name: config
+              mountPath: /etc/redpanda
+      volumes:
+        - name: config
+          emptyDir:
+            sizeLimit: 16Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        # No storageClassName: the cluster default. local-path (AWS) ignores
+        # the size, so retention (scripts/redpanda-topics.sh) is what keeps
+        # the log from filling the disk.
+        resources:
+          requests:
+            storage: 2Gi
