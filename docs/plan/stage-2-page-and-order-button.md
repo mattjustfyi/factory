@@ -59,9 +59,9 @@ Decided for this stage:
 | `internal/web/hub/` | The data hub section: the state query, batch progress and the earlier orders |
 | `internal/web/floor/` | The shop floor and logs section: empty for now, a heading on the page until stage 3 |
 | `internal/web/static/` | `index.html`, `app.js`, `style.css`, embedded in the binary |
-| `build/webapp.Dockerfile` | Two-stage build into distroless, multi-platform |
+| `build/webapp.Dockerfile` (now `go-service.Dockerfile`) | Two-stage build into distroless, multi-platform |
 | `.dockerignore` | Sends the build only `go.mod`, `cmd/` and `internal/` |
-| `.github/workflows/webapp-image.yml` | Builds and pushes the image when the web app changes |
+| `.github/workflows/webapp-image.yml` (now `images.yml`) | Builds and pushes the image when the web app changes |
 | `deploy/k8s/base/webapp.yaml` | Deployment and ClusterIP Service |
 | `deploy/k8s/base/webapp-network-policy.yaml` | Who can reach the web app |
 | `deploy/k8s/base/placeholder.yaml` | Removed |

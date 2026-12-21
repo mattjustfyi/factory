@@ -16,7 +16,7 @@ CLUSTER="${KIND_CLUSTER:-factory}"
 CONTEXT="kind-$CLUSTER"
 
 echo "Building $IMAGE"
-docker build -f "$ROOT/build/webapp.Dockerfile" -t "$IMAGE" "$ROOT"
+docker build -f "$ROOT/build/go-service.Dockerfile" --build-arg PROGRAM=webapp -t "$IMAGE" "$ROOT"
 
 echo "Loading $IMAGE into kind cluster $CLUSTER"
 kind load docker-image "$IMAGE" --name "$CLUSTER"
