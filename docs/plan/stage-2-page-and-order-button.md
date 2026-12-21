@@ -26,16 +26,8 @@ From the working plan and earlier stages:
 Decided for this stage:
 
 - **No login and no limits yet.** On AWS, anyone with the link can press *Order* and *Reset*, as often as they like. The data is throwaway, so the harm is small. Per-visitor orders, rate limits and caps on orders were left out: a real data hub has none of them, so they'd distract from the point of the factory and could get in the way of later stages. Logins, or something simpler, come in stage 8 of the working plan (see the [decision log](../decisions.md)).
-
-### Open (for Matt)
-
-1. **Where are images built?**
-   - **a. GitHub Actions**, on every push to `main` that touches the web app: builds for arm64 (and amd64, so kind on an Intel machine works too), pushes to GHCR, tagged with the commit. Repeatable and needs nothing on your machine, but adds a workflow file and its permissions to review.
-   - **b. On your machine**, with `docker buildx` and a script that pushes to GHCR. Simple and fast to try, but needs a GitHub token with `write:packages` on the VM, and what's on the server depends on whose machine built it.
-
-   Recommendation: **a**, with a local build for kind either way.
-
-2. **Public or private image?** The repo is public, so the image holds nothing that isn't already visible. A public GHCR package needs no pull secret on k3s. A private one needs a token stored on the server as an image pull secret. Recommendation: **public**.
+- **Images are built by GitHub Actions**, on each push to `main` that changes the web app's code, its Dockerfile or the Go module files. Doc-only pushes build nothing. Each build makes one image for arm64 and amd64 (so kind on an Intel machine works too), pushes it to GHCR and tags it with the commit. It's free for a public repo. GitHub gives each run a short-lived token for the push, so no long-lived token sits on anyone's machine. kind still gets a local build for trying things out.
+- **The image is public on GHCR.** The repo is public, so the image holds nothing that isn't already visible. The server pulls it with no pull secret, and public packages are free.
 
 ## Smaller choices (made here; easy to change)
 
@@ -50,7 +42,7 @@ Decided for this stage:
 - **Image.** Built from `golang:1.27.5` into `gcr.io/distroless/static-debian13:nonroot`: a static binary, no shell, runs as uid 65532. Both pinned by digest, looked up when the Dockerfile is written. The web app's image is tagged with the commit (`ghcr.io/mattjustfyi/factory-webapp:<sha>`) and pinned by digest in the Kubernetes file too.
 - **Pod.** One replica, port 8080, restricted security context, read-only root filesystem, no service account token, readiness probe on `/healthz`, memory 32 MiB requested and 128 MiB limit. `DGRAPH_URL` is an env var, `http://dgraph:8080` by default.
 - **A network policy for the web app.** It accepts traffic only on 8080, from Traefik on AWS (the `kube-system` namespace) and from inside `factory`. Dgraph's own policy already lets it in, since it's in `factory`.
-- **GitHub Actions versions** (if decision 1 is a; latest, checked 2026-12-20): `actions/checkout` v7.0.1, `actions/setup-go` v7.1.0, `docker/setup-qemu-action` v4.4.0, `docker/setup-buildx-action` v4.4.1, `docker/login-action` v4.8.0, `docker/metadata-action` v6.2.0, `docker/build-push-action` v7.4.0. Each pinned by commit SHA in the workflow, with the version in a comment.
+- **GitHub Actions versions** (latest, checked 2026-12-20): `actions/checkout` v7.0.1, `actions/setup-go` v7.1.0, `docker/setup-qemu-action` v4.4.0, `docker/setup-buildx-action` v4.4.1, `docker/login-action` v4.8.0, `docker/metadata-action` v6.2.0, `docker/build-push-action` v7.4.0. Each pinned by commit SHA in the workflow, with the version in a comment.
 
 ## Files
 
@@ -64,7 +56,7 @@ Decided for this stage:
 | `internal/web/floor/` | The shop floor and logs section: empty for now, a heading on the page until stage 3 |
 | `internal/web/static/` | `index.html`, `app.js`, `style.css`, embedded in the binary |
 | `build/webapp.Dockerfile` | Two-stage build into distroless, multi-platform |
-| `.github/workflows/webapp-image.yml` | Builds and pushes the image (if decision 1 is a) |
+| `.github/workflows/webapp-image.yml` | Builds and pushes the image when the web app changes |
 | `deploy/k8s/base/webapp.yaml` | Deployment and ClusterIP Service |
 | `deploy/k8s/base/webapp-network-policy.yaml` | Who can reach the web app |
 | `deploy/k8s/base/placeholder.yaml` | Removed |
@@ -82,7 +74,7 @@ Decided for this stage:
 5. **Reset.** Press it and check orders are gone and the machines, materials, lots and work masters are untouched, compared with a fresh `graph-load.sh`. Press Order twice in a row and check two separate orders.
 6. **Image.** Write the Dockerfile, with both base images' latest tags and multi-platform digests looked up. Build it on the VM, check it runs as non-root and is small.
 7. **On kind.** `webapp.yaml`, its network policy and `webapp-kind.sh`; remove the placeholder. Apply, check the pod passes restricted with no warning, port-forward to `localhost:8081`, and repeat steps 4 and 5 through the pod.
-8. **Build pipeline.** The GitHub Actions workflow (or the local push script, per decision 1), making the GHCR package public. Check the pushed image's index has arm64 and amd64, and pin the AWS image by digest.
+8. **Build pipeline.** The GitHub Actions workflow, with a path filter so doc-only pushes build nothing, making the GHCR package public. Check the pushed image's index has arm64 and amd64, and pin the AWS image by digest.
 9. **On AWS.** Switch the ingress to the web app and deploy with `aws-deploy.sh`. Check the page loads over HTTPS at the subdomain and the buttons work. Check again that Dgraph isn't reachable: `/graphql`, `/admin` and `/alter` on the subdomain reach the web app's 404, not Dgraph.
 10. **Memory.** `kubectl top pod` for the web app on AWS, noted under "Things to know".
 11. **Docs.** README sections on running the web app on kind and on AWS, and the layout table.
