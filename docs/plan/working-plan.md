@@ -149,7 +149,7 @@ Detailed plan: [stage-2-page-and-order-button.md](stage-2-page-and-order-button.
 - Lay the page out in three labelled sections: ERP at the top (order button and order status), Rhize in the centre (machines, orders and batches), and shop floor and logs at the side or bottom. Keep the ERP section’s code separate from the rest, so it could move into its own app later.
 - The page shows the machines and any orders with their batches as a simple list. Every second or two, the page asks the web app for the latest data; the web app gets it from Dgraph with a GraphQL query and sends it back as plain JSON. The web app does nothing in between.
 - An *Order 1,000 loaves* button writes the order and 10 waiting batches, each with its mix and bake jobs, straight to Dgraph. No Restate yet.
-- A *Reset* button clears orders, so you can rerun.
+- No *Reset* button: each press adds a new order, the page shows the newest one, and earlier orders stay as history, as in a real factory.
 - **Done when:** pressing the button makes the order and its 10 batches appear on the page.
 
 ### Stage 3: machines that talk

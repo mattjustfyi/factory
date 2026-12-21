@@ -4,9 +4,9 @@ Dec 20, 2026 · detailed plan for stage 2 of the [working plan](working-plan.md)
 
 ## Goal
 
-A small Go web app in its own pod, on kind and on AWS, in place of the placeholder page. The page shows the machines and any orders with their batches, refreshing every second or two. An *Order 1,000 loaves* button writes an order, its 10 waiting batches and their 20 jobs straight to Dgraph, and a *Reset* button clears orders so you can run it again.
+A small Go web app in its own pod, on kind and on AWS, in place of the placeholder page. The page shows the machines, the newest order with its batches, and a list of earlier orders, refreshing every second or two. An *Order 1,000 loaves* button writes a new order, its 10 waiting batches and their 20 jobs straight to Dgraph, and the new order becomes the one shown. Orders build up over time, as in a real factory: nothing is cleared.
 
-**Done when:** pressing the button makes the order and its 10 batches appear on the page, on kind and at the public subdomain, and Reset clears them again, without Dgraph itself becoming reachable from the internet.
+**Done when:** pressing the button makes the new order and its 10 batches appear on the page, on kind and at the public subdomain, with the previous order moved to the list of earlier ones, without Dgraph itself becoming reachable from the internet.
 
 ## Decisions
 
@@ -25,7 +25,8 @@ From the working plan and earlier stages:
 
 Decided for this stage:
 
-- **No login and no limits yet.** On AWS, anyone with the link can press *Order* and *Reset*, as often as they like. The data is throwaway, so the harm is small. Per-visitor orders, rate limits and caps on orders were left out: a real data hub has none of them, so they'd distract from the point of the factory and could get in the way of later stages. Logins, or something simpler, come in stage 8 of the working plan (see the [decision log](../decisions.md)).
+- **No login and no limits yet.** On AWS, anyone with the link can press *Order*, as often as they like. The data is throwaway, so the harm is small. Per-visitor orders, rate limits and caps on orders were left out: a real data hub has none of them, so they'd distract from the point of the factory and could get in the way of later stages. Logins, or something simpler, come in stage 8 of the working plan (see the [decision log](../decisions.md)).
+- **No Reset button: orders build up.** A new order takes the place of a reset: the page shows the newest order, and older ones stay in the graph as history, as they would in a real factory. The next visitor sees a fresh order, not an empty page. `scripts/graph-reset.sh` still clears everything by hand when needed.
 - **Images are built by GitHub Actions**, on each push to `main` that changes the web app's code, its Dockerfile or the Go module files. Doc-only pushes build nothing. Each build makes one image for arm64 and amd64 (so kind on an Intel machine works too), pushes it to GHCR and tags it with the commit. It's free for a public repo. GitHub gives each run a short-lived token for the push, so no long-lived token sits on anyone's machine. kind still gets a local build for trying things out.
 - **The image is public on GHCR.** The repo is public, so the image holds nothing that isn't already visible. The server pulls it with no pull secret, and public packages are free.
 
@@ -33,11 +34,11 @@ Decided for this stage:
 
 - **Go 1.27.5** (latest, checked 2026-12-20), module `github.com/mattjustfyi/factory`. Standard library only: `net/http` for the server and for talking to Dgraph, `embed` for the page and the GraphQL query files, `encoding/json` for the rest. No GraphQL client library: the queries are short `.graphql` files next to the code, posted as JSON, as the scripts already do.
 - **Plain HTML, CSS and JavaScript**, embedded in the binary, with no build step and no framework. The page fetches `/api/state` with `fetch` every 2 seconds and redraws three lists. Easy to replace when stage 9 brings the live drawing.
-- **The web app's API** is three routes: `GET /api/state` (machines, orders, batches and each batch's progress), `POST /api/erp/orders` (the order button), `POST /api/reset`. The browser never sends GraphQL: the web app only runs its own fixed queries and mutations, so the public site can't be used as a way into Dgraph.
+- **The web app's API** is two routes: `GET /api/state` (machines, the newest order with its batches and each batch's progress, and the earlier orders), `POST /api/erp/orders` (the order button). The browser never sends GraphQL: the web app only runs its own fixed queries and mutations, so the public site can't be used as a way into Dgraph.
 - **One mutation per order.** The order, its 10 work requests and 20 job orders go in one nested `addOperationsRequest` mutation, which Dgraph runs as one transaction: an order is never half written.
-- **IDs from the clock.** `order-20261220-142501` (UTC, to the second), with work requests `order-…-batch-03` and job orders `order-…-batch-03-mix` and `-bake`. Readable and stable, and stage 3's simulators can echo them back. Two presses in the same second get a `-2` suffix, or a 409; either is fine.
+- **IDs from the clock, with a random tail.** `order-20261220-142501-k3f9` (UTC to the second, then 4 random letters and digits), with work requests `order-…-batch-03` and job orders `order-…-batch-03-mix` and `-bake`. Readable, sorted by time, and stage 3's simulators can echo them back. The tail makes two presses in the same second all but certain to get different IDs. If Dgraph still says the ID exists, the web app tries once more with a new tail, then shows an error.
 - **Batch progress.** Worked out in the web app from the two job orders' `dispatchStatus`: both Waiting → *waiting*; mix Running → *mixing*; mix Completed and bake Waiting → *mixed*; bake Running → *baking*; bake Completed → *done*. Everything is *waiting* in this stage, but the code is ready for stage 5.
-- **Reset clears orders only.** It deletes every operations request, work request, job order, job response and material actual, and puts each machine's `state` back to `idle` and `jobOrder` to empty. Equipment, materials, lots and work masters stay. Lots made by later stages are left to stage 5 to decide.
+- **Newest order and earlier ones.** `/api/state` asks Dgraph for the newest operations request with its work requests and job orders, and the 10 before it with just their ID, label and state. Since IDs start with the time, sorting by ID gives the newest; step 2 checks Dgraph can sort on the `id` field, and if not, the schema gets ISA-95's `startTime` on operations requests to sort by. The page shows the newest order in full and the earlier ones as a short list.
 - **The web app replaces the placeholder.** The placeholder's Deployment, Service and ConfigMap go; the ingress (renamed `webapp`) points at the web app's Service. The redirect to HTTPS and the certificate stay as they are. kind reaches it with a port-forward on `localhost:8081`, as the placeholder was.
 - **Image.** Built from `golang:1.27.5` into `gcr.io/distroless/static-debian13:nonroot`: a static binary, no shell, runs as uid 65532. Both pinned by digest, looked up when the Dockerfile is written. The web app's image is tagged with the commit (`ghcr.io/mattjustfyi/factory-webapp:<sha>`) and pinned by digest in the Kubernetes file too.
 - **Pod.** One replica, port 8080, restricted security context, read-only root filesystem, no service account token, readiness probe on `/healthz`, memory 32 MiB requested and 128 MiB limit. `DGRAPH_URL` is an env var, `http://dgraph:8080` by default.
@@ -52,7 +53,7 @@ Decided for this stage:
 | `cmd/webapp/main.go` | Starts the server: reads `DGRAPH_URL` and the port, wires up the three sections, shuts down cleanly on SIGTERM |
 | `internal/graph/` | A tiny GraphQL client: posts a query with variables to Dgraph and decodes the result or its errors |
 | `internal/web/erp/` | The ERP section: the order button's handler and the order mutation |
-| `internal/web/hub/` | The data hub section: the state query, batch progress and reset |
+| `internal/web/hub/` | The data hub section: the state query, batch progress and the earlier orders |
 | `internal/web/floor/` | The shop floor and logs section: empty for now, a heading on the page until stage 3 |
 | `internal/web/static/` | `index.html`, `app.js`, `style.css`, embedded in the binary |
 | `build/webapp.Dockerfile` | Two-stage build into distroless, multi-platform |
@@ -71,11 +72,11 @@ Decided for this stage:
 2. **Read the graph.** The GraphQL client and the state query. With kind's Dgraph forwarded on 8080, run the web app on the VM and check `/api/state` returns the four machines and no orders.
 3. **The page.** The three sections, polling `/api/state` every 2 seconds and listing machines and orders. Change a machine's state with a mutation by hand and watch the page follow.
 4. **Order button.** The ERP section and its mutation. Press it, check the page shows the order with 10 waiting batches, and query the graph to check 1 operations request, 10 work requests and 20 job orders, each pointing at its work master.
-5. **Reset.** Press it and check orders are gone and the machines, materials, lots and work masters are untouched, compared with a fresh `graph-load.sh`. Press Order twice in a row and check two separate orders.
+5. **Order history.** Press Order twice in a row and check two separate orders in the graph, the newest shown in full and the other in the list of earlier ones. Make more than 11 and check the list stops at 10.
 6. **Image.** Write the Dockerfile, with both base images' latest tags and multi-platform digests looked up. Build it on the VM, check it runs as non-root and is small.
 7. **On kind.** `webapp.yaml`, its network policy and `webapp-kind.sh`; remove the placeholder. Apply, check the pod passes restricted with no warning, port-forward to `localhost:8081`, and repeat steps 4 and 5 through the pod.
 8. **Build pipeline.** The GitHub Actions workflow, with a path filter so doc-only pushes build nothing, making the GHCR package public. Check the pushed image's index has arm64 and amd64, and pin the AWS image by digest.
-9. **On AWS.** Switch the ingress to the web app and deploy with `aws-deploy.sh`. Check the page loads over HTTPS at the subdomain and the buttons work. Check again that Dgraph isn't reachable: `/graphql`, `/admin` and `/alter` on the subdomain reach the web app's 404, not Dgraph.
+9. **On AWS.** Switch the ingress to the web app and deploy with `aws-deploy.sh`. Check the page loads over HTTPS at the subdomain and the order button works. Check again that Dgraph isn't reachable: `/graphql`, `/admin` and `/alter` on the subdomain reach the web app's 404, not Dgraph.
 10. **Memory.** `kubectl top pod` for the web app on AWS, noted under "Things to know".
 11. **Docs.** README sections on running the web app on kind and on AWS, and the layout table.
 
@@ -94,8 +95,9 @@ Small, hands-on parts, each about 10–20 minutes:
 
 - **The web app has full admin rights on Dgraph.** Dgraph has no login, and the network policy lets every `factory` pod in. So the web app, the first public pod, could drop the graph if it had a bug or were taken over. It only ever runs its own fixed queries, and the browser never sends GraphQL, which keeps the risk small. Dgraph's ACL login (stage 1c's "Dgraph's admin API has no login") would let the web app have a read-and-write-only account; worth doing before the graph holds anything worth keeping.
 - **Polling costs little.** One open page sends one small query every 2 seconds. Ten open pages is still nothing for Dgraph, but the rate isn't limited by anything other than how many people have the page open.
-- **Reset is a delete, not a drop.** It runs GraphQL `delete…` mutations with filters, not `/alter`, so it can't take the schema or the factory with it. Anyone with the link can press it until logins come in stage 8.
-- **Dgraph's GraphQL deletes don't cascade.** Deleting an operations request leaves its work requests and job orders behind, so reset deletes each type in turn, children first.
+- **Nothing on the page deletes.** With no Reset, the web app only reads and adds. The worst a stranger can do is add orders.
+- **The graph grows, slowly.** Each order adds 31 records (1 order, 10 batches, 20 jobs). Even thousands of orders are tiny for Dgraph, and the page only reads the newest 11.
+- **Stock will run out once orders use it.** The starting flour lot covers 10 orders. In this stage nothing uses stock, but from stage 5 each finished order does, so stage 5 needs deliveries of new stock (new lots), as a real factory has, rather than a reset.
 - **kind and imagePullPolicy.** A locally loaded image must not be pulled: the local overlay uses a fixed local tag with `imagePullPolicy: IfNotPresent`, and `webapp-kind.sh` restarts the Deployment after each load.
 
 ## Out of scope for this stage
