@@ -3,8 +3,10 @@
 # pulled (imagePullPolicy: IfNotPresent in the base), so the fixed tag is fine.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+namespace: factory
 resources:
   - ../base
+  - redpanda-console.yaml
 images:
   - name: ghcr.io/mattjustfyi/factory-webapp
     newName: factory-webapp

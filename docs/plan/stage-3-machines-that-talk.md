@@ -99,7 +99,13 @@ The Go type lives in `internal/messages`, shared by the simulators now and the m
 4. **Simulator.** `cmd/machine-sim` and `internal/sim`, with tests for the state changes (idle → running → done, 409 while running) using a fake publisher.
 5. **Image and pipeline.** Turn the web app's Dockerfile and workflow into shared ones and add the simulator. Build both images on the VM, check the web app's is unchanged in size and user. The workflow only pushes from `main`, so, as in stage 2, the digest pin for AWS follows in a second PR.
 6. **Simulators on kind.** The four Deployments, their Services and network policy, and `machine-sim-kind.sh`. Port-forward to `mixer-1`, start a job with curl, and watch `rpk topic consume machine-updates` show *running* then *done* with key `mixer-1`. Repeat for all four, two at once, and check a second start while running gets 409, and an oversized or malformed request gets 400. Check the web app's pod can't reach Redpanda or a simulator.
-7. **Console on kind.** Deploy it, port-forward and find the same messages.
+7. ✅ **Console on kind.** Deploy it, port-forward and find the same messages.
+
+   *Result (2026-12-21):*
+   - Console v3.15.0 (still the latest) runs from `deploy/k8s/local/redpanda-console.yaml`, which only the kind overlay includes, so it never reaches AWS. Restricted security context, read-only root filesystem (uid 100), 256 MiB limit, config from a ConfigMap.
+   - Its logs show it connected to the broker, with one topic, and loaded the cluster's licence through the admin API, so both 9092 and 9644 work through the network policy. A throwaway pod labelled `app=webapp` was still blocked from 9092.
+   - **Changed: the kind overlay now sets `namespace: factory`.** Without it the Console objects landed in `default`, since the base's namespace only covers the base's own resources.
+   - Not checked by eye: the UI itself (the page served 200), so open `kubectl -n factory port-forward svc/redpanda-console 8082:8080` and browse to `http://localhost:8082` to see the messages. The simulators don't exist yet, so only the hand-made test messages are there.
 8. **On AWS.** Deploy with `aws-deploy.sh`, create the topic over the tunnel, and repeat step 6. Check from outside that 9092 and 9644 don't answer, and that the public subdomain has no route to Redpanda or the simulators. Measure memory with `kubectl top` and note it under "Things to know".
 9. **Docs.** README sections and the layout table.
 
