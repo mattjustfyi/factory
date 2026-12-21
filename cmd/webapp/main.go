@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mattjustfyi/factory/internal/graph"
+	"github.com/mattjustfyi/factory/internal/web/hub"
 	"github.com/mattjustfyi/factory/internal/web/static"
 )
 
@@ -20,12 +22,18 @@ func main() {
 	if port == "" {
 		port = "8080"
 	}
+	dgraphURL := os.Getenv("DGRAPH_URL")
+	if dgraphURL == "" {
+		dgraphURL = "http://dgraph:8080"
+	}
+	dgraph := graph.New(dgraphURL)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("ok\n"))
 	})
+	mux.Handle("GET /api/state", hub.StateHandler(dgraph))
 	mux.Handle("GET /", http.FileServerFS(static.Files))
 
 	srv := &http.Server{
@@ -39,7 +47,7 @@ func main() {
 	defer stop()
 
 	go func() {
-		slog.Info("listening", "addr", srv.Addr)
+		slog.Info("listening", "addr", srv.Addr, "dgraph", dgraphURL)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("server stopped", "err", err)
 			os.Exit(1)

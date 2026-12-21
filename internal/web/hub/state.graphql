@@ -1,0 +1,48 @@
+# The page's state: the machines, the newest order with its batches and their
+# jobs, and the 10 orders before it.
+#
+# Order IDs start with the time they were made (order-20261220-142501-k3f9),
+# so sorting by ID puts the newest first.
+query State {
+  machines: queryEquipment(
+    filter: { equipmentLevel: { eq: WorkUnit } }
+    order: { asc: id }
+  ) {
+    id
+    label
+    equipmentClass {
+      id
+    }
+    properties {
+      classProperty {
+        label
+      }
+      value
+    }
+  }
+
+  newest: queryOperationsRequest(order: { desc: id }, first: 1) {
+    id
+    label
+    quantity
+    requestState
+    workRequests(order: { asc: id }) {
+      id
+      label
+      quantity
+      jobOrders(order: { asc: id }) {
+        id
+        workMaster {
+          id
+        }
+        dispatchStatus
+      }
+    }
+  }
+
+  earlier: queryOperationsRequest(order: { desc: id }, first: 10, offset: 1) {
+    id
+    label
+    requestState
+  }
+}
