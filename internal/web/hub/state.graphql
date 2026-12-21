@@ -1,7 +1,7 @@
 # The page's state: the machines, the newest order with its batches and their
 # jobs, and the 10 orders before it.
 #
-# Order IDs start with the time they were made (order-20261220-142501-k3f9),
+# Order IDs start with the time they were made (order-20261220-142501.042-k3f9),
 # so sorting by ID puts the newest first.
 query State {
   machines: queryEquipment(

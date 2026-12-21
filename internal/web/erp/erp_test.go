@@ -43,8 +43,23 @@ func testOrders(g Querier) *Orders {
 func TestNewID(t *testing.T) {
 	// UTC, whatever the server's zone.
 	got := NewID(time.Date(2026, 12, 20, 15, 25, 1, 0, time.FixedZone("CET", 3600)), "k3f9")
-	if got != "order-20261220-142501-k3f9" {
+	if got != "order-20261220-142501.000-k3f9" {
 		t.Errorf("NewID = %q", got)
+	}
+}
+
+func TestNewIDSortsWithinASecond(t *testing.T) {
+	// The page shows the order with the highest ID as the newest, so a later
+	// order must sort after an earlier one in the same second, whatever their
+	// random tails.
+	t0 := time.Date(2026, 12, 20, 14, 25, 1, 5_000_000, time.UTC)
+	earlier := NewID(t0, "zzzz")
+	later := NewID(t0.Add(40*time.Millisecond), "aaaa")
+	if later <= earlier {
+		t.Errorf("%q sorts before %q", later, earlier)
+	}
+	if want := "order-20261220-142501.005-zzzz"; earlier != want {
+		t.Errorf("NewID = %q, want %q", earlier, want)
 	}
 }
 
@@ -97,17 +112,17 @@ func TestOrderInput(t *testing.T) {
 func TestPlace(t *testing.T) {
 	g := &fakeGraph{}
 	id, err := testOrders(g).Place(context.Background())
-	if err != nil || id != "order-20261220-142501-aaaa" || len(g.orders) != 1 {
+	if err != nil || id != "order-20261220-142501.000-aaaa" || len(g.orders) != 1 {
 		t.Errorf("Place = %q, %v after %d tries", id, err, len(g.orders))
 	}
 }
 
 func TestPlaceRetriesTakenID(t *testing.T) {
-	taken := graph.Errors{{Message: "id order-20261220-142501-aaaa already exists for field id inside type OperationsRequest"}}
+	taken := graph.Errors{{Message: "id order-20261220-142501.000-aaaa already exists for field id inside type OperationsRequest"}}
 
 	g := &fakeGraph{errs: []error{taken}}
 	id, err := testOrders(g).Place(context.Background())
-	if err != nil || id != "order-20261220-142501-bbbb" || len(g.orders) != 2 {
+	if err != nil || id != "order-20261220-142501.000-bbbb" || len(g.orders) != 2 {
 		t.Errorf("Place = %q, %v after %d tries", id, err, len(g.orders))
 	}
 
@@ -129,7 +144,7 @@ func TestHandler(t *testing.T) {
 	testOrders(&fakeGraph{}).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/erp/orders", nil))
 	var body struct{ ID string }
 	json.Unmarshal(rec.Body.Bytes(), &body)
-	if rec.Code != http.StatusCreated || body.ID != "order-20261220-142501-aaaa" {
+	if rec.Code != http.StatusCreated || body.ID != "order-20261220-142501.000-aaaa" {
 		t.Errorf("got %d %s", rec.Code, rec.Body)
 	}
 
