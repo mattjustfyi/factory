@@ -23,7 +23,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       securityContext:
-        # distroless's nonroot user, as in build/webapp.Dockerfile.
+        # distroless's nonroot user, as in build/go-service.Dockerfile.
         runAsNonRoot: true
         runAsUser: 65532
         runAsGroup: 65532
@@ -34,7 +34,7 @@ spec:
       terminationGracePeriodSeconds: 15
       containers:
         - name: webapp
-          # Built by GitHub Actions (.github/workflows/webapp-image.yml), tagged
+          # Built by GitHub Actions (.github/workflows/images.yml), tagged
           # with the commit and pinned by its multi-platform index digest
           # (arm64 and amd64). kind swaps in a locally built image
           # (../local/kustomization.yaml).

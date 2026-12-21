@@ -1,0 +1,91 @@
+# The machine simulator (cmd/machine-sim): a Deployment and Service template.
+# It's never applied as it is. Each machine (mixer-1, oven-1, mixer-2, oven-2)
+# has a directory next to this one whose kustomization patches in its name and
+# EQUIPMENT_ID, so the four Deployments stay short. kustomize can't make
+# copies from a single file's patches, hence one small directory per machine.
+#
+# POST /jobs on a simulator starts a job; it publishes running and then done to
+# Redpanda's machine-updates topic, keyed by its equipment ID. Nothing calls it
+# yet, so reach it with kubectl port-forward.
+#
+# Same locked-down pod as the web app: distroless's non-root user, a read-only
+# filesystem, no Linux capabilities and no Kubernetes API token.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: machine-sim
+  labels:
+    app: machine-sim
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: machine-sim
+  template:
+    metadata:
+      labels:
+        app: machine-sim
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # The simulator stops within 10 seconds of SIGTERM (cmd/machine-sim).
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: machine-sim
+          # Built by GitHub Actions (.github/workflows/images.yml). kind swaps
+          # in a locally built image (../local/kustomization.yaml).
+          # TODO: pin by commit tag and multi-platform index digest once the
+          # workflow has pushed one from main, as the web app's is.
+          image: ghcr.io/mattjustfyi/factory-machine-sim:main
+          # Never pull an image that's already on the node: kind's local image
+          # isn't in any registry.
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: EQUIPMENT_ID
+              value: set-by-patch
+            - name: JOB_SECONDS
+              value: "5"
+            - name: KAFKA_BROKERS
+              value: redpanda:9092
+            - name: PORT
+              value: "8080"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            # The server has no swap, so every pod gets a memory limit.
+            limits:
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: machine-sim
+  labels:
+    app: machine-sim
+spec:
+  type: ClusterIP
+  selector:
+    app: machine-sim
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

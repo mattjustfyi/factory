@@ -1,0 +1,41 @@
+# The oven-2 simulator: the template with its own name and EQUIPMENT_ID. The
+# "equipment" label also goes on its selector, so its Service reaches only it,
+# while "app: machine-sim" stays shared for the network policies.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../template
+labels:
+  - pairs:
+      equipment: oven-2
+    includeSelectors: true
+patches:
+  # Strategic merge: the env var is matched by name, so the template can
+  # reorder or add env vars safely.
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: machine-sim
+      spec:
+        template:
+          spec:
+            containers:
+              - name: machine-sim
+                env:
+                  - name: EQUIPMENT_ID
+                    value: oven-2
+  - patch: |-
+      - op: replace
+        path: /metadata/name
+        value: oven-2
+    target:
+      kind: Deployment
+      name: machine-sim
+  - patch: |-
+      - op: replace
+        path: /metadata/name
+        value: oven-2
+    target:
+      kind: Service
+      name: machine-sim
