@@ -1,0 +1,75 @@
+# A rate limit on the order button: 10 orders a minute, burst 10, for every
+# visitor together. A person pressing Order never gets near it; a script in a
+# loop can't grow the graph until the server's disk fills.
+#
+# Only POST /api/erp/orders is limited. This ingress claims that path; Traefik
+# prefers the longer path, so everything else, including the page's polling of
+# /api/state, still goes through the `webapp` ingress with no limit.
+#
+# AWS only: kind has no Traefik, and there the page is reached by port-forward.
+
+# Puts every order request in the same bucket. Traefik's rate limit keys on a
+# source; its `requestHost` option would use the Host header as sent, while the
+# ingress matches the host whatever its case or port, so `FACTORY.example.com`
+# or `factory.example.com:443` would each get an allowance of their own. This
+# middleware sets a fixed header, replacing any value the client sent, and the
+# rate limit keys on it.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: orders-one-bucket
+  labels:
+    app: webapp
+spec:
+  headers:
+    customRequestHeaders:
+      X-Factory-Rate-Bucket: orders
+---
+# 10 a minute on average, refilled gradually (about one every 6 seconds), with
+# up to 10 at once. Over the limit Traefik answers 429 and the page shows its
+# usual error.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: orders-rate-limit
+  labels:
+    app: webapp
+spec:
+  rateLimit:
+    average: 10
+    period: 1m
+    burst: 10
+    sourceCriterion:
+      requestHeaderName: X-Factory-Rate-Bucket
+---
+# The same host, certificate and HTTPS redirect as the `webapp` ingress, for
+# /api/erp/orders only, with the rate limit added. The redirect comes first, so
+# plain HTTP requests are redirected without using up the allowance.
+#
+# No cert-manager annotation: the `webapp` ingress already has cert-manager
+# manage webapp-tls, and this one only reuses that secret.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: webapp-orders
+  labels:
+    app: webapp
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: factory-redirect-https@kubernetescrd,factory-orders-one-bucket@kubernetescrd,factory-orders-rate-limit@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - factory.example.com
+      secretName: webapp-tls
+  rules:
+    - host: factory.example.com
+      http:
+        paths:
+          - path: /api/erp/orders
+            pathType: Prefix
+            backend:
+              service:
+                name: webapp
+                port:
+                  name: http

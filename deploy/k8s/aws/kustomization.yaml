@@ -1,6 +1,6 @@
 # Factory server on AWS (k3s): the whole base, as on kind (the namespace,
-# Dgraph, the web app and their network policies), plus the HTTPS ingress and
-# the Let's Encrypt issuers.
+# Dgraph, the web app and their network policies), plus the HTTPS ingress, the
+# rate limit on the order button and the Let's Encrypt issuers.
 #
 # Only the web app gets an ingress. Dgraph stays a ClusterIP service, reached
 # only by kubectl port-forward over the SSH tunnel.
@@ -20,4 +20,5 @@ namespace: factory
 resources:
   - ../base
   - webapp-ingress.yaml
+  - webapp-orders-ingress.yaml
   - cluster-issuer.yaml
