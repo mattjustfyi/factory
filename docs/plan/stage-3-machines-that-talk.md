@@ -122,7 +122,7 @@ The Go type lives in `internal/messages`, shared by the simulators now and the m
    - From outside the server, ports 9092, 9644, 8080 and 33145 time out (like any closed port), and the public subdomain returns 404 for `/redpanda`, `/mixer-1`, `/jobs`, `/status` and similar. Nothing in the services or ingresses is public.
    - The network policies are enforced by k3s: throwaway pods labelled `app=webapp` were blocked from Redpanda (9092, 9644) and a simulator (8080), while `app=machine-sim` reached Redpanda and was blocked from the simulators.
    - **Memory** (`kubectl top`, nothing running): Redpanda 181 MiB, Dgraph 227 MiB, each simulator about 2 MiB, the web app 5 MiB. The whole node was at 2.2 GiB of 8 GiB (28%). Redpanda didn't take its 1 GiB up front, so the "Things to know" note below is updated.
-9. **Docs.** README sections and the layout table.
+9. ✅ **Docs.** README sections and the layout table.
 
 ## What you'll try yourself
 
