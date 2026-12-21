@@ -1,0 +1,6 @@
+# Send the build only what the web app needs.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
