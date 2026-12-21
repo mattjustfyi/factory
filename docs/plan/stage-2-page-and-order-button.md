@@ -25,7 +25,7 @@ From the working plan and earlier stages:
 
 Decided for this stage:
 
-- **No login and no limits yet.** On AWS, anyone with the link can press *Order* and *Reset*, as often as they like. The data is throwaway, so the harm is small. Per-visitor orders, rate limits and caps on orders were left out: a real data hub has none of them, so they'd distract from the point of the factory and could get in the way of later stages. Logins come in stage 8 of the working plan, kept simple: a username and password for each employer the site is shared with.
+- **No login and no limits yet.** On AWS, anyone with the link can press *Order* and *Reset*, as often as they like. The data is throwaway, so the harm is small. Per-visitor orders, rate limits and caps on orders were left out: a real data hub has none of them, so they'd distract from the point of the factory and could get in the way of later stages. Logins, or something simpler, come in stage 8 of the working plan (see the [decision log](../decisions.md)).
 
 ### Open (for Matt)
 
