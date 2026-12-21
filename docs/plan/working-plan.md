@@ -140,7 +140,7 @@ Detailed plan: [stage-1c-graph-on-aws.md](stage-1c-graph-on-aws.md)
 - ✅ Check the data survives the Dgraph pod restarting and the server rebooting, and how much memory Dgraph uses next to k3s.
 - **Done when:** stage 1a's example queries return the factory from Dgraph on AWS through the tunnel, in curl and a GraphQL client, and Dgraph can't be reached from the internet.
 
-### Stage 2: a page and an order button
+### ✅ Stage 2: a page and an order button
 
 Detailed plan: [stage-2-page-and-order-button.md](stage-2-page-and-order-button.md)
 

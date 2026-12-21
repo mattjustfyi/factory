@@ -4,7 +4,7 @@ A small, fake bread factory running on Kubernetes, with a mini manufacturing dat
 
 The goals, architecture and staged build plan are in [docs/plan/working-plan.md](docs/plan/working-plan.md).
 
-So far the factory is a graph: Dgraph in a local kind cluster, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe). There's also a server on AWS running k3s, which serves a placeholder page over HTTPS at your own subdomain and runs the same graph, reachable only through an SSH tunnel.
+So far the factory is a graph and a page: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), and a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button. Both run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, Dgraph is reachable only through an SSH tunnel.
 
 ## Running it locally
 
@@ -61,6 +61,10 @@ kind has no domain or HTTPS, so forward the page's port and open `http://localho
 ```bash
 kubectl -n factory port-forward svc/webapp 8081:80
 ```
+
+The page has three sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the newest order with its 10 batches, and earlier orders) and the shop floor and logs (empty until stage 3). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* adds a new order, 10 waiting batches and their 20 jobs to the graph; nothing is ever cleared, as in a real factory. The graph needs loading first (step 4 above).
+
+The web app reads `DGRAPH_URL` (the Dgraph service inside the cluster) and `PORT`. Its container is distroless: no shell, so `kubectl exec` into it fails by design. Run the Go tests with `go test -race ./...`.
 
 ## Starting over
 
@@ -164,13 +168,21 @@ The site itself isn't affected: only SSH is limited to your address.
 
 ### Deploying
 
-Install cert-manager once, with the Helm command at the top of [deploy/k8s/aws/cluster-issuer.yaml](deploy/k8s/aws/cluster-issuer.yaml). Then deploy the AWS overlay (the base, as on kind: Dgraph and the placeholder page; plus the page's ingress and the Let's Encrypt issuers):
+Install cert-manager once, with the Helm command at the top of [deploy/k8s/aws/cluster-issuer.yaml](deploy/k8s/aws/cluster-issuer.yaml). Then deploy the AWS overlay (the base, as on kind: Dgraph and the web app; plus the web app's ingress, the order button's rate limit and the Let's Encrypt issuers):
 
 ```bash
 scripts/aws-deploy.sh
 ```
 
 It fills in your subdomain and email from the settings file. On a new setup, deploy with `--staging` first: the certificate comes from Let's Encrypt's staging server, which browsers don't trust but which has loose rate limits. Once `kubectl -n factory get certificate` shows it ready, deploy again without the flag for the real one.
+
+### The web app on AWS
+
+The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml). [The build workflow](.github/workflows/webapp-image.yml) builds it for arm64 and amd64 and pushes it when the web app's code changes on `main`; the package is public, so the server pulls it without a login. After a new image is pushed, update the tag and digest in `webapp.yaml` and run `scripts/aws-deploy.sh` again.
+
+With the graph loaded (next section), the page is at `https://<your subdomain>`. Only the web app is on the ingress: `/graphql`, `/admin` and `/alter` on the subdomain reach the web app's 404, never Dgraph.
+
+The order button is rate-limited at the ingress to 10 orders a minute, burst 10, shared by everyone, so a script can't fill the server's disk. Past that, ordering gets `429` until the allowance refills (about 6 seconds per order). The page keeps refreshing, and other paths aren't limited.
 
 ### The graph on AWS
 
@@ -230,7 +242,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 
 - **When SSH or the tunnel stops working, your IP has probably changed.** See [When your IP changes](#when-your-ip-changes).
 - **Never put Dgraph on the ingress.** It's reached only through a port-forward over the tunnel. Keep its Service `ClusterIP`, and keep 8080 and 9080 closed in the firewall.
-- **Memory:** with the graph loaded, about 6.4 GiB of the server's 7.6 GiB is free. There's no swap, so a pod that runs out is killed rather than slowing down: give each new pod a memory limit, as Dgraph has.
+- **Memory:** with the graph loaded, about 6.4 GiB of the server's 7.6 GiB is free. The web app itself uses 5–7 MiB. There's no swap, so a pod that runs out is killed rather than slowing down: give each new pod a memory limit, as Dgraph has.
 - **Tearing it down:** `scripts/aws-tf.sh destroy` removes everything Terraform made. The Elastic IP is protected against that, so remove `prevent_destroy` from it in [deploy/aws/main.tf](deploy/aws/main.tf) first. Then delete the A record by hand, so your subdomain doesn't point at an IP AWS has handed to someone else.
 
 ## Layout
@@ -239,8 +251,13 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | --- | --- |
 | `deploy/kind/` | kind cluster config |
 | `deploy/aws/` | Terraform for the AWS server, the k3s install script and the example settings file |
-| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph and the web app) plus a `local/` overlay (the web app's locally built image) and an `aws/` one (the base plus the placeholder's HTTPS ingress and certificate issuers) |
+| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph and the web app) plus a `local/` overlay (the web app's locally built image) and an `aws/` one (the base plus the web app's HTTPS ingress, the order button's rate limit and certificate issuers) |
+| `cmd/webapp/` | The web app's `main.go` |
+| `internal/graph/` | A small GraphQL client for Dgraph |
+| `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `floor/` (shop floor, empty for now) and `static/` (the page) |
+| `build/` | The web app's Dockerfile |
+| `.github/workflows/` | Builds and pushes the web app's image, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |
-| `scripts/` | Load and reset scripts for the graph, and the `aws-*` scripts for the server and for forwarding its graph |
+| `scripts/` | Load and reset scripts for the graph, `webapp-kind.sh` for the web app on kind, and the `aws-*` scripts for the server and for forwarding its graph |
 | `docs/plan/` | Working plan and detailed stage plans |
 | `docs/decisions.md` | Decision log |
