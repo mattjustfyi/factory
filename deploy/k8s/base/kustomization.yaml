@@ -9,3 +9,5 @@ resources:
   - webapp-network-policy.yaml
   - redpanda.yaml
   - redpanda-network-policy.yaml
+  - machine-sim
+  - machine-sim-network-policy.yaml

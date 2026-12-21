@@ -1,0 +1,29 @@
+# The oven-1 simulator: the template with its own name and EQUIPMENT_ID. The
+# "equipment" label also goes on its selector, so its Service reaches only it,
+# while "app: machine-sim" stays shared for the network policies.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../template
+labels:
+  - pairs:
+      equipment: oven-1
+    includeSelectors: true
+patches:
+  - target:
+      kind: Deployment
+      name: machine-sim
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: oven-1
+      - op: replace
+        path: /spec/template/spec/containers/0/env/0/value
+        value: oven-1
+  - target:
+      kind: Service
+      name: machine-sim
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: oven-1

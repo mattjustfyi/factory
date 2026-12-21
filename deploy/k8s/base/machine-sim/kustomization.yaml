@@ -1,0 +1,8 @@
+# The four machine simulators, one directory each.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - mixer-1
+  - oven-1
+  - mixer-2
+  - oven-2
