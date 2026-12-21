@@ -18,6 +18,20 @@ data:
         enabled: true
         urls: ["http://redpanda:9644"]
 ---
+# Nothing may reach Console over the pod network: it has no login and shows
+# every message. kubectl port-forward bypasses network policies, so it still
+# works. Its own label must match the pod's below, or this selects nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redpanda-console
+spec:
+  podSelector:
+    matchLabels:
+      app: redpanda-console
+  policyTypes:
+    - Ingress
+---
 apiVersion: v1
 kind: Service
 metadata:
@@ -52,6 +66,7 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
+        # The image's redpandaconsole user (uid 100, gid 101).
         runAsUser: 100
         runAsGroup: 101
         seccompProfile:
@@ -75,6 +90,12 @@ spec:
               path: /admin/health
               port: http
             periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /admin/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 6
           resources:
             requests:
               cpu: 20m

@@ -103,7 +103,7 @@ The Go type lives in `internal/messages`, shared by the simulators now and the m
 
    *Result (2026-12-21):*
    - Console v3.15.0 (still the latest) runs from `deploy/k8s/local/redpanda-console.yaml`, which only the kind overlay includes, so it never reaches AWS. Restricted security context, read-only root filesystem (uid 100), 256 MiB limit, config from a ConfigMap.
-   - Its logs show it connected to the broker, with one topic, and loaded the cluster's licence through the admin API, so both 9092 and 9644 work through the network policy. A throwaway pod labelled `app=webapp` was still blocked from 9092.
+   - Its logs show it connected to the broker, with one topic, and loaded the cluster's licence through the admin API, so both 9092 and 9644 work through the network policy. A throwaway pod labelled `app=webapp` was still blocked from 9092, and (after review) from Console itself: Console has its own deny-all ingress policy, and a port-forward still works. It also has a liveness probe.
    - **Changed: the kind overlay now sets `namespace: factory`.** Without it the Console objects landed in `default`, since the base's namespace only covers the base's own resources.
    - Not checked by eye: the UI itself (the page served 200), so open `kubectl -n factory port-forward svc/redpanda-console 8082:8080` and browse to `http://localhost:8082` to see the messages. The simulators don't exist yet, so only the hand-made test messages are there.
 8. **On AWS.** Deploy with `aws-deploy.sh`, create the topic over the tunnel, and repeat step 6. Check from outside that 9092 and 9644 don't answer, and that the public subdomain has no route to Redpanda or the simulators. Measure memory with `kubectl top` and note it under "Things to know".
