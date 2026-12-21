@@ -34,9 +34,11 @@ spec:
       terminationGracePeriodSeconds: 15
       containers:
         - name: webapp
-          # Built by GitHub Actions and pinned by digest in stage 2 step 8.
-          # kind swaps in a locally built image (../local/kustomization.yaml).
-          image: ghcr.io/mattjustfyi/factory-webapp
+          # Built by GitHub Actions (.github/workflows/webapp-image.yml), tagged
+          # with the commit and pinned by its multi-platform index digest
+          # (arm64 and amd64). kind swaps in a locally built image
+          # (../local/kustomization.yaml).
+          image: ghcr.io/mattjustfyi/factory-webapp:7bb68d62a02e7953669eda736a4e47f00acd5173@sha256:0f75233154fc0777a8709098f486d0973856e4d216b29ce178a2fa1b8e9f3dfe
           # Never pull an image that's already on the node: kind's local image
           # isn't in any registry.
           imagePullPolicy: IfNotPresent
