@@ -157,7 +157,7 @@ Detailed plan: [stage-2-page-and-order-button.md](stage-2-page-and-order-button.
 
 Detailed plan: [stage-3-machines-that-talk.md](stage-3-machines-that-talk.md)
 
-- ✅ Run Redpanda as a single pod in dev-container mode (one broker, no TLS, about 1 GB memory).
+- ✅ Run Redpanda as a single pod in dev-container mode (one broker, no TLS, 1 GB memory allowed; about 180 MiB used at rest).
 - ✅ Four simulator pods. Each has a "start job" endpoint: it waits 5 seconds, then publishes a state message to Redpanda.
 - ✅ Trigger them by hand (curl) for now.
 - **Done when:** you see the messages arrive in Redpanda Console or with `rpk topic consume`.
