@@ -1,0 +1,133 @@
+name: Claude Advisory Review
+
+# A second review that runs beside "Claude Code Review". That one looks only for
+# bugs and CLAUDE.md breaks. This one asks three wider questions about the
+# change: security and best practice, quick wins, and anything that shouldn't be
+# in a public repo. It posts one comment per PR and updates it on each push. It
+# never fails, so it can't block a merge.
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+# One review per PR at a time: a new push cancels the review of the previous one.
+concurrency:
+  group: claude-advisory-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  advisory-review:
+    # Skip drafts, and PRs from forks: GitHub withholds secrets from them.
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # For the last step, which posts the comment with GITHUB_TOKEN. Claude
+      # itself is only allowed tools that read, plus writing the review file.
+      pull-requests: write
+      issues: read
+      id-token: write
+
+    env:
+      REVIEW_FILE: advisory-review.md
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      # The PR could add a file with this name. Remove it so only Claude's
+      # review can be posted.
+      - name: Clear review file
+        run: rm -f "$REVIEW_FILE"
+
+      - name: Run Claude advisory review
+        # Advisory only: if Claude fails, the job still passes.
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Run sub-agents in the foreground. The action stops at Claude's first
+          # result, so a background sub-agent is killed before it finishes.
+          # See anthropics/claude-code-action#1499 and #1646.
+          settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
+          prompt: |
+            Review pull request ${{ github.repository }}#${{ github.event.pull_request.number }}.
+            The PR branch is checked out in the current directory. Read the diff with
+            `gh pr diff ${{ github.event.pull_request.number }}` and the title and description with
+            `gh pr view ${{ github.event.pull_request.number }}`. Read other files in the repo when you
+            need context, but only report on what this PR changes.
+
+            Another workflow already reviews this PR for bugs and CLAUDE.md breaks.
+            Don't repeat that work. Answer these three questions instead:
+
+            a) Security and best practice: are there any major security or best-practice
+               concerns? Think about how the code handles input, errors, permissions,
+               dependencies, containers, CI workflows and infrastructure config. Only
+               raise things a senior engineer would ask to change before merging.
+
+            b) Quick wins: is there anything small that would make the change clearly
+               better and won't add overhead later? Leave out anything that adds a
+               dependency, a new tool, a CI check that could fail builds, or code that
+               needs ongoing maintenance. Leave out style preferences.
+
+            c) Public repo: this repository is public. Is there anything in the change
+               that shouldn't be? For example secrets, tokens, credentials, account IDs,
+               personal names or email addresses, internal hostnames or IP addresses,
+               or private URLs. Check code, config, comments, docs and test data.
+
+            Be brief and specific. For each point, name the file and line, say what the
+            issue is and what to do about it. If you aren't confident a point is real,
+            leave it out. If a section has nothing worth raising, write "Nothing found."
+            under it. Don't pad the review to make it look thorough.
+
+            Write the review as Markdown to the file `${{ env.REVIEW_FILE }}` in the
+            current directory, in this format, and do nothing else:
+
+            ## Advisory review
+
+            Reviewed commit ${{ github.event.pull_request.head.sha }}
+
+            ### a) Security and best practice
+            ...
+
+            ### b) Quick wins
+            ...
+
+            ### c) Public repo
+            ...
+          claude_args: >-
+            --model opus
+            --max-turns 20
+            --allowedTools "Read,Grep,Glob,Write,Bash(gh pr diff:*),Bash(gh pr view:*)"
+
+      - name: Post or update the review comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ ! -s "$REVIEW_FILE" ]; then
+            echo "Claude didn't write a review, so there's nothing to post."
+            exit 0
+          fi
+
+          # A hidden marker identifies this workflow's comment, so each push
+          # updates the same comment instead of adding a new one.
+          marker='<!-- claude-advisory-review -->'
+          { echo "$marker"; echo; cat "$REVIEW_FILE"; } > comment.md
+
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" \
+            | head -n 1)
+
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@comment.md > /dev/null
+            echo "Updated comment $id"
+          else
+            gh pr comment "$PR" --body-file comment.md
+          fi
