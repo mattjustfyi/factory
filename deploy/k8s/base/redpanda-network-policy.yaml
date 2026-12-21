@@ -1,0 +1,39 @@
+# Who can reach Redpanda: the machine simulators (and Redpanda Console on
+# kind), on the Kafka (9092) and admin (9644) ports. Everything else is
+# refused, including the web app, so a bug in the one public pod can't write to
+# the log or change the broker's settings. Stage 4 adds Restate here.
+#
+# redpanda itself is listed too: the broker is told to advertise
+# redpanda:9092, so rpk inside the pod reaches it through the Service, and
+# that traffic comes from the pod's own IP.
+#
+# kubectl port-forward and kubectl exec don't go through the pod network, so
+# they aren't affected.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redpanda
+spec:
+  # Must match the Redpanda pod's labels in redpanda.yaml: if they drift
+  # apart, this policy selects nothing and Redpanda is open to every pod.
+  podSelector:
+    matchLabels:
+      app: redpanda
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: redpanda
+        - podSelector:
+            matchLabels:
+              app: machine-sim
+        - podSelector:
+            matchLabels:
+              app: redpanda-console
+      ports:
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9644
