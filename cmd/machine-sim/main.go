@@ -38,8 +38,8 @@ func main() {
 		fatal("EQUIPMENT_ID must be set, like mixer-1", "got", equipment)
 	}
 	seconds, err := strconv.ParseFloat(env("JOB_SECONDS", "5"), 64)
-	if err != nil || seconds <= 0 || seconds > 3600 {
-		fatal("JOB_SECONDS must be a number from 0 to 3600", "got", os.Getenv("JOB_SECONDS"))
+	if err != nil || !(seconds > 0 && seconds <= 3600) { // also rejects NaN
+		fatal("JOB_SECONDS must be a number greater than 0 and at most 3600", "got", os.Getenv("JOB_SECONDS"))
 	}
 	port := env("PORT", "8080")
 	brokers := env("KAFKA_BROKERS", "redpanda:9092")
@@ -58,6 +58,9 @@ func main() {
 		Addr:              ":" + port,
 		Handler:           machine.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	// Stop on SIGTERM (Kubernetes) or Ctrl-C, letting requests in flight finish.

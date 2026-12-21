@@ -21,8 +21,12 @@ type KafkaPublisher struct {
 
 // NewKafkaPublisher connects lazily to the given brokers (comma-separated).
 func NewKafkaPublisher(brokers string) (*KafkaPublisher, error) {
+	seeds := strings.Split(brokers, ",")
+	for i := range seeds {
+		seeds[i] = strings.TrimSpace(seeds[i])
+	}
 	client, err := kgo.NewClient(
-		kgo.SeedBrokers(strings.Split(brokers, ",")...),
+		kgo.SeedBrokers(seeds...),
 		kgo.DefaultProduceTopic(messages.Topic),
 		kgo.RequiredAcks(kgo.AllISRAcks()),
 		kgo.RecordDeliveryTimeout(publishTimeout),
