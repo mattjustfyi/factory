@@ -144,12 +144,13 @@ Detailed plan: [stage-1c-graph-on-aws.md](stage-1c-graph-on-aws.md)
 
 Detailed plan: [stage-2-page-and-order-button.md](stage-2-page-and-order-button.md)
 
-- A small Go web app in its own pod, deployed with a plain Kubernetes file.
-- Push the image to a registry (GitHub Container Registry, built for arm64) so the k3s server on AWS can pull it. Locally, kind can load it directly.
-- Lay the page out in three labelled sections: ERP at the top (order button and order status), Rhize in the centre (machines, orders and batches), and shop floor and logs at the side or bottom. Keep the ERP section’s code separate from the rest, so it could move into its own app later.
-- The page shows the machines and any orders with their batches as a simple list. Every second or two, the page asks the web app for the latest data; the web app gets it from Dgraph with a GraphQL query and sends it back as plain JSON. The web app does nothing in between.
-- An *Order 1,000 loaves* button writes the order and 10 waiting batches, each with its mix and bake jobs, straight to Dgraph. No Restate yet.
-- No *Reset* button: each press adds a new order, the page shows the newest one, and earlier orders stay as history, as in a real factory.
+- ✅ A small Go web app in its own pod, deployed with a plain Kubernetes file.
+- ✅ Push the image to a registry (GitHub Container Registry, built for arm64) so the k3s server on AWS can pull it. Locally, kind can load it directly.
+- ✅ Lay the page out in three labelled sections: ERP at the top (order button and order status), Rhize in the centre (machines, orders and batches), and shop floor and logs at the side or bottom. Keep the ERP section’s code separate from the rest, so it could move into its own app later.
+- ✅ The page shows the machines and any orders with their batches as a simple list. Every second or two, the page asks the web app for the latest data; the web app gets it from Dgraph with a GraphQL query and sends it back as plain JSON. The web app does nothing in between.
+- ✅ An *Order 1,000 loaves* button writes the order and 10 waiting batches, each with its mix and bake jobs, straight to Dgraph. No Restate yet.
+- ✅ No *Reset* button: each press adds a new order, the page shows the newest one, and earlier orders stay as history, as in a real factory.
+- A rate limit on the order button on the public site: 10 orders a minute, burst 10, for everyone together, so a script can't fill the server's disk.
 - **Done when:** pressing the button makes the order and its 10 batches appear on the page.
 
 ### Stage 3: machines that talk

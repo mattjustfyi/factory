@@ -1,5 +1,8 @@
-# The placeholder page on the internet: an HTTPS ingress for the page in
-# ../base/placeholder.yaml. AWS only, since kind has no domain or certificates.
+# The web app on the internet: an HTTPS ingress for the page and API in
+# ../base/webapp.yaml. AWS only, since kind has no domain or certificates.
+#
+# Only the web app is exposed. Dgraph has no ingress: a request for /graphql,
+# /admin or /alter here reaches the web app, which answers 404.
 
 # Sends http:// requests to https://. Requests that are already HTTPS pass
 # through untouched. cert-manager answers Let's Encrypt's challenge with an
@@ -10,21 +13,21 @@ kind: Middleware
 metadata:
   name: redirect-https
   labels:
-    app: placeholder
+    app: webapp
 spec:
   redirectScheme:
     scheme: https
     permanent: true
 ---
 # HTTPS with a certificate from Let's Encrypt, which cert-manager requests and
-# renews, storing it in the placeholder-tls secret. The issuer here is
-# production; `scripts/aws-deploy.sh --staging` swaps in letsencrypt-staging.
+# renews, storing it in the webapp-tls secret. The issuer here is production;
+# `scripts/aws-deploy.sh --staging` swaps in letsencrypt-staging.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: placeholder
+  name: webapp
   labels:
-    app: placeholder
+    app: webapp
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-production
     # Traefik names a middleware <namespace>-<name>@kubernetescrd.
@@ -34,7 +37,7 @@ spec:
   tls:
     - hosts:
         - factory.example.com
-      secretName: placeholder-tls
+      secretName: webapp-tls
   rules:
     - host: factory.example.com
       http:
@@ -43,6 +46,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: placeholder
+                name: webapp
                 port:
                   name: http

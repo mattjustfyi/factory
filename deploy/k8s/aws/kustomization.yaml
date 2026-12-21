@@ -2,10 +2,8 @@
 # Dgraph, the web app and their network policies), plus the HTTPS ingress and
 # the Let's Encrypt issuers.
 #
-# Don't deploy this until stage 2 step 9 is done: the base no longer has the
-# placeholder page, but the ingress still points at it. Dgraph gets no
-# ingress: it stays a ClusterIP service, reached only by kubectl port-forward
-# over the SSH tunnel.
+# Only the web app gets an ingress. Dgraph stays a ClusterIP service, reached
+# only by kubectl port-forward over the SSH tunnel.
 #
 # The ingress host is factory.example.com and the Let's Encrypt email is
 # you@example.com here. scripts/aws-deploy.sh replaces them with FACTORY_DOMAIN
@@ -21,5 +19,5 @@ kind: Kustomization
 namespace: factory
 resources:
   - ../base
-  - placeholder-ingress.yaml
+  - webapp-ingress.yaml
   - cluster-issuer.yaml
