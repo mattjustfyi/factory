@@ -97,7 +97,7 @@ kubectl -n factory port-forward svc/mixer-1 8083:8080
 ```
 
 ```bash
-curl -sS -X POST -d '{"jobOrder": "test-job-1"}' http://localhost:8083/jobs
+curl -sS -X POST -H 'Content-Type: application/json' -d '{"jobOrder": "test-job-1"}' http://localhost:8083/jobs
 ```
 
 The consumer shows *running* straight away and *done* 5 seconds later, both keyed `mixer-1`. A second start while it's running gets `409`. `GET /status` shows the machine's current state. `jobOrder` is 1–128 letters, digits, `-`, `_` or `.`; anything else, an unknown field or a body over 1 KiB gets `400`. A simulator accepts any job ID: whether it's a real job is for the data hub to check, from stage 4.
