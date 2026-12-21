@@ -10,20 +10,32 @@ labels:
       equipment: mixer-1
     includeSelectors: true
 patches:
-  - target:
+  # Strategic merge: the env var is matched by name, so the template can
+  # reorder or add env vars safely.
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: machine-sim
+      spec:
+        template:
+          spec:
+            containers:
+              - name: machine-sim
+                env:
+                  - name: EQUIPMENT_ID
+                    value: mixer-1
+  - patch: |-
+      - op: replace
+        path: /metadata/name
+        value: mixer-1
+    target:
       kind: Deployment
       name: machine-sim
-    patch: |-
+  - patch: |-
       - op: replace
         path: /metadata/name
         value: mixer-1
-      - op: replace
-        path: /spec/template/spec/containers/0/env/0/value
-        value: mixer-1
-  - target:
+    target:
       kind: Service
       name: machine-sim
-    patch: |-
-      - op: replace
-        path: /metadata/name
-        value: mixer-1
