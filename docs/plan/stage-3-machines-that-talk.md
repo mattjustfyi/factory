@@ -24,15 +24,15 @@ From the working plan and earlier stages:
 - **Every pod passes the restricted pod security level**, every image is pinned by tag and multi-platform index digest, and every pod has a memory limit, since the server has no swap.
 - **Only the web app is public.** Redpanda has no login, like Dgraph: it's a ClusterIP service behind a network policy, never on the ingress, and its ports stay closed in the AWS firewall.
 
+Decided for this stage:
+
+- **One message per update, listing the readings that changed** (option A of three). For example `{"equipment": "mixer-1", "time": "…", "properties": {"state": "done", "jobOrder": "order-…-batch-03-mix"}}`. One message tells the whole story of a moment, so stage 4's service can do "set reading X on machine Y to Z" for each reading without piecing messages together. The other options were one message per reading (closest to real equipment, but the reader has to combine messages that can arrive in any order) and event messages like "job done" (clear to read, but each machine type then needs its own code). Moving to one message per reading later is in the working plan's additional ideas.
+
 ### Open: for Matt
 
-1. **What a machine update looks like.** This is the shape stage 4's service reads and stage 13 later translates into, so it matters more than the rest.
-   - **A. Readings, the way the graph stores them (suggested).** One message per update, listing the readings that changed: `{"equipment": "mixer-1", "time": "…", "properties": {"state": "done", "jobOrder": "order-…-batch-03-mix"}}`. Stage 4's service loops over them and does "set reading X on machine Y to Z" for each, with no code per machine type. This matches stage 1a's choice and the data hub, where machines report tag values, not events.
-   - **B. One message per reading**: `{"equipment": "mixer-1", "property": "state", "value": "done"}`, closest to how a real agent sends one tag at a time. But the job ID and the state then come in separate messages, so the service has to cope with seeing one without the other.
-   - **C. Events**: `{"equipment": "mixer-1", "event": "jobDone", "jobOrder": "…"}`. Easiest to read, but it pushes machine-specific meaning into the messages and away from the "readings plus rules" design.
-2. **Which updates a simulator sends.** Suggested: *running* (with the job ID) as soon as it accepts a job, then *done* 5 seconds later, and it stays *done* until it's given the next job. Setting it back to *idle* is then the data hub's job, or never needed. Alternatively it could report only *done*, or go *done* then *idle* by itself.
-3. **Redpanda Console.** Console is a web UI for browsing topics and messages. `rpk topic consume` already covers the "done when". Options: **(a) kind only (suggested)**, through a port-forward, as a learning aid that costs the server nothing; (b) on kind and AWS, through the SSH tunnel like Dgraph, using about 100–200 MB more on the server; (c) not at all, `rpk` only.
-4. **AWS in this stage, or kind only?** Suggested: **both**, as stage 2 did, so memory problems on the 8 GB server show up now rather than in stage 4. Redpanda is the largest new pod. Kind only would make this stage shorter and leave AWS for stage 4.
+1. **Which updates a simulator sends.** Suggested: *running* (with the job ID) as soon as it accepts a job, then *done* 5 seconds later, and it stays *done* until it's given the next job. Setting it back to *idle* is then the data hub's job, or never needed. Alternatively it could report only *done*, or go *done* then *idle* by itself.
+2. **Redpanda Console.** Console is a web UI for browsing topics and messages. `rpk topic consume` already covers the "done when". Options: **(a) kind only (suggested)**, through a port-forward, as a learning aid that costs the server nothing; (b) on kind and AWS, through the SSH tunnel like Dgraph, using about 100–200 MB more on the server; (c) not at all, `rpk` only.
+3. **AWS in this stage, or kind only?** Suggested: **both**, as stage 2 did, so memory problems on the 8 GB server show up now rather than in stage 4. Redpanda is the largest new pod. Kind only would make this stage shorter and leave AWS for stage 4.
 
 ## Smaller choices (made here; easy to change)
 
@@ -50,8 +50,6 @@ From the working plan and earlier stages:
 - **Simulator pods.** Restricted security context, read-only root filesystem, no service account token, memory 16 MiB requested and 64 MiB limit.
 
 ## Message sketch
-
-Assuming option A in open decision 1:
 
 | Field | Example | Notes |
 | --- | --- | --- |
@@ -71,7 +69,7 @@ The Go type lives in `internal/messages`, shared by the simulators now and the m
 | `deploy/k8s/base/machine-sim.yaml` | The simulator Deployment and Service, used as the template for all four |
 | `deploy/k8s/base/machine-sim-network-policy.yaml` | Who can reach the simulators |
 | `deploy/k8s/base/kustomization.yaml` | Adds the above, with one patch per machine |
-| `deploy/k8s/local/redpanda-console.yaml` | Console Deployment and Service (if decision 3 says so) |
+| `deploy/k8s/local/redpanda-console.yaml` | Console Deployment and Service (if decision 2 says so) |
 | `cmd/machine-sim/main.go` | Reads its settings, starts the HTTP server and the Kafka producer, shuts down cleanly on SIGTERM |
 | `internal/sim/` | The simulator: its state, the job timer and the HTTP handlers |
 | `internal/messages/` | The machine update message type, with JSON tests |
@@ -89,8 +87,8 @@ The Go type lives in `internal/messages`, shared by the simulators now and the m
 4. **Simulator.** `cmd/machine-sim` and `internal/sim`, with tests for the state changes (idle → running → done, 409 while running) using a fake publisher.
 5. **Image and pipeline.** Turn the web app's Dockerfile and workflow into shared ones and add the simulator. Build both images on the VM, check the web app's is unchanged in size and user. The workflow only pushes from `main`, so, as in stage 2, the digest pin for AWS follows in a second PR.
 6. **Simulators on kind.** The four Deployments, their Services and network policy, and `machine-sim-kind.sh`. Port-forward to `mixer-1`, start a job with curl, and watch `rpk topic consume machine-updates` show *running* then *done* with key `mixer-1`. Repeat for all four, two at once, and check a second start while running gets 409.
-7. **Console** (if decision 3 says so). Deploy it, port-forward and find the same messages.
-8. **On AWS** (if decision 4 says so). Deploy with `aws-deploy.sh`, create the topic over the tunnel, and repeat step 6. Check from outside that 9092 and 9644 don't answer, and that the public subdomain has no route to Redpanda or the simulators. Measure memory with `kubectl top` and note it under "Things to know".
+7. **Console** (if decision 2 says so). Deploy it, port-forward and find the same messages.
+8. **On AWS** (if decision 3 says so). Deploy with `aws-deploy.sh`, create the topic over the tunnel, and repeat step 6. Check from outside that 9092 and 9644 don't answer, and that the public subdomain has no route to Redpanda or the simulators. Measure memory with `kubectl top` and note it under "Things to know".
 9. **Docs.** README sections and the layout table.
 
 ## What you'll try yourself
