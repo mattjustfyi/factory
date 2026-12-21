@@ -1,10 +1,16 @@
-name: Claude Advisory Review
+name: Claude Review
 
-# A second review that runs beside "Claude Code Review". That one looks only for
-# bugs and CLAUDE.md breaks. This one asks three wider questions about the
-# change: security and best practice, quick wins, and anything that shouldn't be
-# in a public repo. It posts one comment per PR and updates it on each push. It
-# never fails, so it can't block a merge.
+# Two reviews of each PR that's ready for review, posted together in one comment
+# that's updated on each push:
+#
+# 1. Code review: the code-review plugin looks for bugs and CLAUDE.md breaks,
+#    and posts each issue as an inline comment.
+# 2. Advisory review: Sonnet answers three wider questions about the change:
+#    security and best practice, quick wins, and anything that shouldn't be in a
+#    public repo. It never fails the job.
+#
+# Draft PRs aren't reviewed. /next-step opens PRs as drafts, and they're marked
+# ready once the rounds of changes are done. From then on every push is reviewed.
 
 on:
   pull_request:
@@ -12,28 +18,31 @@ on:
 
 # One review per PR at a time: a new push cancels the review of the previous one.
 concurrency:
-  group: claude-advisory-review-${{ github.event.pull_request.number }}
+  group: claude-review-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
-  advisory-review:
+  claude-review:
     # Skip drafts, and PRs from forks: GitHub withholds secrets from them.
     if: >-
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
 
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
       # For the last step, which posts the comment with GITHUB_TOKEN. Claude
-      # itself is only allowed tools that read, plus writing the review file.
+      # posts its inline comments with its own app token.
       pull-requests: write
       issues: read
       id-token: write
 
     env:
-      REVIEW_FILE: advisory-review.md
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      CODE_REVIEW_FILE: code-review.md
+      ADVISORY_REVIEW_FILE: advisory-review.md
 
     steps:
       - name: Checkout repository
@@ -41,20 +50,49 @@ jobs:
         with:
           fetch-depth: 1
 
-      # The PR could add a file with this name. Remove it so only Claude's
-      # review can be posted.
-      - name: Clear review file
-        run: rm -f "$REVIEW_FILE"
+      # The PR could add files with these names. Remove them so only Claude's
+      # reviews can be posted.
+      - name: Clear review files
+        run: rm -f "$CODE_REVIEW_FILE" "$ADVISORY_REVIEW_FILE"
 
-      - name: Run Claude advisory review
-        # Advisory only: if Claude fails, the job still passes.
-        continue-on-error: true
+      - name: Code review
+        id: code-review
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Run sub-agents in the foreground. The action stops at Claude's first
-          # result, so a background sub-agent is killed before it finishes.
+          # result, so a background sub-agent is killed and no review is posted.
           # See anthropics/claude-code-action#1499 and #1646.
+          settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
+          plugin_marketplaces: 'https://github.com/anthropics/claude-plugins-official.git'
+          plugins: 'code-review@claude-plugins-official'
+          # The plugin stops if Claude has already commented on the PR, so on its own
+          # it only reviews the first push. The extra arguments tell it to review
+          # every push, without repeating issues it has already raised. Its summary
+          # goes to a file, so the last step can post it with the advisory review.
+          prompt: >-
+            /code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}
+            This workflow runs on every push to the pull request, so in step 1 ignore the
+            "Claude has already commented on this PR" condition and review the PR again.
+            Do not post an inline comment for an issue Claude has already raised on this PR.
+            Post issues as inline comments only. Do not post a summary comment on the PR.
+            Instead, write the summary as Markdown to the file `${{ env.CODE_REVIEW_FILE }}`
+            in the current directory, with no heading of its own. List each issue in one line
+            with its file and line, or say there were no issues. If every issue you found was
+            already raised, say so.
+          claude_args: >-
+            --max-turns 20
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Write"
+
+      - name: Advisory review
+        # Runs even if the code review failed. Advisory only: if Claude fails,
+        # the job doesn't fail because of it.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # See the note on the code review step.
           settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
           prompt: |
             Review pull request ${{ github.repository }}#${{ github.event.pull_request.number }}.
@@ -63,7 +101,7 @@ jobs:
             `gh pr view ${{ github.event.pull_request.number }}`. Read other files in the repo when you
             need context, but only report on what this PR changes.
 
-            Another workflow already reviews this PR for bugs and CLAUDE.md breaks.
+            Another review of this PR already looks for bugs and CLAUDE.md breaks.
             Don't repeat that work. Answer these three questions instead:
 
             a) Security and best practice: are there any major security or best-practice
@@ -86,12 +124,8 @@ jobs:
             leave it out. If a section has nothing worth raising, write "Nothing found."
             under it. Don't pad the review to make it look thorough.
 
-            Write the review as Markdown to the file `${{ env.REVIEW_FILE }}` in the
+            Write the review as Markdown to the file `${{ env.ADVISORY_REVIEW_FILE }}` in the
             current directory, in this format, and do nothing else:
-
-            ## Advisory review
-
-            Reviewed commit ${{ github.event.pull_request.head.sha }}
 
             ### a) Security and best practice
             ...
@@ -102,24 +136,39 @@ jobs:
             ### c) Public repo
             ...
           claude_args: >-
-            --model opus
+            --model sonnet
             --max-turns 20
             --allowedTools "Read,Grep,Glob,Write,Bash(gh pr diff:*),Bash(gh pr view:*)"
 
       - name: Post or update the review comment
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
         run: |
-          if [ ! -s "$REVIEW_FILE" ]; then
-            echo "Claude didn't write a review, so there's nothing to post."
-            exit 0
-          fi
+          section() {
+            if [ -s "$1" ]; then
+              cat "$1"
+            else
+              echo "_This review didn't finish. See the workflow run for details._"
+            fi
+          }
 
           # A hidden marker identifies this workflow's comment, so each push
           # updates the same comment instead of adding a new one.
-          marker='<!-- claude-advisory-review -->'
-          { echo "$marker"; echo; cat "$REVIEW_FILE"; } > comment.md
+          marker='<!-- claude-review -->'
+          {
+            echo "$marker"
+            echo
+            echo "Reviewed commit $SHA"
+            echo
+            echo "## Code review"
+            echo
+            section "$CODE_REVIEW_FILE"
+            echo
+            echo "## Advisory review"
+            echo
+            section "$ADVISORY_REVIEW_FILE"
+          } > comment.md
 
           id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" \

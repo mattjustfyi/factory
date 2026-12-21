@@ -47,4 +47,8 @@ In the same commit as the work:
 
 ## 6. Finish
 
-Commit, push and open a PR against `main`, then stop. Don't start a session for the next step: Matt starts a new one himself with `/next-step`.
+Commit, push and open a **draft** PR against `main` (`gh pr create --draft`), then stop. Draft PRs aren't reviewed by the Claude review workflow, so the rounds of changes that follow don't each start a review.
+
+When Matt says the PR is ready, mark it ready for review with `gh pr ready`. That starts the review, and from then on every push is reviewed.
+
+Don't start a session for the next step: Matt starts a new one himself with `/next-step`.
