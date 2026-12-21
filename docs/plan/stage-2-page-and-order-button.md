@@ -71,7 +71,7 @@ Decided for this stage:
 
 1. ✅ **Go.** Check the latest Go release (go1.27.5, checked 2026-12-21) and install it on the VM (ask first). `go mod init`, then a web app that serves the empty three-section page and `/healthz`. Run it on the VM and open it.
 2. ✅ **Read the graph.** The GraphQL client and the state query. With kind's Dgraph forwarded on 8080, run the web app on the VM and check `/api/state` returns the four machines and no orders.
-3. **The page.** The three sections, polling `/api/state` every 2 seconds and listing machines and orders. Change a machine's state with a mutation by hand and watch the page follow.
+3. ✅ **The page.** The three sections, polling `/api/state` every 2 seconds and listing machines and orders. Change a machine's state with a mutation by hand and watch the page follow.
 4. **Order button.** The ERP section and its mutation. Press it, check the page shows the order with 10 waiting batches, and query the graph to check 1 operations request, 10 work requests and 20 job orders, each pointing at its work master.
 5. **Order history.** Press Order twice in a row and check two separate orders in the graph, the newest shown in full and the other in the list of earlier ones. Make more than 11 and check the list stops at 10.
 6. ✅ **Image.** Write the Dockerfile, with both base images' latest tags and multi-platform digests looked up. Build it on the VM, check it runs as non-root and is small. (Done ahead of steps 3–5, which don't change the build: 16 MB, uid 65532, no shell; amd64 cross-builds too.)
