@@ -4,7 +4,7 @@ A small, fake bread factory running on Kubernetes, with a mini manufacturing dat
 
 The goals, architecture and staged build plan are in [docs/plan/working-plan.md](docs/plan/working-plan.md).
 
-So far the factory is a graph and a page: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), and a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button. Both run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, Dgraph is reachable only through an SSH tunnel.
+So far the factory is a graph, a page and four talking machines: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, and four machine simulators that publish their state to it. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, Dgraph and Redpanda are reachable only through an SSH tunnel. Nothing reads the machines' messages yet.
 
 ## Running it locally
 
@@ -62,9 +62,61 @@ kind has no domain or HTTPS, so forward the page's port and open `http://localho
 kubectl -n factory port-forward svc/webapp 8081:80
 ```
 
-The page has three sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the newest order with its 10 batches, and earlier orders) and the shop floor and logs (empty until stage 3). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* adds a new order, 10 waiting batches and their 20 jobs to the graph; nothing is ever cleared, as in a real factory. The graph needs loading first (step 4 above).
+The page has three sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the newest order with its 10 batches, and earlier orders) and the shop floor and logs (empty for now). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* adds a new order, 10 waiting batches and their 20 jobs to the graph; nothing is ever cleared, as in a real factory. The graph needs loading first (step 4 above).
 
 The web app reads `DGRAPH_URL` (the Dgraph service inside the cluster) and `PORT`. Its container is distroless: no shell, so `kubectl exec` into it fails by design. Run the Go tests with `go test -race ./...`.
+
+## Machines and Redpanda
+
+Redpanda is the message log, a single pod with one topic, `machine-updates`. Four simulators (`mixer-1`, `oven-1`, `mixer-2` and `oven-2`) stand in for the machines: each has a "start job" endpoint, says it's *running*, waits 5 seconds, then says it's *done*. Every update is published to the topic keyed by the machine's ID. Nothing reads them yet; that's stage 4.
+
+Both come up with `kubectl apply -k deploy/k8s/local` (step 2 above). Create the topic once Redpanda is ready; running it again is safe:
+
+```bash
+KUBE_CONTEXT=kind-factory scripts/redpanda-topics.sh
+```
+
+On kind, the simulators run from an image built on your machine. Build it, load it into kind and restart them (run this again after each change to their code):
+
+```bash
+scripts/machine-sim-kind.sh
+```
+
+### Starting a job and watching the messages
+
+In one terminal, watch the topic from inside the Redpanda pod:
+
+```bash
+kubectl -n factory exec statefulset/redpanda -c redpanda -- rpk topic consume machine-updates -f '%k %v\n'
+```
+
+In another, forward a simulator's port and start a job:
+
+```bash
+kubectl -n factory port-forward svc/mixer-1 8083:8080
+```
+
+```bash
+curl -sS -X POST -d '{"jobOrder": "test-job-1"}' http://localhost:8083/jobs
+```
+
+The consumer shows *running* straight away and *done* 5 seconds later, both keyed `mixer-1`. A second start while it's running gets `409`. `GET /status` shows the machine's current state. `jobOrder` is 1–128 letters, digits, `-`, `_` or `.`; anything else, an unknown field or a body over 1 KiB gets `400`. A simulator accepts any job ID: whether it's a real job is for the data hub to check, from stage 4.
+
+To browse the same messages in Redpanda Console (kind only, it's not deployed to AWS):
+
+```bash
+kubectl -n factory port-forward svc/redpanda-console 8082:8080
+```
+
+Then open `http://localhost:8082`.
+
+### Things to know about the machines
+
+- **Redpanda has no login here**, like Dgraph. Anything that reaches port 9092 can read, write or delete topics, and the admin API (9644) can change the broker's settings. It's a `ClusterIP` service behind a network policy that lets in only the simulators (and Console on kind): never put it on the ingress.
+- **Use `rpk` inside the pod, not a client on your machine.** The broker advertises `redpanda:9092`, a name that only works inside the cluster, so a client through a port-forward connects once and then fails.
+- **Only the web app is public**, and it can't reach Redpanda or the simulators.
+- **Dev-container mode skips `fsync`**, so a crash of the whole server (not just the pod) can lose the last few messages. Fine for a demo.
+- **The log is capped** at 256 MiB or 7 days, whichever comes first, so it can't fill the disk.
 
 ## Starting over
 
@@ -218,6 +270,16 @@ Set `DGRAPH_URL` on each command like this, and don't `export` it. `graph-reset.
 
 The data lives on a volume on the server's disk (k3s's `local-path` storage). It survives the pod restarting and the server stopping and starting, but not `scripts/aws-tf.sh destroy` or the server being replaced.
 
+### Machines and Redpanda on AWS
+
+`scripts/aws-deploy.sh` brings up Redpanda and the four simulators with the rest, pulling the simulator's image by its pinned digest. Redpanda has no login and isn't reachable from outside, as with Dgraph: no ingress, and 9092, 9644 and 8080 stay closed in the firewall. With the tunnel open, create the topic, pinned to the AWS context:
+
+```bash
+KUBE_CONTEXT=factory-aws scripts/redpanda-topics.sh
+```
+
+Then watch and start jobs as on kind, with `--context factory-aws` on each `kubectl`. Redpanda Console isn't deployed there; `rpk` inside the pod is enough.
+
 ### Starting and stopping
 
 The server is meant to run only while you're working on it:
@@ -242,7 +304,8 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 
 - **When SSH or the tunnel stops working, your IP has probably changed.** See [When your IP changes](#when-your-ip-changes).
 - **Never put Dgraph on the ingress.** It's reached only through a port-forward over the tunnel. Keep its Service `ClusterIP`, and keep 8080 and 9080 closed in the firewall.
-- **Memory:** with the graph loaded, about 6.4 GiB of the server's 7.6 GiB is free. The web app itself uses 5–7 MiB. There's no swap, so a pod that runs out is killed rather than slowing down: give each new pod a memory limit, as Dgraph has.
+- **Memory:** with the graph loaded, about 6.4 GiB of the server's 7.6 GiB is free. With Redpanda and the simulators running too, the whole node sits at about 2.2 GiB used at rest: Redpanda about 180 MiB, Dgraph about 230 MiB, each simulator about 2 MiB and the web app 5–7 MiB. There's no swap, so a pod that runs out is killed rather than slowing down: give each new pod a memory limit, as Dgraph has.
+- **Never put Redpanda or the simulators on the ingress either.** Keep their Services `ClusterIP`, and 9092, 9644 and 8080 closed in the firewall.
 - **Tearing it down:** `scripts/aws-tf.sh destroy` removes everything Terraform made. The Elastic IP is protected against that, so remove `prevent_destroy` from it in [deploy/aws/main.tf](deploy/aws/main.tf) first. Then delete the A record by hand, so your subdomain doesn't point at an IP AWS has handed to someone else.
 
 ## Layout
@@ -251,13 +314,16 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | --- | --- |
 | `deploy/kind/` | kind cluster config |
 | `deploy/aws/` | Terraform for the AWS server, the k3s install script and the example settings file |
-| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph and the web app) plus a `local/` overlay (the web app's locally built image) and an `aws/` one (the base plus the web app's HTTPS ingress, the order button's rate limit and certificate issuers) |
+| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph, Redpanda, the four simulators and the web app) plus a `local/` overlay (the locally built images and Redpanda Console) and an `aws/` one (the base plus the web app's HTTPS ingress, the order button's rate limit and certificate issuers) |
 | `cmd/webapp/` | The web app's `main.go` |
+| `cmd/machine-sim/` | The machine simulator's `main.go` |
+| `internal/sim/` | The simulator: its state, job timer and HTTP handlers |
+| `internal/messages/` | The machine update message type |
 | `internal/graph/` | A small GraphQL client for Dgraph |
 | `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `floor/` (shop floor, empty for now) and `static/` (the page) |
 | `build/` | The Dockerfile shared by the web app and the simulator |
 | `.github/workflows/` | Builds and pushes the web app's and simulator's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |
-| `scripts/` | Load and reset scripts for the graph, `webapp-kind.sh` for the web app on kind, and the `aws-*` scripts for the server and for forwarding its graph |
+| `scripts/` | Load and reset scripts for the graph, `webapp-kind.sh` and `machine-sim-kind.sh` for the images on kind, `redpanda-topics.sh` to create the topic, and the `aws-*` scripts for the server and for forwarding its graph |
 | `docs/plan/` | Working plan and detailed stage plans |
 | `docs/decisions.md` | Decision log |

@@ -153,7 +153,7 @@ Detailed plan: [stage-2-page-and-order-button.md](stage-2-page-and-order-button.
 - ✅ A rate limit on the order button on the public site: 10 orders a minute, burst 10, for everyone together, so a script can't fill the server's disk.
 - **Done when:** pressing the button makes the order and its 10 batches appear on the page.
 
-### Stage 3: machines that talk
+### ✅ Stage 3: machines that talk
 
 Detailed plan: [stage-3-machines-that-talk.md](stage-3-machines-that-talk.md)
 
