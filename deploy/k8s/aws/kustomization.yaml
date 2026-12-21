@@ -1,6 +1,10 @@
 # Factory server on AWS (k3s): the whole base, as on kind (the namespace,
-# Dgraph, its network policy and the placeholder page), plus the placeholder's
-# HTTPS ingress and the Let's Encrypt issuers. Dgraph gets no ingress: it stays
+# Dgraph, the web app and their network policies), plus the HTTPS ingress and
+# the Let's Encrypt issuers.
+#
+# Don't deploy this until stage 2 steps 8 and 9 are done: the base no longer
+# has the placeholder page, but the ingress still points at it, and the web
+# app's GHCR image isn't built or pinned yet. Dgraph gets no ingress: it stays
 # a ClusterIP service, reached only by kubectl port-forward over the SSH tunnel.
 #
 # The ingress host is factory.example.com and the Let's Encrypt email is

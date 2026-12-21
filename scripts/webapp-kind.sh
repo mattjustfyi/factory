@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Build the web app's image on this machine, load it into the kind cluster and
+# restart the web app so it runs the new build.
+#
+# The image is tagged factory-webapp:local, the tag deploy/k8s/local expects.
+# Run `kubectl apply -k deploy/k8s/local` once first so the Deployment exists.
+#
+# Needs Docker, kind and kubectl, with the kind cluster from
+# deploy/kind/cluster.yaml running.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+IMAGE="factory-webapp:local"
+CLUSTER="${KIND_CLUSTER:-factory}"
+
+echo "Building $IMAGE"
+docker build -f "$ROOT/build/webapp.Dockerfile" -t "$IMAGE" "$ROOT"
+
+echo "Loading $IMAGE into kind cluster $CLUSTER"
+kind load docker-image "$IMAGE" --name "$CLUSTER"
+
+# The tag stays the same, so Kubernetes won't notice a new image by itself.
+echo "Restarting the web app"
+kubectl -n factory rollout restart deployment/webapp
+kubectl -n factory rollout status deployment/webapp

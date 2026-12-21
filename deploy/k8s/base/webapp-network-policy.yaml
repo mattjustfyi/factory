@@ -1,0 +1,29 @@
+# Who can reach the web app: Traefik on AWS (it runs in kube-system) and pods
+# in the factory namespace, on port 8080 only. Everything else is refused.
+#
+# kind has no Traefik, so there only factory pods get in. kubectl
+# port-forward doesn't go through the pod network, so it isn't affected.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: webapp
+spec:
+  # Must match the web app pod's labels in webapp.yaml: if they drift apart,
+  # this policy selects nothing and the web app is open to every pod.
+  podSelector:
+    matchLabels:
+      app: webapp
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # Pods in this namespace.
+        - podSelector: {}
+        # Any pod in kube-system, where k3s runs Traefik. Kubernetes sets the
+        # kubernetes.io/metadata.name label on every namespace itself.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: TCP
+          port: 8080

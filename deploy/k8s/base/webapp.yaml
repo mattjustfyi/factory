@@ -1,0 +1,80 @@
+# The web app: the factory's page and its small JSON API (cmd/webapp), one pod
+# behind a ClusterIP Service. On AWS the ingress puts it on the internet; on
+# kind, reach it with kubectl port-forward.
+#
+# It's the first public pod, so it runs locked down: distroless's non-root
+# user, a read-only filesystem, no Linux capabilities and no Kubernetes API
+# token. That passes the "restricted" Pod Security level.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webapp
+  labels:
+    app: webapp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: webapp
+  template:
+    metadata:
+      labels:
+        app: webapp
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        # distroless's nonroot user, as in build/webapp.Dockerfile.
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # The web app stops within 10 seconds of SIGTERM (cmd/webapp), well
+      # inside the 25 seconds the AWS server's graceful node shutdown gives.
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: webapp
+          # Built by GitHub Actions and pinned by digest in stage 2 step 8.
+          # kind swaps in a locally built image (../local/kustomization.yaml).
+          image: ghcr.io/mattjustfyi/factory-webapp
+          # Never pull an image that's already on the node: kind's local image
+          # isn't in any registry.
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: DGRAPH_URL
+              value: http://dgraph:8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            # The server has no swap, so every pod gets a memory limit.
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: webapp
+  labels:
+    app: webapp
+spec:
+  type: ClusterIP
+  selector:
+    app: webapp
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
