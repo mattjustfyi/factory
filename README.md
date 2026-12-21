@@ -178,7 +178,7 @@ It fills in your subdomain and email from the settings file. On a new setup, dep
 
 ### The web app on AWS
 
-The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml). [The build workflow](.github/workflows/images.yml) builds it for arm64 and amd64 and pushes it when the web app's code changes on `main`; the package is public, so the server pulls it without a login. After a new image is pushed, update the tag and digest in `webapp.yaml` and run `scripts/aws-deploy.sh` again.
+The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml). [The build workflow](.github/workflows/images.yml) builds it, and the machine simulator's, for arm64 and amd64 and pushes them when anything under `cmd/` or `internal/` changes on `main`; the package is public, so the server pulls it without a login. After a new image is pushed, update the tag and digest in `webapp.yaml` and run `scripts/aws-deploy.sh` again.
 
 With the graph loaded (next section), the page is at `https://<your subdomain>`. Only the web app is on the ingress: `/graphql`, `/admin` and `/alter` on the subdomain reach the web app's 404, never Dgraph.
 
@@ -255,7 +255,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `cmd/webapp/` | The web app's `main.go` |
 | `internal/graph/` | A small GraphQL client for Dgraph |
 | `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `floor/` (shop floor, empty for now) and `static/` (the page) |
-| `build/` | The web app's Dockerfile |
+| `build/` | The Dockerfile shared by the web app and the simulator |
 | `.github/workflows/` | Builds and pushes the web app's and simulator's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |
 | `scripts/` | Load and reset scripts for the graph, `webapp-kind.sh` for the web app on kind, and the `aws-*` scripts for the server and for forwarding its graph |
