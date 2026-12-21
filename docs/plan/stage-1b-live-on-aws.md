@@ -106,4 +106,4 @@ Small, hands-on parts, each about 10–20 minutes:
 
 - Deploying Dgraph or the graph data to AWS (stage 1c).
 - Pushing images to a registry (stage 2).
-- Terraform state in S3, DNS in Terraform, backups, monitoring (stage 13), more than one server, and automatic deploys from GitHub.
+- Terraform state in S3, DNS in Terraform, backups, monitoring (stage 14), more than one server, and automatic deploys from GitHub.

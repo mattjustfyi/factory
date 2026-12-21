@@ -142,12 +142,14 @@ Detailed plan: [stage-1c-graph-on-aws.md](stage-1c-graph-on-aws.md)
 
 ### Stage 2: a page and an order button
 
+Detailed plan: [stage-2-page-and-order-button.md](stage-2-page-and-order-button.md)
+
 - A small Go web app in its own pod, deployed with a plain Kubernetes file.
 - Push the image to a registry (GitHub Container Registry, built for arm64) so the k3s server on AWS can pull it. Locally, kind can load it directly.
 - Lay the page out in three labelled sections: ERP at the top (order button and order status), Rhize in the centre (machines, orders and batches), and shop floor and logs at the side or bottom. Keep the ERP section’s code separate from the rest, so it could move into its own app later.
 - The page shows the machines and any orders with their batches as a simple list. Every second or two, the page asks the web app for the latest data; the web app gets it from Dgraph with a GraphQL query and sends it back as plain JSON. The web app does nothing in between.
 - An *Order 1,000 loaves* button writes the order and 10 waiting batches, each with its mix and bake jobs, straight to Dgraph. No Restate yet.
-- A *Reset* button clears orders, so you can rerun.
+- No *Reset* button: each press adds a new order, the page shows the newest one, and earlier orders stay as history, as in a real factory.
 - **Done when:** pressing the button makes the order and its 10 batches appear on the page.
 
 ### Stage 3: machines that talk
@@ -165,13 +167,14 @@ After stage 3, the next step is to connect the two halves: install Restate, have
 5. Rule list plus the mixer done and oven done workflows; one line runs a whole order end to end.
 6. Start order moved into Restate, including splitting the order into batches and jobs; the ERP section’s button calls it the way an outside ERP would, not through a shortcut inside the web app.
 7. Activity feed on the page, showing what happens behind the scenes. Dgraph’s change tracking (CDC, free from Dgraph v25) sends every database change to a Redpanda topic. Simulators, workflows and the web app send short log messages to a separate log topic, which Restate doesn’t read. Database reads go through one shared function that logs them, skipping the page’s own refreshes. The web app streams both topics into a scrolling list on the page, filterable by batch or source. Alpha takes the CDC setting as an env var on its container (`DGRAPH_ALPHA_CDC`).
-8. Live factory view on the page, replacing the polling list. A drawing laid out the ISA-95 way (site → Line 1 and Line 2 → mixer and oven), with each machine’s state and current batch beside it, and waiting and finished batches next to the order. The web app reads Dgraph’s change topic from the previous stage in the background and pushes each change to the open page (SSE), which updates the drawing straight away. Later: lines tracing lots from ingredients to dough to bread.
-9. Second line switched on; virtual object per order; complete order made safe to run twice.
-10. Stall check timer workflow.
-11. Dispatch through a topic, simulating how Rhize talks to control systems like SCADA rather than to the machines directly: workflows publish work directives to a Redpanda topic, and a SCADA-like simulator for each line consumes them and starts its machines. This simulates Rhize talking to a site’s SCADA or line control system, which then runs the machines, rather than Rhize commanding machines directly. It replaces workflows calling the machine simulators over HTTP.
-12. Data source bindings: machines report in their own tag names and values, and the graph says how to translate them. New graph types for data sources (a controller or server) and their tags, and a binding from each machine's reading to the tag it comes from, with an optional value conversion (codes like `3` → `running`, units, scaling). The mini ISA-95 service looks up the binding instead of trusting the incoming name. One simulator switches to raw tags (`MX2_STS = 3`) to prove it, and adding a new mixer with different tags needs only data, no code. Check first how Rhize handles value conversion, since it may expect clean values from SCADA.
-13. Observability: Prometheus and Grafana, mirroring Rhize.
-14. Extras: QuestDB for oven temperatures, a "which flour went into this bread?" trace query, a separate fake ERP, crash a pod mid-order to watch Restate recover.
+8. Who can press the buttons on the public site. Until then the page and its buttons are open to anyone with the link, with no limits, since the data is throwaway. Kept out of the earlier stages so it doesn't complicate them, and kept simple, since the data hub isn't multitenant: no per-visitor orders, rate limits or caps. Ideas from the [decision log](../decisions.md): a username and password for each employer; or, once someone starts an order, everyone waits for it to finish; or only the first person on the page can press buttons, everyone else gets a read-only view until that person leaves or goes idle (client-side only is fine). Options researched in [pull request #48](https://github.com/mattjustfyi/factory/pull/48).
+9. Live factory view on the page, replacing the polling list. A drawing laid out the ISA-95 way (site → Line 1 and Line 2 → mixer and oven), with each machine’s state and current batch beside it, and waiting and finished batches next to the order. The web app reads Dgraph’s change topic from stage 7 in the background and pushes each change to the open page (SSE), which updates the drawing straight away. Later: lines tracing lots from ingredients to dough to bread.
+10. Second line switched on; virtual object per order; complete order made safe to run twice.
+11. Stall check timer workflow.
+12. Dispatch through a topic, simulating how Rhize talks to control systems like SCADA rather than to the machines directly: workflows publish work directives to a Redpanda topic, and a SCADA-like simulator for each line consumes them and starts its machines. This simulates Rhize talking to a site’s SCADA or line control system, which then runs the machines, rather than Rhize commanding machines directly. It replaces workflows calling the machine simulators over HTTP.
+13. Data source bindings: machines report in their own tag names and values, and the graph says how to translate them. New graph types for data sources (a controller or server) and their tags, and a binding from each machine's reading to the tag it comes from, with an optional value conversion (codes like `3` → `running`, units, scaling). The mini ISA-95 service looks up the binding instead of trusting the incoming name. One simulator switches to raw tags (`MX2_STS = 3`) to prove it, and adding a new mixer with different tags needs only data, no code. Check first how Rhize handles value conversion, since it may expect clean values from SCADA.
+14. Observability: Prometheus and Grafana, mirroring Rhize.
+15. Extras: QuestDB for oven temperatures, a "which flour went into this bread?" trace query, a separate fake ERP, crash a pod mid-order to watch Restate recover.
 
 This list will change once you start building.
 
