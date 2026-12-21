@@ -12,6 +12,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IMAGE="factory-webapp:local"
 CLUSTER="${KIND_CLUSTER:-factory}"
+# Pin kubectl to the kind cluster, so an open tunnel to AWS is never touched.
+CONTEXT="kind-$CLUSTER"
 
 echo "Building $IMAGE"
 docker build -f "$ROOT/build/webapp.Dockerfile" -t "$IMAGE" "$ROOT"
@@ -21,5 +23,5 @@ kind load docker-image "$IMAGE" --name "$CLUSTER"
 
 # The tag stays the same, so Kubernetes won't notice a new image by itself.
 echo "Restarting the web app"
-kubectl -n factory rollout restart deployment/webapp
-kubectl -n factory rollout status deployment/webapp
+kubectl --context "$CONTEXT" -n factory rollout restart deployment/webapp
+kubectl --context "$CONTEXT" -n factory rollout status deployment/webapp
