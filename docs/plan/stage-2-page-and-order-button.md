@@ -68,7 +68,7 @@ Decided for this stage:
 
 ## Steps
 
-1. **Go.** Check the latest Go release and install it on the VM (ask first). `go mod init`, then a web app that serves the empty three-section page and `/healthz`. Run it on the VM and open it.
+1. ✅ **Go.** Check the latest Go release (go1.27.5, checked 2026-12-21) and install it on the VM (ask first). `go mod init`, then a web app that serves the empty three-section page and `/healthz`. Run it on the VM and open it.
 2. **Read the graph.** The GraphQL client and the state query. With kind's Dgraph forwarded on 8080, run the web app on the VM and check `/api/state` returns the four machines and no orders.
 3. **The page.** The three sections, polling `/api/state` every 2 seconds and listing machines and orders. Change a machine's state with a mutation by hand and watch the page follow.
 4. **Order button.** The ERP section and its mutation. Press it, check the page shows the order with 10 waiting batches, and query the graph to check 1 operations request, 10 work requests and 20 job orders, each pointing at its work master.

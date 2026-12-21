@@ -1,0 +1,48 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 72rem;
+  padding: 1.5rem;
+}
+
+header p {
+  margin-top: 0;
+  opacity: 0.7;
+}
+
+/* ERP across the top, the data hub in the centre, the shop floor beside it.
+   On narrow screens the three stack. */
+main {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: 2fr 1fr;
+  grid-template-areas:
+    "erp   erp"
+    "hub   floor";
+}
+
+#erp   { grid-area: erp; }
+#hub   { grid-area: hub; }
+#floor { grid-area: floor; }
+
+@media (max-width: 48rem) {
+  main {
+    grid-template-columns: 1fr;
+    grid-template-areas: "erp" "hub" "floor";
+  }
+}
+
+section {
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 0.5rem;
+  padding: 0 1rem 1rem;
+}
+
+.empty {
+  opacity: 0.6;
+}
