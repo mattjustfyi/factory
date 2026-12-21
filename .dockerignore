@@ -1,4 +1,4 @@
-# Send the build only what the web app needs.
+# Send the build only what the programs need.
 *
 !go.mod
 !go.sum

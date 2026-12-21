@@ -1,14 +1,16 @@
-name: Web app image
+name: Images
 
-# Builds the web app's image for arm64 (the AWS server) and amd64 (kind on an
+# Builds the web app's and the machine simulator's images for arm64 (the AWS server) and amd64 (kind on an
 # Intel machine). On main it pushes the image to GitHub Container Registry,
-# tagged with the commit: ghcr.io/<owner>/factory-webapp:<sha>. On a pull
-# request it only builds, to check the build still works.
+# tagged with the commit: ghcr.io/<owner>/factory-webapp:<sha> and
+# ghcr.io/<owner>/factory-machine-sim:<sha>. On a pull request it only builds,
+# to check the builds still work.
 #
-# Only changes to the web app's code, its Dockerfile, the Go module files or
+# Both images come from build/go-service.Dockerfile, which takes the program in
+# cmd/ as a build argument. Only changes to the Go code, the Dockerfile, the Go module files or
 # this workflow start a build. Doc-only pushes build nothing.
 #
-# No QEMU: build/webapp.Dockerfile cross-compiles on the runner's own platform,
+# No QEMU: build/go-service.Dockerfile cross-compiles on the runner's own platform,
 # and its final stage only copies files, so nothing runs as arm64.
 
 on:
@@ -19,15 +21,15 @@ on:
       - internal/**
       - go.mod
       - go.sum
-      - build/webapp.Dockerfile
+      - build/go-service.Dockerfile
       - .dockerignore
-      - .github/workflows/webapp-image.yml
+      - .github/workflows/images.yml
   pull_request:
     paths: *paths
 
 # A new push to the same PR or branch cancels the run for the previous one.
 concurrency:
-  group: webapp-image-${{ github.ref }}
+  group: images-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -43,6 +45,10 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        program: [webapp, machine-sim]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,7 +63,8 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: build/webapp.Dockerfile
+          file: build/go-service.Dockerfile
+          build-args: PROGRAM=${{ matrix.program }}
           platforms: ${{ env.PLATFORMS }}
           push: false
 
@@ -67,6 +74,16 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - program: webapp
+            image: factory-webapp
+            title: Web app image
+          - program: machine-sim
+            image: factory-machine-sim
+            title: Machine simulator image
     permissions:
       contents: read
       packages: write
@@ -93,7 +110,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/factory-webapp
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
           tags: type=sha,format=long,prefix=
 
       - name: Build and push
@@ -101,7 +118,8 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: build/webapp.Dockerfile
+          file: build/go-service.Dockerfile
+          build-args: PROGRAM=${{ matrix.program }}
           platforms: ${{ env.PLATFORMS }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -112,9 +130,10 @@ jobs:
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
           DIGEST: ${{ steps.build.outputs.digest }}
+          TITLE: ${{ matrix.title }}
         run: |
           {
-            echo "### Web app image"
+            echo "### ${TITLE}"
             echo
             echo "\`${TAGS}@${DIGEST}\`"
           } >> "$GITHUB_STEP_SUMMARY"
