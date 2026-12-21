@@ -8,7 +8,7 @@ Redpanda runs as one pod, and four machine simulators run as one pod each: Mixer
 
 This is the "up" direction's first half: machine → message log. The other half, log → Restate → graph, is stage 4.
 
-**Done when:** starting a job on each simulator by hand puts its messages on the topic, in order, keyed by the machine's ID, and you can see them with `rpk topic consume` (and in Redpanda Console, if it's added).
+**Done when:** starting a job on each simulator by hand puts its messages on the topic, in order, keyed by the machine's ID, and you can see them with `rpk topic consume` (and in Redpanda Console on kind).
 
 ## Decisions
 
@@ -27,12 +27,9 @@ From the working plan and earlier stages:
 Decided for this stage:
 
 - **One message per update, listing the readings that changed** (option A of three). For example `{"equipment": "mixer-1", "time": "…", "properties": {"state": "done", "jobOrder": "order-…-batch-03-mix"}}`. One message tells the whole story of a moment, so stage 4's service can do "set reading X on machine Y to Z" for each reading without piecing messages together. The other options were one message per reading (closest to real equipment, but the reader has to combine messages that can arrive in any order) and event messages like "job done" (clear to read, but each machine type then needs its own code). Moving to one message per reading later is in the working plan's additional ideas.
-
-### Open: for Matt
-
-1. **Which updates a simulator sends.** Suggested: *running* (with the job ID) as soon as it accepts a job, then *done* 5 seconds later, and it stays *done* until it's given the next job. Setting it back to *idle* is then the data hub's job, or never needed. Alternatively it could report only *done*, or go *done* then *idle* by itself.
-2. **Redpanda Console.** Console is a web UI for browsing topics and messages. `rpk topic consume` already covers the "done when". Options: **(a) kind only (suggested)**, through a port-forward, as a learning aid that costs the server nothing; (b) on kind and AWS, through the SSH tunnel like Dgraph, using about 100–200 MB more on the server; (c) not at all, `rpk` only.
-3. **AWS in this stage, or kind only?** Suggested: **both**, as stage 2 did, so memory problems on the 8 GB server show up now rather than in stage 4. Redpanda is the largest new pod. Kind only would make this stage shorter and leave AWS for stage 4.
+- **A simulator reports *running*, then *done*.** It sends *running* with the job ID as soon as it accepts a job, then *done* 5 seconds later, and stays *done* until it's given the next job, as many real machines stay "complete" until they're reset. So the data hub can see a job start as well as finish, which the page and the stall check (stage 11) need. Going back to *idle* is the data hub's business, if it's needed at all. Extra states such as *faulted* can come later.
+- **Redpanda Console on kind only**, through a port-forward, as a learning aid. It costs the server nothing; on AWS, `rpk` inside the Redpanda pod is enough.
+- **Kind first, then AWS.** Everything runs on kind first, then goes to AWS in this stage too, as stage 2 did, so memory problems on the 8 GB server show up now rather than in stage 4.
 
 ## Smaller choices (made here; easy to change)
 
@@ -69,7 +66,7 @@ The Go type lives in `internal/messages`, shared by the simulators now and the m
 | `deploy/k8s/base/machine-sim.yaml` | The simulator Deployment and Service, used as the template for all four |
 | `deploy/k8s/base/machine-sim-network-policy.yaml` | Who can reach the simulators |
 | `deploy/k8s/base/kustomization.yaml` | Adds the above, with one patch per machine |
-| `deploy/k8s/local/redpanda-console.yaml` | Console Deployment and Service (if decision 2 says so) |
+| `deploy/k8s/local/redpanda-console.yaml` | Console Deployment and Service |
 | `cmd/machine-sim/main.go` | Reads its settings, starts the HTTP server and the Kafka producer, shuts down cleanly on SIGTERM |
 | `internal/sim/` | The simulator: its state, the job timer and the HTTP handlers |
 | `internal/messages/` | The machine update message type, with JSON tests |
@@ -87,8 +84,8 @@ The Go type lives in `internal/messages`, shared by the simulators now and the m
 4. **Simulator.** `cmd/machine-sim` and `internal/sim`, with tests for the state changes (idle → running → done, 409 while running) using a fake publisher.
 5. **Image and pipeline.** Turn the web app's Dockerfile and workflow into shared ones and add the simulator. Build both images on the VM, check the web app's is unchanged in size and user. The workflow only pushes from `main`, so, as in stage 2, the digest pin for AWS follows in a second PR.
 6. **Simulators on kind.** The four Deployments, their Services and network policy, and `machine-sim-kind.sh`. Port-forward to `mixer-1`, start a job with curl, and watch `rpk topic consume machine-updates` show *running* then *done* with key `mixer-1`. Repeat for all four, two at once, and check a second start while running gets 409.
-7. **Console** (if decision 2 says so). Deploy it, port-forward and find the same messages.
-8. **On AWS** (if decision 3 says so). Deploy with `aws-deploy.sh`, create the topic over the tunnel, and repeat step 6. Check from outside that 9092 and 9644 don't answer, and that the public subdomain has no route to Redpanda or the simulators. Measure memory with `kubectl top` and note it under "Things to know".
+7. **Console on kind.** Deploy it, port-forward and find the same messages.
+8. **On AWS.** Deploy with `aws-deploy.sh`, create the topic over the tunnel, and repeat step 6. Check from outside that 9092 and 9644 don't answer, and that the public subdomain has no route to Redpanda or the simulators. Measure memory with `kubectl top` and note it under "Things to know".
 9. **Docs.** README sections and the layout table.
 
 ## What you'll try yourself
