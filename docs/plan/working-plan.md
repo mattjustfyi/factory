@@ -157,9 +157,9 @@ Detailed plan: [stage-2-page-and-order-button.md](stage-2-page-and-order-button.
 
 Detailed plan: [stage-3-machines-that-talk.md](stage-3-machines-that-talk.md)
 
-- Run Redpanda as a single pod in dev-container mode (one broker, no TLS, about 1 GB memory).
-- Four simulator pods. Each has a "start job" endpoint: it waits 5 seconds, then publishes a state message to Redpanda.
-- Trigger them by hand (curl) for now.
+- ✅ Run Redpanda as a single pod in dev-container mode (one broker, no TLS, 1 GB memory allowed; about 180 MiB used at rest).
+- ✅ Four simulator pods. Each has a "start job" endpoint: it waits 5 seconds, then publishes a state message to Redpanda.
+- ✅ Trigger them by hand (curl) for now.
 - **Done when:** you see the messages arrive in Redpanda Console or with `rpk topic consume`.
 
 After stage 3, the next step is to connect the two halves: install Restate, have it feed Redpanda messages into the mini ISA-95 service, and have that service update machine state in the graph.

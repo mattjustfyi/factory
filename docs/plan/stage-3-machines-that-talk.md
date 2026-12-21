@@ -114,7 +114,14 @@ The Go type lives in `internal/messages`, shared by the simulators now and the m
    - Its logs show it connected to the broker, with one topic, and loaded the cluster's licence through the admin API, so both 9092 and 9644 work through the network policy. A throwaway pod labelled `app=webapp` was still blocked from 9092, and (after review) from Console itself: Console has its own deny-all ingress policy, and a port-forward still works. It also has a liveness probe.
    - **Changed: the kind overlay now sets `namespace: factory`.** Without it the Console objects landed in `default`, since the base's namespace only covers the base's own resources.
    - Not checked by eye: the UI itself (the page served 200), so open `kubectl -n factory port-forward svc/redpanda-console 8082:8080` and browse to `http://localhost:8082` to see the messages. The simulators don't exist yet, so only the hand-made test messages are there.
-8. **On AWS.** Deploy with `aws-deploy.sh`, create the topic over the tunnel, and repeat step 6. Check from outside that 9092 and 9644 don't answer, and that the public subdomain has no route to Redpanda or the simulators. Measure memory with `kubectl top` and note it under "Things to know".
+8. ✅ **On AWS.** Deploy with `aws-deploy.sh`, create the topic over the tunnel, and repeat step 6. Check from outside that 9092 and 9644 don't answer, and that the public subdomain has no route to Redpanda or the simulators. Measure memory with `kubectl top` and note it under "Things to know".
+
+   *Result (2026-12-21):*
+   - `aws-deploy.sh` brought up Redpanda and the four simulators with no changes to the files. The images pulled from GitHub Container Registry by their pinned digests, and all pods were ready within about 30 seconds. `redpanda-topics.sh` made the topic over the tunnel.
+   - Started all four jobs together with curl through `kubectl port-forward`. `rpk topic consume` showed *running* then *done* five seconds later for each, keyed `mixer-1`, `oven-1`, `mixer-2` and `oven-2`. A second start while running got 409, and a malformed body, an unknown field and a 2,000-character `jobOrder` all got 400.
+   - From outside the server, ports 9092, 9644, 8080 and 33145 time out (like any closed port), and the public subdomain returns 404 for `/redpanda`, `/mixer-1`, `/jobs`, `/status` and similar. Nothing in the services or ingresses is public.
+   - The network policies are enforced by k3s: throwaway pods labelled `app=webapp` were blocked from Redpanda (9092, 9644) and a simulator (8080), while `app=machine-sim` reached Redpanda and was blocked from the simulators.
+   - **Memory** (`kubectl top`, nothing running): Redpanda 181 MiB, Dgraph 227 MiB, each simulator about 2 MiB, the web app 5 MiB. The whole node was at 2.2 GiB of 8 GiB (28%). Redpanda didn't take its 1 GiB up front, so the "Things to know" note below is updated.
 9. **Docs.** README sections and the layout table.
 
 ## What you'll try yourself
@@ -133,7 +140,7 @@ Small, hands-on parts, each about 10–20 minutes:
 - **Redpanda has no auth here.** No SASL, no TLS: anything that reaches port 9092 can read, write or delete topics, and the admin API (9644) can change the broker's settings. That's fine inside the cluster behind the network policy, as with Dgraph. It must never be on the ingress or a NodePort.
 - **Advertised address.** Kafka clients connect to whatever address the broker advertises, not the one they first dialled. It advertises `redpanda:9092`, a name that only works inside the cluster, so a client on the VM through `kubectl port-forward` would connect once and then fail. Use `rpk` inside the pod, or run the client in the cluster. A second listener for port-forwarding could be added if it's needed.
 - **Dev-container mode trades safety for speed.** It turns off `fsync` on every write, among other things, so a crash of the server (not just the pod) can lose the last few messages. Fine for a demo; stage 15's "crash a pod mid-order" should crash a pod, not the node.
-- **Memory.** Redpanda takes the memory it's given up front, rather than growing into it, so `kubectl top` shows close to 1 GiB from the start. Dgraph uses about 0.25–0.4 GiB on AWS and the node at 2 GiB of 8 (stage 2), so Redpanda fits, but Restate in stage 4 is the next large pod.
+- **Memory.** Measured on AWS at rest: Redpanda about 180 MiB (not the 1 GiB the `--memory` flag allows), Dgraph about 230 MiB, and the whole node 2.2 GiB of 8 GiB. It may grow under load. Restate in stage 4 is the next large pod.
 - **The simulators don't check the graph.** They accept any job ID, real or not. Checking that a job exists and is for that machine is the data hub's job, from stage 4.
 - **Nothing reads the topic yet.** Messages pile up until the retention limit drops the oldest. Stage 4's Restate subscription can start from the beginning or the end; that's its choice to make.
 
