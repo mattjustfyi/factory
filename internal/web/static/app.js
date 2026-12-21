@@ -20,7 +20,7 @@ function empty(text) {
   return el("p", { class: "empty" }, text);
 }
 
-// ERP: the order status. The order button joins it in step 4.
+// ERP: the order status.
 function drawERP(state) {
   const box = document.getElementById("erp-status");
   if (!state.order) {
@@ -91,6 +91,8 @@ function setStatus(text, isError) {
   status.classList.toggle("error", isError);
 }
 
+let pollTimer;
+
 async function poll() {
   try {
     const res = await fetch("/api/state", { cache: "no-store" });
@@ -105,8 +107,34 @@ async function poll() {
     // Keep the last good data on screen and say it's stale.
     setStatus(`Couldn't update: ${err.message}`, true);
   } finally {
-    setTimeout(poll, POLL_MS);
+    pollTimer = setTimeout(poll, POLL_MS);
   }
 }
 
+// ERP: the order button. It asks the web app to place an order; the next
+// poll shows it.
+async function placeOrder() {
+  const button = document.getElementById("order-button");
+  const result = document.getElementById("order-result");
+  button.disabled = true;
+  result.classList.remove("error");
+  result.textContent = "Placing order…";
+  try {
+    const res = await fetch("/api/erp/orders", { method: "POST" });
+    if (!res.ok) {
+      throw new Error(`${res.status} ${res.statusText}`);
+    }
+    const { id } = await res.json();
+    result.textContent = `Placed ${id}`;
+    clearTimeout(pollTimer);
+    poll();
+  } catch (err) {
+    result.textContent = `Couldn't place the order: ${err.message}`;
+    result.classList.add("error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+document.getElementById("order-button").addEventListener("click", placeOrder);
 poll();

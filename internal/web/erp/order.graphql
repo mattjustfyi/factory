@@ -1,0 +1,12 @@
+# Writes a new order with its 10 batches and their 20 jobs. Dgraph runs one
+# mutation as one transaction, so an order is never half written.
+#
+# No upsert: if the order's ID already exists, Dgraph says so and writes
+# nothing, and the web app tries again with a new ID.
+mutation AddOrder($order: AddOperationsRequestInput!) {
+  addOperationsRequest(input: [$order]) {
+    operationsRequest {
+      id
+    }
+  }
+}
