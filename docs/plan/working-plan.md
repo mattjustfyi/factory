@@ -155,6 +155,8 @@ Detailed plan: [stage-2-page-and-order-button.md](stage-2-page-and-order-button.
 
 ### Stage 3: machines that talk
 
+Detailed plan: [stage-3-machines-that-talk.md](stage-3-machines-that-talk.md)
+
 - Run Redpanda as a single pod in dev-container mode (one broker, no TLS, about 1 GB memory).
 - Four simulator pods. Each has a "start job" endpoint: it waits 5 seconds, then publishes a state message to Redpanda.
 - Trigger them by hand (curl) for now.
