@@ -2,7 +2,7 @@
 # Start the factory server and wait until it's running.
 #
 # The Elastic IP and the disk survive a stop, so the subdomain, k3s and the
-# placeholder page come back by themselves a minute or two after this ends.
+# web app come back by themselves a minute or two after this ends.
 #
 # Usage: scripts/aws-start.sh
 set -euo pipefail
