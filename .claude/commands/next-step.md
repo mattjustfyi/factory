@@ -31,6 +31,8 @@ If `docs/plan/` has no detailed plan for the stage:
 
 Do only that step from the stage's detailed plan.
 
+Treat the plan's details as a starting point, not requirements. Matt wrote the goals and the stage outlines, but an agent wrote most of the detailed steps, so the specific tools, layouts and approaches in them are an agent's opinions, not his. Before building, ask whether there's a simpler or more idiomatic way to reach the step's goal. If a detail turns out awkward and needs a workaround, drop it or do it a simpler way rather than adding complexity that someone has to maintain later. Say what you changed and why in your brief and in the PR, and update the plan to match.
+
 - Stop at anything listed under "What you'll try yourself": give Matt the commands, then wait for him to report what happened before going on.
 - Ask before installing anything.
 - Look up the latest version of each tool, image or dependency the step uses, rather than trusting the plan or memory. If it has changed, update the version and "checked" date in the plan.
