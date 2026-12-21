@@ -1,0 +1,112 @@
+# Redpanda Console, a web page for browsing topics and messages. Kind only, as
+# a learning aid: it's not in the base, so it never goes to AWS (there, rpk
+# inside the Redpanda pod is enough). It has no login, so keep it a ClusterIP
+# service and reach it with kubectl port-forward, never on an ingress.
+#
+# Its label must match the one listed in redpanda-network-policy.yaml, or its
+# connections to Redpanda hang with no error.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: redpanda-console
+data:
+  console.yaml: |
+    kafka:
+      brokers: ["redpanda:9092"]
+    redpanda:
+      adminApi:
+        enabled: true
+        urls: ["http://redpanda:9644"]
+---
+# Nothing may reach Console over the pod network: it has no login and shows
+# every message. kubectl port-forward bypasses network policies, so it still
+# works. Its own label must match the pod's below, or this selects nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redpanda-console
+spec:
+  podSelector:
+    matchLabels:
+      app: redpanda-console
+  policyTypes:
+    - Ingress
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redpanda-console
+  labels:
+    app: redpanda-console
+spec:
+  type: ClusterIP
+  selector:
+    app: redpanda-console
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redpanda-console
+  labels:
+    app: redpanda-console
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redpanda-console
+  template:
+    metadata:
+      labels:
+        app: redpanda-console
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # The image's redpandaconsole user (uid 100, gid 101).
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: console
+          image: redpandadata/console:v3.15.0@sha256:aa055a971965606f89c00cc2367e38c95f93f0cb3a4ff96701cbb117af8e23f8
+          env:
+            - name: CONFIG_FILEPATH
+              value: /etc/console/console.yaml
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /admin/health
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /admin/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 20m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/console
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: redpanda-console
