@@ -66,10 +66,11 @@ func randomTail() string {
 	return string(b)
 }
 
-// NewID returns an order ID from the time, in UTC to the second, and a random
-// tail, such as order-20261220-142501-k3f9. IDs sort by time.
+// NewID returns an order ID from the time, in UTC to the millisecond, and a random
+// tail, such as order-20261220-142501.042-k3f9. IDs sort by time, even for
+// orders made in the same second.
 func NewID(t time.Time, tail string) string {
-	return "order-" + t.UTC().Format("20060102-150405") + "-" + tail
+	return "order-" + t.UTC().Format("20060102-150405.000") + "-" + tail
 }
 
 // OrderInput is the nested input for one order: the operations request, its
