@@ -11,7 +11,7 @@ set -euo pipefail
 
 CTX=()
 if [ -n "${KUBE_CONTEXT:-}" ]; then CTX=(--context "$KUBE_CONTEXT"); fi
-RPK=(kubectl "${CTX[@]}" -n factory exec statefulset/redpanda -c redpanda -- rpk)
+RPK=(kubectl ${CTX[@]+"${CTX[@]}"} -n factory exec statefulset/redpanda -c redpanda -- rpk)
 
 # Topics are only made on purpose, so a typo can't create one. A cluster
 # setting, kept in the volume, so it's set here rather than at startup.
