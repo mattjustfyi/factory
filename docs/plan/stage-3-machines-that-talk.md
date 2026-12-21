@@ -97,7 +97,7 @@ The Go type lives in `internal/messages`, shared by the simulators now and the m
    - `kubectl exec` needs `-i` to pipe a message into `rpk topic produce`.
 3. ✅ **Message type.** `internal/messages` with its JSON tests.
 4. ✅ **Simulator.** `cmd/machine-sim` and `internal/sim`, with tests for the state changes (idle → running → done, 409 while running) using a fake publisher.
-5. ✅ **Image and pipeline.** Turn the web app's Dockerfile and workflow into shared ones and add the simulator. Build both images on the VM, check the web app's is unchanged in size and user. The workflow only pushes from `main`, so, as in stage 2, the digest pin for AWS follows in a second PR.
+5. ✅ **Image and pipeline.** Turn the web app's Dockerfile and workflow into shared ones and add the simulator. Build both images on the VM, check the web app's is unchanged in size and user. The workflow only pushes from `main`, so, as in stage 2, the digest pin for AWS followed in a second PR (see step 6).
 6. ✅ **Simulators on kind.** The four Deployments, their Services and network policy, and `machine-sim-kind.sh`. Port-forward to `mixer-1`, start a job with curl, and watch `rpk topic consume machine-updates` show *running* then *done* with key `mixer-1`. Repeat for all four, two at once, and check a second start while running gets 409, and an oversized or malformed request gets 400. Check the web app's pod can't reach Redpanda or a simulator.
 
    *Result (2026-12-21):*
@@ -105,7 +105,7 @@ The Go type lives in `internal/messages`, shared by the simulators now and the m
    - A second start while running got 409. A malformed body, an unknown field, a `jobOrder` with a space and `!`, and a 2,000-character one all got 400.
    - Throwaway pods in `factory` (labelled by hand) show the policies work: `app=machine-sim` reached Redpanda on 9092 and 9644, while `app=webapp` was blocked from both and from the simulators' 8080, as was `app=machine-sim` and an unlabelled pod. Redpanda's policy from step 2 already listed `app: machine-sim`.
    - **Changed: one directory per machine, not patches in the base kustomization.** kustomize patches can't copy a resource, so `base/machine-sim/template/` holds the Deployment and Service and `mixer-1/`, `oven-1/`, `mixer-2/` and `oven-2/` each patch in their name and `EQUIPMENT_ID` and add an `equipment` label (also on the Service's selector). All four keep `app: machine-sim`, which the policies select.
-   - **Follow-up:** the base image is `factory-machine-sim:main`, unpinned, until the images workflow has pushed one from `main`. A second PR pins it by commit tag and digest, as stage 2 did for the web app. The kind overlay swaps in the local build.
+   - **Follow-up, done:** the base image was `factory-machine-sim:main`, unpinned, until the images workflow had pushed one from `main`. It's now pinned by commit tag and index digest (`02d0d5b…`, arm64 and amd64, checked 2026-12-21), as stage 2 did for the web app. The kind overlay still swaps in the local build.
    - Not checked: `kubectl top` (no metrics server on kind), so memory use is left for step 8.
 7. ✅ **Console on kind.** Deploy it, port-forward and find the same messages.
 

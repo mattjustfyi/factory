@@ -178,7 +178,7 @@ It fills in your subdomain and email from the settings file. On a new setup, dep
 
 ### The web app on AWS
 
-The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml). [The build workflow](.github/workflows/images.yml) builds it, and the machine simulator's, for arm64 and amd64 and pushes them when anything under `cmd/` or `internal/` changes on `main`; the package is public, so the server pulls it without a login. After a new image is pushed, update the tag and digest in `webapp.yaml` and run `scripts/aws-deploy.sh` again.
+The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml), as the simulator's is in [deploy/k8s/base/machine-sim/template/machine-sim.yaml](deploy/k8s/base/machine-sim/template/machine-sim.yaml). [The build workflow](.github/workflows/images.yml) builds it, and the machine simulator's, for arm64 and amd64 and pushes them when anything under `cmd/` or `internal/` changes on `main`; the package is public, so the server pulls it without a login. After a new image is pushed, update the tag and digest in `webapp.yaml` (and the simulator's file, if its code changed) and run `scripts/aws-deploy.sh` again.
 
 With the graph loaded (next section), the page is at `https://<your subdomain>`. Only the web app is on the ingress: `/graphql`, `/admin` and `/alter` on the subdomain reach the web app's 404, never Dgraph.
 
