@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"testing"
 	"time"
@@ -138,5 +139,84 @@ func TestHandler(t *testing.T) {
 	testOrders(g).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/erp/orders", nil))
 	if rec.Code != http.StatusBadGateway || regexp.MustCompile("secret").Match(rec.Body.Bytes()) {
 		t.Errorf("got %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestOrderInputUniqueIDs(t *testing.T) {
+	seen := map[string]bool{}
+	add := func(id any) {
+		s := id.(string)
+		if seen[s] {
+			t.Errorf("ID %q used twice", s)
+		}
+		seen[s] = true
+	}
+	in := OrderInput("order-1")
+	add(in["id"])
+	for _, wr := range in["workRequests"].([]map[string]any) {
+		add(wr["id"])
+		for _, j := range wr["jobOrders"].([]map[string]any) {
+			add(j["id"])
+		}
+	}
+	if len(seen) != 31 {
+		t.Errorf("%d IDs, want 31 (1 order, 10 batches, 20 jobs)", len(seen))
+	}
+}
+
+// schemaFields reads graph/schema.graphql and returns each type's fields,
+// with true for required (!) ones.
+func schemaFields(t *testing.T) map[string]map[string]bool {
+	t.Helper()
+	raw, err := os.ReadFile("../../../graph/schema.graphql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	types := map[string]map[string]bool{}
+	typeRe := regexp.MustCompile(`(?ms)^type (\w+) \{(.*?)^\}`)
+	fieldRe := regexp.MustCompile(`(?m)^\s+(\w+): (\[?\w+\]?)(!?)`)
+	for _, m := range typeRe.FindAllStringSubmatch(string(raw), -1) {
+		fields := map[string]bool{}
+		for _, f := range fieldRe.FindAllStringSubmatch(m[2], -1) {
+			fields[f[1]] = f[3] == "!"
+		}
+		types[m[1]] = fields
+	}
+	return types
+}
+
+// The order's input must use the schema's field names and set every required
+// field, so a typo or a new required field fails here rather than on the
+// first press against Dgraph.
+func TestOrderInputMatchesSchema(t *testing.T) {
+	types := schemaFields(t)
+	// Dgraph fills in the links back up (@hasInverse) when they're nested.
+	filledByDgraph := map[string]bool{"WorkRequest.operationsRequest": true, "JobOrder.workRequest": true}
+
+	check := func(typ string, in map[string]any) {
+		fields, ok := types[typ]
+		if !ok {
+			t.Fatalf("type %s not in the schema", typ)
+		}
+		for key := range in {
+			if _, ok := fields[key]; !ok {
+				t.Errorf("%s has no field %q", typ, key)
+			}
+		}
+		for field, required := range fields {
+			if _, set := in[field]; required && !set && !filledByDgraph[typ+"."+field] {
+				t.Errorf("%s.%s is required but not set", typ, field)
+			}
+		}
+	}
+
+	in := OrderInput("order-1")
+	check("OperationsRequest", in)
+	wr := in["workRequests"].([]map[string]any)[0]
+	check("WorkRequest", wr)
+	job := wr["jobOrders"].([]map[string]any)[0]
+	check("JobOrder", job)
+	if _, ok := types["WorkMaster"]["id"]; !ok || len(job["workMaster"].(map[string]any)) != 1 {
+		t.Errorf("job order's workMaster = %v, want a reference by id", job["workMaster"])
 	}
 }
