@@ -91,8 +91,6 @@ function setStatus(text, isError) {
   status.classList.toggle("error", isError);
 }
 
-let pollTimer;
-
 async function poll() {
   try {
     const res = await fetch("/api/state", { cache: "no-store" });
@@ -107,12 +105,13 @@ async function poll() {
     // Keep the last good data on screen and say it's stale.
     setStatus(`Couldn't update: ${err.message}`, true);
   } finally {
-    pollTimer = setTimeout(poll, POLL_MS);
+    setTimeout(poll, POLL_MS);
   }
 }
 
 // ERP: the order button. It asks the web app to place an order; the next
-// poll shows it.
+// poll shows it, within 2 seconds. It doesn't poll early, so there's only
+// ever one poll loop.
 async function placeOrder() {
   const button = document.getElementById("order-button");
   const result = document.getElementById("order-result");
@@ -126,8 +125,6 @@ async function placeOrder() {
     }
     const { id } = await res.json();
     result.textContent = `Placed ${id}`;
-    clearTimeout(pollTimer);
-    poll();
   } catch (err) {
     result.textContent = `Couldn't place the order: ${err.message}`;
     result.classList.add("error");
