@@ -5,22 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Factory</title>
   <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
 </head>
 <body>
   <header>
     <h1>Factory</h1>
     <p>A small, fake bread factory with a manufacturing data hub in the middle.</p>
+    <p id="status" role="status">Loading…</p>
   </header>
 
   <main>
     <section id="erp" aria-labelledby="erp-heading">
       <h2 id="erp-heading">ERP</h2>
-      <p class="empty">Orders start here.</p>
+      <div id="erp-status"><p class="empty">Loading…</p></div>
     </section>
 
     <section id="hub" aria-labelledby="hub-heading">
       <h2 id="hub-heading">Data hub</h2>
-      <p class="empty">Machines, orders and batches will show here.</p>
+      <h3>Machines</h3>
+      <div id="machines"><p class="empty">Loading…</p></div>
+      <h3>Newest order</h3>
+      <div id="order"><p class="empty">Loading…</p></div>
+      <h3>Earlier orders</h3>
+      <div id="earlier"><p class="empty">Loading…</p></div>
     </section>
 
     <section id="floor" aria-labelledby="floor-heading">

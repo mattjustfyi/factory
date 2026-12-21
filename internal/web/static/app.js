@@ -1,0 +1,112 @@
+// Asks the web app for the latest state every 2 seconds and redraws the
+// page. Everything from the graph goes in as text, never as HTML.
+
+const POLL_MS = 2000;
+
+// el("li", {class: "x"}, "text", child) makes an element with attributes and
+// children; strings become text nodes.
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs || {})) {
+    node.setAttribute(name, value);
+  }
+  for (const child of children) {
+    node.append(child);
+  }
+  return node;
+}
+
+function empty(text) {
+  return el("p", { class: "empty" }, text);
+}
+
+// ERP: the order status. The order button joins it in step 4.
+function drawERP(state) {
+  const box = document.getElementById("erp-status");
+  if (!state.order) {
+    box.replaceChildren(empty("No orders yet."));
+    return;
+  }
+  const o = state.order;
+  box.replaceChildren(
+    el("p", {}, "Newest order: ", el("strong", {}, o.label || o.id), ` (${o.quantity} loaves), ${o.state}`),
+  );
+}
+
+// Data hub: machines, the newest order with its batches, earlier orders.
+function drawHub(state) {
+  const machines = document.getElementById("machines");
+  if (state.machines.length === 0) {
+    machines.replaceChildren(empty("No machines in the graph."));
+  } else {
+    machines.replaceChildren(
+      el("ul", {}, ...state.machines.map((m) => {
+        // State has its own badge; empty readings (no job yet) are left out.
+        const props = Object.entries(m.properties)
+          .filter(([k, v]) => k !== "state" && v !== "")
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([k, v]) => `${k}: ${v}`)
+          .join(", ");
+        const st = m.properties.state || "unknown";
+        return el("li", {},
+          el("span", { class: `badge state-${st}` }, st), " ",
+          el("strong", {}, m.label || m.id), ` (${m.class})`,
+          props ? el("span", { class: "detail" }, ` · ${props}`) : "",
+        );
+      })),
+    );
+  }
+
+  const order = document.getElementById("order");
+  if (!state.order) {
+    order.replaceChildren(empty("No orders yet."));
+  } else {
+    const o = state.order;
+    order.replaceChildren(
+      el("p", {}, el("strong", {}, o.label || o.id), ` · ${o.id} · ${o.state}`),
+      el("ol", {}, ...o.batches.map((b) =>
+        el("li", {},
+          el("span", { class: `badge progress-${b.progress}` }, b.progress), " ",
+          b.label || b.id, ` (${b.quantity} loaves)`,
+        ),
+      )),
+    );
+  }
+
+  const earlier = document.getElementById("earlier");
+  if (state.earlierOrders.length === 0) {
+    earlier.replaceChildren(empty("None."));
+  } else {
+    earlier.replaceChildren(
+      el("ul", {}, ...state.earlierOrders.map((e) =>
+        el("li", {}, e.label || e.id, el("span", { class: "detail" }, ` · ${e.id} · ${e.state}`)),
+      )),
+    );
+  }
+}
+
+function setStatus(text, isError) {
+  const status = document.getElementById("status");
+  status.textContent = text;
+  status.classList.toggle("error", isError);
+}
+
+async function poll() {
+  try {
+    const res = await fetch("/api/state", { cache: "no-store" });
+    if (!res.ok) {
+      throw new Error(`${res.status} ${res.statusText}`);
+    }
+    const state = await res.json();
+    drawERP(state);
+    drawHub(state);
+    setStatus(`Updated ${new Date().toLocaleTimeString()}`, false);
+  } catch (err) {
+    // Keep the last good data on screen and say it's stale.
+    setStatus(`Couldn't update: ${err.message}`, true);
+  } finally {
+    setTimeout(poll, POLL_MS);
+  }
+}
+
+poll();
