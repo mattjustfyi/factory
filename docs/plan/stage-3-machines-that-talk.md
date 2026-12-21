@@ -95,7 +95,7 @@ The Go type lives in `internal/messages`, shared by the simulators now and the m
    - **Network policy:** Redpanda itself is on the allowed list too, as `rpk` inside the pod reaches the broker through its advertised `redpanda:9092` name. A throwaway pod labelled `app=webapp` timed out on 9092, and one labelled `app=machine-sim` got through.
    - Memory at rest on kind: about 188 MiB (cgroup), like Docker. Step 8 measures AWS.
    - `kubectl exec` needs `-i` to pipe a message into `rpk topic produce`.
-3. **Message type.** `internal/messages` with its JSON tests.
+3. ✅ **Message type.** `internal/messages` with its JSON tests.
 4. **Simulator.** `cmd/machine-sim` and `internal/sim`, with tests for the state changes (idle → running → done, 409 while running) using a fake publisher.
 5. **Image and pipeline.** Turn the web app's Dockerfile and workflow into shared ones and add the simulator. Build both images on the VM, check the web app's is unchanged in size and user. The workflow only pushes from `main`, so, as in stage 2, the digest pin for AWS follows in a second PR.
 6. **Simulators on kind.** The four Deployments, their Services and network policy, and `machine-sim-kind.sh`. Port-forward to `mixer-1`, start a job with curl, and watch `rpk topic consume machine-updates` show *running* then *done* with key `mixer-1`. Repeat for all four, two at once, and check a second start while running gets 409, and an oversized or malformed request gets 400. Check the web app's pod can't reach Redpanda or a simulator.
