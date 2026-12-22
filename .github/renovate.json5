@@ -1,0 +1,30 @@
+// Renovate opens a PR when something this repo pins has a newer version: container
+// images (tag and digest), Go modules, GitHub Actions and Terraform providers.
+// Nothing merges by itself. It runs as the hosted Renovate GitHub App.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended"],
+
+  // Renovate doesn't look for plain Kubernetes files unless told where they are.
+  kubernetes: {
+    managerFilePatterns: ["/^deploy/k8s/.+\\.yaml$/"],
+  },
+
+  // Keep go.sum in step with go.mod.
+  postUpdateOptions: ["gomodTidy"],
+
+  packageRules: [
+    {
+      description: "One PR for our own images, which are built together with the same version",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/mattjustfyi/factory-*"],
+      groupName: "factory images",
+    },
+    {
+      description: "The kind overlay's images are built locally. Don't look for them on Docker Hub",
+      matchManagers: ["kustomize"],
+      matchPackageNames: ["factory-webapp", "factory-machine-sim"],
+      enabled: false,
+    },
+  ],
+}
