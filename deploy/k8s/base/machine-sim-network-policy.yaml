@@ -1,7 +1,7 @@
 # Who can reach the machine simulators: no pod yet, so every pod is refused on
 # 8080. The web app, the one public pod, is left out on purpose, so a bug in it
-# can't start jobs. Stage 4 adds Restate here. Curl by hand goes through
-# kubectl port-forward, which doesn't go through the pod network.
+# can't start jobs. Stage 5 adds the hub here, once it starts jobs. Curl by hand
+# goes through kubectl port-forward, which doesn't go through the pod network.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

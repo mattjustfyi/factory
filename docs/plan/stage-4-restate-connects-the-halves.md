@@ -63,6 +63,7 @@ Decided for this stage (Matt, 2026-12-22):
 | --- | --- |
 | `deploy/restate/values.yaml` | Helm settings: pinned image, memory, volume, security context |
 | `scripts/restate-install.sh` | Installs or upgrades the chart at a pinned version, on the cluster named by `KUBE_CONTEXT` |
+| `.github/renovate.json5` | Tracks Restate's image and chart version |
 | `scripts/restate-setup.sh` | Registers the hub and Redpanda with Restate and creates the subscription |
 | `deploy/k8s/base/restate.yaml` | Restate's network policy, and a service account with no Kubernetes API token |
 | `deploy/k8s/base/redpanda-network-policy.yaml` | Lets Restate in on 9092 |
@@ -85,7 +86,14 @@ Decided for this stage (Matt, 2026-12-22):
    - `restate` works inside the container with the read-only filesystem: registering a deployment, listing services and running a SQL query. It also has `kafka-clusters` and `subscriptions` commands, which the setup script needs.
    - The chart's template sets five env vars itself (`RESTATE_NODE_NAME`, `RESTATE_LOG_FILTER`, `RESTATE_ADVERTISED_ADDRESS` and the two they're built from). Replacing `env` keeps those, so step 2 only copies `RESTATE_LOG_FORMAT` and `RESTATE_CLUSTER_NAME`.
    - Not checked: the Kafka subscription, which adds some memory, and growth over days (see *Things to know*).
-2. **Restate on kind.** The values file, install script, service account and network policies. Three things in the chart need care: setting `env` replaces its whole list, so copy over the entries it had; it doesn't set a seccomp profile, which the restricted level requires, and its own service account mounts a Kubernetes API token, so turn that account off and use ours. Check the pod is ready and its page opens through a port-forward, and that throwaway pods can't reach 8080 or 9070. Delete the pod and check it comes back with its data.
+2. ✅ **Restate on kind.** The values file, install script, service account and network policies. Three things in the chart need care: setting `env` replaces its whole list, so copy over the entries it had; it doesn't set a seccomp profile, which the restricted level requires, and its own service account mounts a Kubernetes API token, so turn that account off and use ours. Check the pod is ready and its page opens through a port-forward, and that throwaway pods can't reach 8080 or 9070. Delete the pod and check it comes back with its data.
+
+   *Result (2026-12-22):*
+   - Restate runs on kind with the settings above and no warnings or errors, on 4 partitions, using 93 MiB at rest. The memory request is 512 MiB.
+   - Throwaway pods can't reach 8080, 9070 or 5122. The page opens through a port-forward. From inside the Restate pod, Redpanda answers on 9092 and not on 9644. The pod has no Kubernetes API token.
+   - A test Kafka cluster entry survived deleting the pod (then removed). Running the install script a second time left the pod alone.
+   - A single node didn't need to let itself in on 5122 on kind. Step 7 checks that on k3s.
+   - **The image is pinned by digest, with the tag as a separate setting.** The chart puts the tag in a Kubernetes label, so `tag@digest` would be refused. Renovate would then move the tag and leave the digest, so it has its own rule for the values file and for the chart version in the install script. Its patterns match the files, but Renovate itself hasn't run them yet.
 3. **The mini ISA-95 service.** `internal/isa95`, with tests against a fake graph: a good update, an unknown machine, an unknown reading, a job the graph doesn't know (recorded, with a warning), the graph being down, and the same update twice. Both readings in a message are written together.
 4. **The hub program and its image.** `cmd/hub`, with a test that a bad message gives a terminal error and a graph failure doesn't. Add the hub to the image build. Merging this publishes the first image, so step 5 can pin a real version from the start.
 5. **Connect it on kind.** The hub's Deployment, Service and network policy, pinned to step 4's image, plus the pin job, `hub-kind.sh` and `restate-setup.sh`. Start a job with curl and watch the machine change on the page. Do all four at once. Run the setup script twice and check there's still one subscription.

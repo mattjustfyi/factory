@@ -14,10 +14,43 @@
     managerFilePatterns: ["/^deploy/k8s/.+\\.yaml$/"],
   },
 
+  // Restate is installed from a Helm chart, so neither of these is in a place
+  // Renovate looks by itself.
+  customManagers: [
+    {
+      description: "Restate's image: tag and digest are separate settings in the chart's values",
+      customType: "regex",
+      managerFilePatterns: ["/^deploy/restate/values\\.yaml$/"],
+      matchStrings: ["tag: \"(?<currentValue>[^\"]+)\"\\s+digest: \"(?<currentDigest>sha256:[a-f0-9]+)\""],
+      datasourceTemplate: "docker",
+      depNameTemplate: "docker.restate.dev/restatedev/restate",
+    },
+    {
+      description: "Restate's Helm chart version, in the install script",
+      customType: "regex",
+      managerFilePatterns: ["/^scripts/restate-install\\.sh$/"],
+      matchStrings: ["CHART_VERSION=\"(?<currentValue>[^\"]+)\""],
+      datasourceTemplate: "docker",
+      depNameTemplate: "ghcr.io/restatedev/restate-helm",
+    },
+  ],
+
   // Keep go.sum in step with go.mod.
   postUpdateOptions: ["gomodTidy"],
 
   packageRules: [
+    {
+      description: "The values file's image is handled above. Left to this manager, the tag would move and the old digest would still be what runs",
+      matchManagers: ["helm-values"],
+      matchFileNames: ["deploy/restate/values.yaml"],
+      enabled: false,
+    },
+    {
+      description: "Restate's image and chart move together",
+      matchPackageNames: ["docker.restate.dev/restatedev/restate", "ghcr.io/restatedev/restate-helm"],
+      groupName: "restate",
+      prBodyNotes: ["Read the release notes before merging: the built-in Kafka subscription the hub relies on is due to be removed."],
+    },
     {
       description: "Our own images, in one PR as they're built together. The pin job in images.yml normally opens it; this is the manual fallback, from a tick box on the Dependency Dashboard issue. To go back to Renovate only, delete dependencyDashboardApproval here and the pin job there",
       matchDatasources: ["docker"],

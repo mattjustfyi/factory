@@ -11,3 +11,4 @@ resources:
   - redpanda-network-policy.yaml
   - machine-sim
   - machine-sim-network-policy.yaml
+  - restate.yaml

@@ -1,7 +1,8 @@
 # Who can reach Redpanda: the machine simulators (and Redpanda Console on
-# kind), on the Kafka (9092) and admin (9644) ports. Everything else is
-# refused, including the web app, so a bug in the one public pod can't write to
-# the log or change the broker's settings. Stage 4 adds Restate here.
+# kind), on the Kafka (9092) and admin (9644) ports, and Restate, which reads
+# the machines' messages, on the Kafka port only. Everything else is refused,
+# including the web app, so a bug in the one public pod can't write to the log
+# or change the broker's settings.
 #
 # redpanda itself is listed too: the broker is told to advertise
 # redpanda:9092, so rpk inside the pod reaches it through the Service, and
@@ -37,3 +38,10 @@ spec:
           port: 9092
         - protocol: TCP
           port: 9644
+    - from:
+        - podSelector:
+            matchLabels:
+              app: restate
+      ports:
+        - protocol: TCP
+          port: 9092
