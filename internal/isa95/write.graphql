@@ -1,0 +1,7 @@
+# Sets several of one machine's readings. One mutation is one transaction in
+# Dgraph, so they change together.
+mutation SetReadings($readings: [AddEquipmentPropertyInput!]!) {
+  addEquipmentProperty(input: $readings, upsert: true) {
+    numUids
+  }
+}

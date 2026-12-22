@@ -1,0 +1,22 @@
+# What the graph knows about one machine, and whether it knows the job the
+# machine says it's running.
+query ReadMachine($equipment: String!, $jobOrder: String!) {
+  equipment: getEquipment(id: $equipment) {
+    equipmentClass {
+      properties {
+        id
+        label
+      }
+    }
+    properties {
+      id
+      value
+      classProperty {
+        id
+      }
+    }
+  }
+  jobOrder: getJobOrder(id: $jobOrder) {
+    id
+  }
+}

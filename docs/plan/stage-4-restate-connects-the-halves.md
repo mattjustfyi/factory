@@ -95,7 +95,12 @@ Decided for this stage (Matt, 2026-12-22):
    - A test Kafka cluster entry survived deleting the pod (then removed). Running the install script a second time left the pod alone.
    - A single node didn't need to let itself in on 5122 on kind. Step 7 checks that on k3s.
    - **The image is pinned by digest, with the tag as a separate setting.** The chart puts the tag in a Kubernetes label, so `tag@digest` would be refused. Renovate would then move the tag and leave the digest, so it has its own rule for the values file and for the chart version in the install script. Its patterns match the files, but Renovate itself hasn't run them yet.
-3. **The mini ISA-95 service.** `internal/isa95`, with tests against a fake graph: a good update, an unknown machine, an unknown reading, a job the graph doesn't know (recorded, with a warning), the graph being down, and the same update twice. Both readings in a message are written together, and the old and new value of each is returned. The same update sent again returns old and new values that match.
+3. ✅ **The mini ISA-95 service.** `internal/isa95`, with tests against a fake graph: a good update, an unknown machine, an unknown reading, a job the graph doesn't know (recorded, with a warning), the graph being down, and the same update twice. Both readings in a message are written together, and the old and new value of each is returned. The same update sent again returns old and new values that match.
+
+   *Result (2026-12-22):*
+   - `Read` checks an update and returns what would change, and `Write` sets it, so step 4 can record each as its own step.
+   - The write is one mutation (an upsert of all the readings), because Dgraph runs one mutation as one transaction. A reading the machine has no value for yet is created.
+   - Also run once by hand against a real Dgraph v25.5.2 with the schema and starting data: values changed with no duplicate readings, a repeat returned matching old and new values, and `mixer-9` was refused.
 4. **The hub program and its image.** `cmd/hub`, with a test that a bad message gives a terminal error and a graph failure doesn't. Add the hub to the image build. Merging this publishes the first image, so step 5 can pin a real version from the start.
 5. **Connect it on kind.** The hub's Deployment, Service and network policy, pinned to step 4's image, plus the pin job, `hub-kind.sh` and `restate-setup.sh`. Start a job with curl and watch the machine change on the page. Do all four at once. Run the setup script twice and check there's still one subscription.
 6. **Break it on purpose, on kind.** Note what happens in each case:
