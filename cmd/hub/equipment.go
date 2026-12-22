@@ -57,7 +57,7 @@ func (e *Equipment) read(ctx context.Context, key string, u messages.Update) (is
 		changes, err = e.service.Read(ctx, u)
 	}
 	if errors.Is(err, isa95.ErrBadUpdate) {
-		slog.Error("update refused", "key", key, "err", err)
+		slog.Warn("update refused", "key", key, "err", err)
 		return changes, restate.ToTerminalError(err, restate.WithErrorCode(http.StatusBadRequest))
 	}
 	return changes, err
