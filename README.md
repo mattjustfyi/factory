@@ -245,7 +245,7 @@ Two things open version bump PRs:
 | The `pin` job | Our two images | Straight after each build | [images.yml](.github/workflows/images.yml), [scripts/pin-images.sh](scripts/pin-images.sh) |
 | [Renovate](.github/renovate.json5) (hosted app) | Other images, Go modules, GitHub Actions, Terraform providers | On its schedule, every 4 hours | [renovate.json5](.github/renovate.json5) |
 
-The pin job exists because deploys happen more often than Renovate runs. There's no switch to turn it off.
+Renovate came first and opened the PRs for our two images too. It runs on a schedule, every 4 hours, so a pin PR didn't follow straight after a build, and the `pin` job replaced it for those two. Renovate was already set up for them, so it's left in as a fallback, not because one was known to be needed; it may never be. There's no switch to turn the `pin` job off.
 
 - **Renovate as a fallback:** if the pin job fails, tick the "factory images" box on the repo's Dependency Dashboard issue, and Renovate opens the PR on its next run. Re-running the failed job also works.
 - **Back to Renovate only:** delete the `pin` job from `images.yml`, `dependencyDashboardApproval` from the "factory images" rule in `renovate.json5`, `scripts/pin-images.sh`, and the `github-actions[bot]` line in [claude-review.yml](.github/workflows/claude-review.yml). Then update this section and the comments that mention the job.
