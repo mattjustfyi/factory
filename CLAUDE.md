@@ -23,7 +23,8 @@ This project simulates a manufacturing data hub modelled on Rhize. Mentioning Rh
 
 - [docs/research/](docs/research/) holds what we've learned about Rhize and about how factories work, so the project stays in line with both:
   - [rhize.md](docs/research/rhize.md): the product
-  - [industry.md](docs/research/industry.md): general factory practice and standards
+  - [isa-95.md](docs/research/isa-95.md): the parts of ISA-95 we use. Check it before changing the graph schema
+  - [industry.md](docs/research/industry.md): general factory practice
 - Check these before researching either topic, and add what you find afterwards. If a topic covers both, link between the files instead of repeating it.
 - Link the source for each finding, and mark anything that's a guess as *(inferred)*.
 - Keep it to what's relevant to this project. What the research changes in our plan goes in docs/plan/.
