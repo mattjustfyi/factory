@@ -39,9 +39,9 @@ spec:
         - name: machine-sim
           # Built by GitHub Actions (.github/workflows/images.yml). kind swaps
           # in a locally built image (../local/kustomization.yaml).
-          # Pinned by commit tag and multi-platform index digest, as the web
+          # Pinned by version and multi-platform index digest, as the web
           # app's is (../../webapp.yaml).
-          image: ghcr.io/mattjustfyi/factory-machine-sim:02d0d5b1e8aacb2dc11499e5bdc80528c3fed292@sha256:32c07d057e9d16ed7cd3a0ad047244691605a302c74f2646e41be1ff9bbed1fa
+          image: ghcr.io/mattjustfyi/factory-machine-sim:1.0.5@sha256:69cad53f5e1e50fd04371a444a8bf2d0b98b4ee5778ad3968ef9a04bbfb7c20c
           # Never pull an image that's already on the node: kind's local image
           # isn't in any registry.
           imagePullPolicy: IfNotPresent
