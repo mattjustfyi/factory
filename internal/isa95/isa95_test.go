@@ -206,10 +206,17 @@ func TestGraphDown(t *testing.T) {
 	down := errors.New("connection refused")
 	s := New(&fakeGraph{err: down})
 	_, readErr := s.Read(context.Background(), running("job-1"))
-	writeErr := s.Write(context.Background(), Changes{Equipment: "mixer-1"})
+	writeErr := s.Write(context.Background(), Changes{Equipment: "mixer-1", Readings: []Reading{{Name: "state"}}})
 	for _, err := range []error{readErr, writeErr} {
 		if !errors.Is(err, down) || errors.Is(err, ErrBadUpdate) {
 			t.Errorf("err = %v, want the graph's error, not ErrBadUpdate", err)
 		}
+	}
+}
+
+func TestWriteNothing(t *testing.T) {
+	g := newFakeGraph()
+	if err := New(g).Write(context.Background(), Changes{Equipment: "mixer-1"}); err != nil || g.writes != 0 {
+		t.Errorf("Write = %v after %d writes, want nothing sent", err, g.writes)
 	}
 }

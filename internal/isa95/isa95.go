@@ -147,6 +147,9 @@ func (s *Service) Read(ctx context.Context, u messages.Update) (Changes, error) 
 
 // Write sets every reading in c together. Doing it twice is harmless.
 func (s *Service) Write(ctx context.Context, c Changes) error {
+	if len(c.Readings) == 0 {
+		return nil
+	}
 	input := make([]map[string]any, len(c.Readings))
 	for i, r := range c.Readings {
 		input[i] = map[string]any{
