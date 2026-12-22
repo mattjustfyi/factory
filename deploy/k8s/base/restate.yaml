@@ -1,0 +1,33 @@
+# What Restate needs besides its Helm chart (scripts/restate-install.sh and
+# deploy/restate/values.yaml).
+#
+# A service account with no Kubernetes API token: Restate never talks to the
+# API. The chart's pod uses the account by this name.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: restate
+  labels:
+    app: restate
+automountServiceAccountToken: false
+---
+# Who can reach Restate: no pod yet, so every pod is refused. It has no login,
+# and its admin port (9070) can register services, cancel work and read
+# everything. Stage 5 adds the web app, on 8080 only.
+#
+# kubectl port-forward and kubectl exec don't go through the pod network, so
+# they aren't affected.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restate
+spec:
+  # Must match the label the chart puts on Restate's pod: if they drift apart,
+  # this policy selects nothing and Restate is open to every pod.
+  podSelector:
+    matchLabels:
+      app: restate
+  policyTypes:
+    - Ingress
+  # No ingress rules: nothing is allowed in.
+  ingress: []

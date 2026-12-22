@@ -1,0 +1,61 @@
+# Settings for Restate's Helm chart (oci://ghcr.io/restatedev/restate-helm),
+# installed by scripts/restate-install.sh: one node, sized to share the factory
+# server. Restate has no login, so it stays a ClusterIP service and off the
+# ingress.
+
+image:
+  repository: docker.restate.dev/restatedev/restate
+  # The digest is what gets pulled; the tag says which version it is. They're
+  # two settings, not tag@digest, because the chart puts the tag in a
+  # Kubernetes label, where "@" isn't allowed. Change them together.
+  tag: "1.8.2"
+  digest: "sha256:e36a85cb39cd009da34614ed548fc1047b990e1dbb62ad8fe6dfb81858c9f458"
+
+# Ours, from deploy/k8s/base/restate.yaml: the chart's own service account
+# mounts a Kubernetes API token, which Restate has no use for.
+serviceAccount:
+  create: false
+
+# The chart's own two entries, plus the seccomp profile the restricted pod
+# security level asks for.
+podSecurityContext:
+  fsGroup: 2000
+  fsGroupChangePolicy: "OnRootMismatch"
+  seccompProfile:
+    type: RuntimeDefault
+
+# The chart sizes Restate for production: 8 GiB of memory and 4 CPUs.
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: null
+    memory: 2Gi
+
+# This replaces the chart's whole list, so the first two entries repeat its own.
+env:
+  - name: RESTATE_LOG_FORMAT
+    value: json
+  - name: RESTATE_CLUSTER_NAME
+    value: helm-single-node
+  # Restate suggests about 2 partitions per CPU core. This can't be changed
+  # once it has started, short of deleting its volume.
+  - name: RESTATE_DEFAULT_NUM_PARTITIONS
+    value: "4"
+  # Memory budgets, about 1.1 GiB in all: the database, the query engine, the
+  # log cache and the part that calls handlers.
+  - name: RESTATE_ROCKSDB_TOTAL_MEMORY_SIZE
+    value: 512Mi
+  - name: RESTATE_ADMIN__QUERY_ENGINE__MEMORY_SIZE
+    value: 256Mi
+  - name: RESTATE_BIFROST__RECORD_CACHE_MEMORY_SIZE
+    value: 128Mi
+  - name: RESTATE_WORKER__INVOKER__MEMORY_LIMIT
+    value: 256Mi
+  # Restate sends usage data to its makers unless told not to.
+  - name: RESTATE_DISABLE_TELEMETRY
+    value: "true"
+
+storage:
+  size: 5Gi

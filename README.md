@@ -112,7 +112,7 @@ Then open `http://localhost:8082`.
 
 ### Things to know about the machines
 
-- **Redpanda has no login here**, like Dgraph. Anything that reaches port 9092 can read, write or delete topics, and the admin API (9644) can change the broker's settings. It's a `ClusterIP` service behind a network policy that lets in only the simulators (and Console on kind): never put it on the ingress.
+- **Redpanda has no login here**, like Dgraph. Anything that reaches port 9092 can read, write or delete topics, and the admin API (9644) can change the broker's settings. It's a `ClusterIP` service behind a network policy that lets in only the simulators, Restate (port 9092 only) and, on kind, Console: never put it on the ingress.
 - **Use `rpk` inside the pod, not a client on your machine.** The broker advertises `redpanda:9092`, a name that only works inside the cluster, so a client through a port-forward connects once and then fails.
 - **Only the web app is public**, and it can't reach Redpanda or the simulators.
 - **Dev-container mode skips `fsync`**, so a crash of the whole server (not just the pod) can lose the last few messages. Fine for a demo.
