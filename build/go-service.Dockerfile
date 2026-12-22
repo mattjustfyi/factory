@@ -1,6 +1,6 @@
 # Any one program in cmd/: a static Go binary in a distroless image with no
 # shell, running as a non-root user (uid 65532). Pick the program with the
-# PROGRAM build argument (webapp, machine-sim, ...).
+# PROGRAM build argument (webapp, machine-sim, hub, ...).
 #
 # Multi-platform: Go cross-compiles on the build machine's own platform for
 # each target, so an arm64 build on an amd64 runner needs no emulation.

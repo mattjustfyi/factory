@@ -1,0 +1,64 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	restate "github.com/restatedev/sdk-go"
+
+	"github.com/mattjustfyi/factory/internal/isa95"
+	"github.com/mattjustfyi/factory/internal/messages"
+)
+
+// Equipment is the Restate virtual object that machine updates arrive at. Its
+// key is the equipment ID, so Restate hands over one update at a time for each
+// machine. The type and method names are the names Restate calls it by.
+//
+// A message that isn't a readable update never gets this far: the SDK fails it
+// for good when it can't decode it.
+type Equipment struct {
+	service *isa95.Service
+}
+
+// Update records one machine's update. Reading and writing the graph are each
+// a recorded step, so a write that is tried again still has the old values.
+func (e *Equipment) Update(ctx restate.ObjectContext, u messages.Update) error {
+	key := restate.Key(ctx)
+	changes, err := restate.Run(ctx, func(rc restate.RunContext) (isa95.Changes, error) {
+		return e.read(rc, key, u)
+	}, restate.WithName("read"))
+	if err != nil {
+		return err
+	}
+	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
+		return e.service.Write(rc, changes)
+	}, restate.WithName("write"))
+	if err != nil {
+		return err
+	}
+	for _, r := range changes.Readings {
+		ctx.Log().Info("reading set", "equipment", changes.Equipment, "reading", r.Name, "old", r.Old, "new", r.New)
+	}
+	return nil
+}
+
+// read checks u against its key and the graph. An update that can never be
+// recorded becomes a terminal error, so Restate gives up on it and goes on to
+// the machine's next one. Any other error is left for Restate to retry.
+func (e *Equipment) read(ctx context.Context, key string, u messages.Update) (isa95.Changes, error) {
+	var changes isa95.Changes
+	var err error
+	if key != u.Equipment {
+		err = fmt.Errorf("%w: message key %q doesn't match equipment %q", isa95.ErrBadUpdate, key, u.Equipment)
+	} else {
+		changes, err = e.service.Read(ctx, u)
+	}
+	if errors.Is(err, isa95.ErrBadUpdate) {
+		slog.Warn("update refused", "key", key, "err", err)
+		return changes, restate.ToTerminalError(err, restate.WithErrorCode(http.StatusBadRequest))
+	}
+	return changes, err
+}

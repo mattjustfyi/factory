@@ -1,0 +1,84 @@
+// Command hub is the data hub's Go program. For now it holds the mini ISA-95
+// service, which Restate calls with each machine update to record it in the
+// graph.
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	restate "github.com/restatedev/sdk-go"
+	"github.com/restatedev/sdk-go/server"
+
+	"github.com/mattjustfyi/factory/internal/graph"
+	"github.com/mattjustfyi/factory/internal/isa95"
+)
+
+func env(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func fatal(msg string, args ...any) {
+	slog.Error(msg, args...)
+	os.Exit(1)
+}
+
+// newServer serves the hub's Restate handlers, and /health, which the SDK
+// answers. Restate speaks unencrypted HTTP/2 and Kubernetes' health checks
+// HTTP/1.1, so it takes both; the SDK's own Start only takes the first.
+func newServer(addr string, g isa95.Querier) (*http.Server, error) {
+	handler, err := server.NewRestate().
+		Bind(restate.Reflect(&Equipment{service: isa95.New(g)})).
+		Handler()
+	if err != nil {
+		return nil, err
+	}
+	var protocols http.Protocols
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+	// No read or write timeout: Restate keeps a request open while it runs.
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		Protocols:         &protocols,
+		ReadHeaderTimeout: 5 * time.Second,
+	}, nil
+}
+
+func main() {
+	port := env("PORT", "9080")
+	dgraphURL := env("DGRAPH_URL", "http://dgraph:8080")
+
+	srv, err := newServer(":"+port, graph.New(dgraphURL))
+	if err != nil {
+		fatal("restate", "err", err)
+	}
+
+	// Stop on SIGTERM (Kubernetes) or Ctrl-C, letting requests in flight finish.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+
+	go func() {
+		slog.Info("listening", "addr", srv.Addr, "dgraph", dgraphURL)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			fatal("server stopped", "err", err)
+		}
+	}()
+
+	<-ctx.Done()
+	slog.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		slog.Error("shutdown", "err", err)
+	}
+}
