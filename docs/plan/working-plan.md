@@ -16,6 +16,7 @@ This section is for whoever builds this, including an AI implementor.
 
 - **A guide, not a spec.** Where the plan gives implementation details, treat them as a starting point, not a rule.
 - **It will change.** Expect tweaks or bigger changes as things are learned or blockers come up. Update the plan when that happens.
+- **Check the research.** [docs/research/](../research/) holds what we've learned about [Rhize](../research/rhize.md), [ISA-95](../research/isa-95.md) and [general factory practice](../research/industry.md). Use it to decide how to build things, and to refine or correct this plan. Some of it is still being filled in.
 - **Raise what matters.** Suggest changes or ask questions when the work drifts away from how Rhize does things, or when a choice would make later stages harder. Skip nitpicks and easily reversed choices.
 - **Matt learns by doing.** He wants a hands-on feel for the systems side: Restate, Redpanda, the graph and how the parts fit together. He doesn’t need to write the Go code, though he may read it to follow along. Keep his hands-on parts small enough that the build doesn’t slow down.
 - **Plan each stage before starting it.** Before each stage, write a more detailed plan for it, including what Matt will try himself.
@@ -39,7 +40,7 @@ This section is for whoever builds this, including an AI implementor.
 
 **Machine state:** each machine has a *state* property (idle, running, done) and the job it's working on. This is what changes when a machine reports in, and what rules watch.
 
-**In ISA-95 terms:** each line is a production line and each machine a work unit. Mixer and Oven are equipment classes, and rules are defined on the class so they apply to every mixer or oven. Flour, water, yeast, dough and bread are material definitions, and lots are material lots. The 1,000-loaf order is an operations request: what an ERP sends, saying what to make but not how. The factory turns it into work requests, one per batch. Each batch has two job orders, mix and bake, each sent to one machine and based on a work master (the template for that step, including the recipe). What actually ran for each job order (start, end, lots used and made) is a job response. Lot genealogy hangs off the job responses.
+**In ISA-95 terms:** each line is a production line and each machine a work unit. Mixer and Oven are equipment classes, and rules are defined on the class so they apply to every mixer or oven. Flour, water, yeast, dough and bread are material definitions, and lots are material lots. The 1,000-loaf order is an operations request: what an ERP sends, saying what to make but not how. The factory turns it into work requests, one per batch. Each batch has two job orders, mix and bake, each sent to one machine and based on a work master (the template for that step, including the recipe). What actually ran for each job order (start, end, lots used and made) is a job response. Lot genealogy hangs off the job responses. [isa-95.md](../research/isa-95.md) explains these terms and how they fit together.
 
 **Words used in this plan:** the plan uses everyday words. Code and the graph use the ISA-95 names.
 
