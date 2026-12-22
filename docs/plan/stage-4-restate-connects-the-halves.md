@@ -101,8 +101,15 @@ Decided for this stage (Matt, 2026-12-22):
    - `Read` checks an update and returns what would change, and `Write` sets it, so step 4 can record each as its own step.
    - The write is one mutation (an upsert of all the readings), because Dgraph runs one mutation as one transaction. A reading the machine has no value for yet is created.
    - Also run once by hand against a real Dgraph v25.5.2 with the schema and starting data: values changed with no duplicate readings, a repeat returned matching old and new values, and `mixer-9` was refused.
-4. **The hub program and its image.** `cmd/hub`, with a test that a bad message gives a terminal error and a graph failure doesn't. Add the hub to the image build. Merging this publishes the first image, so step 5 can pin a real version from the start.
-5. **Connect it on kind.** The hub's Deployment, Service and network policy, pinned to step 4's image, plus the pin job, `hub-kind.sh` and `restate-setup.sh`. Start a job with curl and watch the machine change on the page. Do all four at once. Run the setup script twice and check there's still one subscription.
+4. ✅ **The hub program and its image.** `cmd/hub`, with a test that a bad message gives a terminal error and a graph failure doesn't. Add the hub to the image build. Merging this publishes the first image, so step 5 can pin a real version from the start.
+
+   *Result (2026-12-22):*
+   - `cmd/hub` serves the `Equipment` object on 9080, over HTTP/1.1 and unencrypted HTTP/2. It reads `PORT` and `DGRAPH_URL`. Go SDK v1.2.1 is still the latest.
+   - The build workflow now builds `factory-hub` too. The pin job still pins only the web app and the simulator until step 5.
+   - A message that isn't a readable update needs no code of ours: the SDK fails it for good when it can't decode it.
+   - Run once with Docker on the VM, with the hub's image, Restate v1.8.2 and Dgraph v25.5.2, calling the handler over HTTP (not through Redpanda). A good update changed the graph. An unknown machine, a key for another machine and broken JSON each failed once with a 400. With Dgraph stopped, an update was retried and then recorded once Dgraph was back.
+   - The SDK logs each retry as `ERROR Invocation panicked`, though nothing panicked. Expect that in step 6.
+5. **Connect it on kind.** The hub's Deployment, Service and network policy, pinned to step 4's image (check the new package can be pulled without a login), plus the pin job, `hub-kind.sh` and `restate-setup.sh`. Start a job with curl and watch the machine change on the page. Do all four at once. Run the setup script twice and check there's still one subscription.
 6. **Break it on purpose, on kind.** Note what happens in each case:
    - Dgraph down during a job, then back.
    - The hub down during a job, then back.

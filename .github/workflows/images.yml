@@ -1,8 +1,9 @@
 name: Images
 
-# Builds the web app's and the machine simulator's images for arm64 (the AWS server) and amd64 (kind on an
-# Intel machine). On main it pushes the image to GitHub Container Registry,
-# ghcr.io/<owner>/factory-webapp and ghcr.io/<owner>/factory-machine-sim. On a
+# Builds the web app's, the machine simulator's and the hub's images for arm64
+# (the AWS server) and amd64 (kind on an Intel machine). On main it pushes them
+# to GitHub Container Registry, ghcr.io/<owner>/factory-webapp,
+# ghcr.io/<owner>/factory-machine-sim and ghcr.io/<owner>/factory-hub. On a
 # pull request it only builds, to check the builds still work.
 #
 # Each image gets two tags: a version, 1.0.<run number>, and the full commit SHA.
@@ -10,12 +11,13 @@ name: Images
 # number starts again at 1 if this workflow file is renamed or replaced: raise
 # the 1.0 in VERSION below if you do that.
 #
-# On main, once both images are pushed, the pin job opens (or updates) one PR
-# that pins them in deploy/k8s/base, using scripts/pin-images.sh. Nothing merges
+# On main, once all the images are pushed, the pin job opens (or updates) one PR
+# that pins the web app's and the simulator's in deploy/k8s/base, using
+# scripts/pin-images.sh. The hub's isn't pinned yet. Nothing merges
 # by itself. Renovate (.github/renovate.json5) is the manual fallback. The
 # README's "How a Go change reaches the server" covers the whole path.
 #
-# Both images come from build/go-service.Dockerfile, which takes the program in
+# All the images come from build/go-service.Dockerfile, which takes the program in
 # cmd/ as a build argument. Only changes to the Go code, the Dockerfile, the Go module files or
 # this workflow start a build. Doc-only pushes build nothing.
 #
@@ -60,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        program: [webapp, machine-sim]
+        program: [webapp, machine-sim, hub]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,6 +98,9 @@ jobs:
           - program: machine-sim
             image: factory-machine-sim
             title: Machine simulator image
+          - program: hub
+            image: factory-hub
+            title: Hub image
     permissions:
       contents: read
       packages: write
@@ -153,8 +158,8 @@ jobs:
             echo "\`${IMAGE}@${DIGEST}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # main: open or update the PR that pins the two images just pushed. It only
-  # runs if both pushes worked.
+  # main: open or update the PR that pins the web app's and the simulator's
+  # images. It only runs if every push worked.
   #
   # It uses GITHUB_TOKEN, so no token is stored. That needs the repo setting
   # Settings > Actions > General > "Allow GitHub Actions to create and approve

@@ -230,11 +230,11 @@ It fills in your subdomain and email from the settings file. On a new setup, dep
 
 ### The web app on AWS
 
-The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml), as the simulator's is in [deploy/k8s/base/machine-sim/template/machine-sim.yaml](deploy/k8s/base/machine-sim/template/machine-sim.yaml). [The build workflow](.github/workflows/images.yml) builds it, and the machine simulator's, for arm64 and amd64 and pushes them when anything under `cmd/` or `internal/` changes on `main`; the package is public, so the server pulls it without a login. Each image is tagged with a version, `1.0.<run number>`, and its commit. After new images are pushed, the same workflow opens a PR pinning them; see below.
+The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml), as the simulator's is in [deploy/k8s/base/machine-sim/template/machine-sim.yaml](deploy/k8s/base/machine-sim/template/machine-sim.yaml). [The build workflow](.github/workflows/images.yml) builds it, the machine simulator's and the hub's, for arm64 and amd64 and pushes them when anything under `cmd/` or `internal/` changes on `main`; the package is public, so the server pulls it without a login. Each image is tagged with a version, `1.0.<run number>`, and its commit. After new images are pushed, the same workflow opens a PR pinning the web app's and the simulator's; see below.
 
 #### How a Go change reaches the server
 
-1. Merge the change to `main`. [images.yml](.github/workflows/images.yml) builds and pushes both images, if the change touched one of the paths it watches.
+1. Merge the change to `main`. [images.yml](.github/workflows/images.yml) builds and pushes the images, if the change touched one of the paths it watches.
 2. Its `pin` job then opens a PR updating the version and digest in both files, using [scripts/pin-images.sh](scripts/pin-images.sh). While that PR is open, later builds update it.
 3. Merge the PR, then run `scripts/aws-deploy.sh`. Nothing merges or deploys by itself.
 
@@ -343,7 +343,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `internal/graph/` | A small GraphQL client for Dgraph |
 | `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `floor/` (shop floor, empty for now) and `static/` (the page) |
 | `build/` | The Dockerfile shared by the web app and the simulator |
-| `.github/workflows/` | Builds and pushes the web app's and simulator's images, and runs the Go checks |
+| `.github/workflows/` | Builds and pushes the web app's, simulator's and hub's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |
 | `scripts/` | Load and reset scripts for the graph, `webapp-kind.sh` and `machine-sim-kind.sh` for the images on kind, `redpanda-topics.sh` to create the topic, and the `aws-*` scripts for the server and for forwarding its graph |
 | `docs/plan/` | Working plan and detailed stage plans |
