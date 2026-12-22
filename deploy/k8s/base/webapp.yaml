@@ -35,9 +35,10 @@ spec:
       containers:
         - name: webapp
           # Built by GitHub Actions (.github/workflows/images.yml), pinned by
-          # version and multi-platform index digest (arm64 and amd64). Renovate
-          # opens a PR to update both. kind swaps in a locally built image
-          # (../local/kustomization.yaml).
+          # version and multi-platform index digest (arm64 and amd64). That
+          # workflow's pin job opens a PR to update both, by matching this
+          # line (scripts/pin-images.sh), so keep its shape. kind swaps in a
+          # locally built image (../local/kustomization.yaml).
           image: ghcr.io/mattjustfyi/factory-webapp:1.0.5@sha256:c35e15574e1b7e09336d56bc00014f3dd06430705a35d332056b62cb0dd601a7
           # Never pull an image that's already on the node: kind's local image
           # isn't in any registry.

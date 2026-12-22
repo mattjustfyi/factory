@@ -6,10 +6,14 @@ name: Images
 # pull request it only builds, to check the builds still work.
 #
 # Each image gets two tags: a version, 1.0.<run number>, and the full commit SHA.
-# The version goes up with every run, so Renovate (.github/renovate.json5) can
-# tell which image is newest and open a PR to pin it in deploy/k8s/base. The run
+# The version goes up with every run, so it says which image is newer. The run
 # number starts again at 1 if this workflow file is renamed or replaced: raise
-# the 1.0 below if you do that.
+# the 1.0 in VERSION below if you do that.
+#
+# On main, once both images are pushed, the pin job opens (or updates) one PR
+# that pins them in deploy/k8s/base, using scripts/pin-images.sh. Nothing merges
+# by itself. Renovate (.github/renovate.json5) is the manual fallback. The
+# README's "How a Go change reaches the server" covers the whole path.
 #
 # Both images come from build/go-service.Dockerfile, which takes the program in
 # cmd/ as a build argument. Only changes to the Go code, the Dockerfile, the Go module files or
@@ -32,7 +36,9 @@ on:
   pull_request:
     paths: *paths
 
-# A new push to the same PR or branch cancels the run for the previous one.
+# A new push to the same PR or branch cancels the run for the previous one. On
+# main the newer run pins its own images, and the pin job copes with being
+# cancelled part way: it rebuilds its branch and PR from scratch each time.
 concurrency:
   group: images-${{ github.ref }}
   cancel-in-progress: true
@@ -42,6 +48,7 @@ permissions:
 
 env:
   PLATFORMS: linux/arm64,linux/amd64
+  VERSION: 1.0.${{ github.run_number }}
 
 jobs:
   # Pull requests: build both platforms, push nothing. No packages permission,
@@ -118,7 +125,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
           tags: |
-            type=raw,value=1.0.${{ github.run_number }}
+            type=raw,value=${{ env.VERSION }}
             type=sha,format=long,prefix=
 
       - name: Build and push
@@ -136,7 +143,7 @@ jobs:
       # The version and index digest are what deploy/k8s/base pins.
       - name: Summary
         env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:1.0.${{ github.run_number }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ env.VERSION }}
           DIGEST: ${{ steps.build.outputs.digest }}
           TITLE: ${{ matrix.title }}
         run: |
@@ -145,3 +152,126 @@ jobs:
             echo
             echo "\`${IMAGE}@${DIGEST}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # main: open or update the PR that pins the two images just pushed. It only
+  # runs if both pushes worked.
+  #
+  # It uses GITHUB_TOKEN, so no token is stored. That needs the repo setting
+  # Settings > Actions > General > "Allow GitHub Actions to create and approve
+  # pull requests". Workflows on its PR wait for "Approve workflows to run".
+  #
+  # The PR only changes deploy/, which isn't in the path filter above, so
+  # merging it builds nothing. Keep it that way, or each merge starts another.
+  pin:
+    needs: push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      # One rolling branch, rebuilt from the latest main on every run, so
+      # commits added to it by hand are lost. claude-review.yml skips its PR by
+      # its author, github-actions[bot].
+      BRANCH: bot/pin-images
+    steps:
+      # The latest main, not the commit that was built: the PR has to apply to
+      # main as it is now.
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          # git gets the token from gh in the last step instead.
+          persist-credentials: false
+
+      # Looked up in the registry by version tag, because the matrix jobs above
+      # would overwrite each other's outputs. The packages are public.
+      - name: Look up the image digests
+        id: digests
+        env:
+          REGISTRY: ghcr.io/${{ github.repository_owner }}
+        run: |
+          digest() {
+            ref="$REGISTRY/$1:$VERSION"
+            type=$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.MediaType}}')
+            case "$type" in
+              *image.index* | *manifest.list*) ;;
+              *) echo "::error::$ref isn't a multi-platform image: $type" >&2; return 1 ;;
+            esac
+            docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}'
+          }
+          webapp=$(digest factory-webapp)
+          machine_sim=$(digest factory-machine-sim)
+          {
+            echo "webapp=$webapp"
+            echo "machine-sim=$machine_sim"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the pin PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEBAPP: ${{ steps.digests.outputs.webapp }}
+          MACHINE_SIM: ${{ steps.digests.outputs.machine-sim }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh auth setup-git
+
+          # The branch may hold a newer version than main, waiting to be merged.
+          # A re-run of an old run mustn't replace that either, so try the pins
+          # on a copy of the branch's files first.
+          old=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
+          if [ -n "$old" ]; then
+            git fetch --depth=1 origin "$old"
+            mkdir "$RUNNER_TEMP/branch"
+            git archive "$old" deploy | tar -x -C "$RUNNER_TEMP/branch"
+            status=0
+            PIN_ROOT="$RUNNER_TEMP/branch" scripts/pin-images.sh "$VERSION" "$WEBAPP" "$MACHINE_SIM" || status=$?
+            if [ "$status" -eq 3 ]; then
+              echo "::notice::$BRANCH already pins something newer than $VERSION. Nothing to do."
+              exit 0
+            fi
+            [ "$status" -eq 0 ] || exit "$status"
+          fi
+
+          status=0
+          scripts/pin-images.sh "$VERSION" "$WEBAPP" "$MACHINE_SIM" || status=$?
+          if [ "$status" -eq 3 ]; then
+            echo "::notice::main already pins something newer than $VERSION. Nothing to do."
+            exit 0
+          fi
+          [ "$status" -eq 0 ] || exit "$status"
+
+          if git diff --quiet; then
+            echo "::notice::main already pins $VERSION. Nothing to do."
+            exit 0
+          fi
+
+          title="Pin the web app and machine simulator images to $VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "$title"
+          # Only replaces the branch if it's still as it was read above.
+          git push --force-with-lease="refs/heads/$BRANCH:$old" origin "HEAD:refs/heads/$BRANCH"
+
+          printf '%s\n' \
+            "Pins the images built by [this run]($RUN_URL):" \
+            "" \
+            "- \`factory-webapp:$VERSION@$WEBAPP\`" \
+            "- \`factory-machine-sim:$VERSION@$MACHINE_SIM\`" \
+            "" \
+            "Merge it, then run \`scripts/aws-deploy.sh\`. Later builds update this PR until it's merged." \
+            > "$RUNNER_TEMP/body.md"
+
+          # This repo's own branch only: a fork could use the same branch name.
+          number=$(gh pr list --head "$BRANCH" --base main --state open \
+            --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+            echo "Updated PR #$number"
+          elif ! gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
+            echo "::error::Couldn't open the PR. Check Settings > Actions > General > \"Allow GitHub Actions to create and approve pull requests\"."
+            exit 1
+          fi

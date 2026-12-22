@@ -230,7 +230,28 @@ It fills in your subdomain and email from the settings file. On a new setup, dep
 
 ### The web app on AWS
 
-The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml), as the simulator's is in [deploy/k8s/base/machine-sim/template/machine-sim.yaml](deploy/k8s/base/machine-sim/template/machine-sim.yaml). [The build workflow](.github/workflows/images.yml) builds it, and the machine simulator's, for arm64 and amd64 and pushes them when anything under `cmd/` or `internal/` changes on `main`; the package is public, so the server pulls it without a login. Each image is tagged with a version, `1.0.<run number>`, and its commit. After new images are pushed, [Renovate](.github/renovate.json5) opens a PR updating the version and digest in both files, on its next run. Merge it and run `scripts/aws-deploy.sh` again. Renovate also opens PRs for the other images, Go modules, GitHub Actions and Terraform providers; nothing merges by itself.
+The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml), as the simulator's is in [deploy/k8s/base/machine-sim/template/machine-sim.yaml](deploy/k8s/base/machine-sim/template/machine-sim.yaml). [The build workflow](.github/workflows/images.yml) builds it, and the machine simulator's, for arm64 and amd64 and pushes them when anything under `cmd/` or `internal/` changes on `main`; the package is public, so the server pulls it without a login. Each image is tagged with a version, `1.0.<run number>`, and its commit. After new images are pushed, the same workflow opens a PR pinning them; see below.
+
+#### How a Go change reaches the server
+
+1. Merge the change to `main`. [images.yml](.github/workflows/images.yml) builds and pushes both images, if the change touched one of the paths it watches.
+2. Its `pin` job then opens a PR updating the version and digest in both files, using [scripts/pin-images.sh](scripts/pin-images.sh). While that PR is open, later builds update it.
+3. Merge the PR, then run `scripts/aws-deploy.sh`. Nothing merges or deploys by itself.
+
+Two things open version bump PRs:
+
+| | Covers | When | Set up in |
+|---|---|---|---|
+| The `pin` job | Our two images | Straight after each build | [images.yml](.github/workflows/images.yml), [scripts/pin-images.sh](scripts/pin-images.sh) |
+| [Renovate](.github/renovate.json5) (hosted app) | Other images, Go modules, GitHub Actions, Terraform providers | On its schedule, every 4 hours | [renovate.json5](.github/renovate.json5) |
+
+Renovate came first and opened the PRs for our two images too. It runs on a schedule, every 4 hours, so a pin PR didn't follow straight after a build, and the `pin` job replaced it for those two. Renovate was already set up for them, so it's left in as a fallback, not because one was known to be needed; it may never be. There's no switch to turn the `pin` job off.
+
+- **Renovate as a fallback:** if the pin job fails, tick the "factory images" box on the repo's Dependency Dashboard issue, and Renovate opens the PR on its next run. Re-running the failed job also works.
+- **Back to Renovate only:** delete the `pin` job from `images.yml`, `dependencyDashboardApproval` from the "factory images" rule in `renovate.json5`, `scripts/pin-images.sh`, and the `github-actions[bot]` line in [claude-review.yml](.github/workflows/claude-review.yml). Then update this section and the comments that mention the job.
+- **Repo setting:** Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests" must be on, or the job can't open its PR. It uses the built-in `GITHUB_TOKEN`, so there's no secret to manage.
+- **The pin PR:** its workflows wait for "Approve workflows to run", and it gets no Claude review. The job rebuilds the `bot/pin-images` branch from `main` each time, so commits added to it by hand are lost. It never moves a pin to an older version, so to roll back, edit the two pins in a PR of your own.
+- **Adding or moving an image:** update the lists in `scripts/pin-images.sh`, and the matrix and digest lookup in `images.yml`.
 
 With the graph loaded (next section), the page is at `https://<your subdomain>`. Only the web app is on the ingress: `/graphql`, `/admin` and `/alter` on the subdomain reach the web app's 404, never Dgraph.
 
