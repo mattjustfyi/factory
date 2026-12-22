@@ -17,7 +17,9 @@ Checked 22 December 2026 against the docs for Rhize 4.6.1.
 
 ## Architecture
 
-Solid lines are documented. The dashed line is inferred: services talk through Restate, so a matched rule probably starts its workflow that way. The Purdue levels (the usual way factories layer their networks, from machines at 0 to business systems at 4) are also inferred: the docs don't say which level Rhize runs at.
+Solid lines are documented. The dashed line is inferred, and the docs don't settle it: see [how a matched rule starts a workflow](#how-a-matched-rule-starts-a-workflow). The Purdue levels (the usual way factories layer their networks, from machines at 0 to business systems at 4) are also inferred: the docs don't say which level Rhize runs at.
+
+Rhize's own [service diagram](https://docs.rhize.com/images/arch/rhize-service-architecture.png) (November 2026) leaves out Kafka and sends the agent's readings straight to Restate. The diagram here follows the [install guide](https://docs.rhize.com/latest/deploy/install/services/), which puts Redpanda in front of Restate as a buffer.
 
 ```mermaid
 flowchart TB
@@ -36,6 +38,7 @@ flowchart TB
         WF["Workflow service<br/>(BPMN)"]
         RS["Restate"]
         BUS["Kafka / Redpanda"]
+        EB["Event broker<br/>(for example Solace)"]
         AUD[("Audit trail")]
     end
 
@@ -58,14 +61,17 @@ flowchart TB
     ISA --> DB
     ISA -->|history| TS
     ISA -.->|rule matched| RS
+    ISA -->|rule events| EB
+    EB <-->|messages| WF
     WF -->|reads and writes| API
     API --- DB
-    DB -->|"change events (CDC)"| AUD
+    DB -->|"change events (CDC)"| EB
+    EB --> AUD
     ERP -->|orders| API
     Apps --> API
     UI --> API
     BI --> API
-    BUS -->|events| ERP
+    EB -->|events| ERP
 ```
 
 ## One event, end to end
@@ -77,12 +83,28 @@ This is the example in [How Rhize works](https://docs.rhize.com/about-rhize/how-
 3. A BPMN process subscribes to that equipment's subtopic. When the status changes to `fail`, it publishes a maintenance order to the broker.
 4. The ERP subscribes to the `maintenance` topic and prepares a document for the maintenance crew.
 
+Step 3 is probably out of date *(inferred)*, because the docs disagree on whether a Kafka topic can start a workflow:
+
+- **No:** the newer [workflow configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/workflow-configuration/) (October 2026) only takes these messages from MQTT or AMQP brokers, and [4.2.0](https://docs.rhize.com/releases/4-2-0/) says message starts moved off Kafka topics.
+- **Yes:** [create workflow](https://docs.rhize.com/latest/how-to/bpmn/create-workflow/) says workflows can subscribe over MQTT, Kafka and OPC UA.
+
 That example starts the workflow from a message. The other common route is a rule, from the [rule tutorial](https://docs.rhize.com/latest/how-to/publish-subscribe/create-equipment-class-rule/):
 
 1. A data source has a topic, such as `Oven/OrderNumber`.
 2. An equipment class has a property marked `BOUND`, and each piece of equipment ties that property to a topic.
-3. A rule on the class names the property that triggers it, an expression, and the workflow to run. Expressions often compare the new value with the last one: `OrderNumber.current.value != OrderNumber.previous.value`.
-4. If the expression is true, the workflow starts, and values can be passed to it.
+3. A rule on the class names the property that triggers it, an expression, and the workflow to run. Expressions often compare the new value with the last one: `orderNumber.current.value != orderNumber.previous.value`.
+4. If the expression is true, the workflow starts, and values can be passed to it. The first message on a topic doesn't trigger the rule, because there's no previous value yet.
+
+The tutorial writes the expression with `OrderNumber`, but its property is `orderNumber` and it says matching is case-sensitive, so we've corrected it here.
+
+### How a matched rule starts a workflow
+
+The docs don't say. There are two possible routes, and Rhize may use both:
+
+- **Through Restate:** more likely *(inferred)*. The [ISA-95 configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/isa-95-configuration/) has a Restate address for calling other services but no setting for publishing to a broker, and workflow runs start with a [`CreateAndRun` call in Restate](https://docs.rhize.com/latest/deploy/maintain/manage-workflow-versions/).
+- **Through a broker:** Rhize's [service diagram](https://docs.rhize.com/images/arch/rhize-service-architecture.png) shows the ISA-95 service sending rule events to a broker, and workflows taking commands from a queue on it. It doesn't say that the events are what start the workflows.
+
+The ISA-95 service handles the rules, but the workflow service may do part of the check *(inferred: [4.2.0](https://docs.rhize.com/releases/4-2-0/) lists rule evaluation work under both)*.
 
 ## Components
 
@@ -91,26 +113,26 @@ That example starts the workflow from a message. The other common route is a rul
 - Collects data from the plant and publishes it to the message broker. It typically runs at the edge, outside the cluster.
 - Reads OPC UA, MQTT, Kafka, Azure Service Bus and Azure Event Hubs.
 - Each agent serves one data source. It reads what to subscribe to from that data source's record in RhizeDB, found by `datasource.id`.
-- Publishes every value change it sees to each configured "egress" handler: Kafka, HTTP or NATS. For Kafka, regex patterns can send different tags to different topics.
+- Publishes the value changes it sees to each configured "egress" handler: Kafka, HTTP or NATS. Small numeric changes can be filtered out first with a "deadband" (4.3.0). For Kafka, regex patterns can send different tags to different topics.
 - Also takes commands: read a tag, write a value or call a method on a device. Callers reach it through Restate. MQTT sources only accept writes, and Kafka and Azure sources accept no commands.
 
-Sources: [agent configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/agent-configuration/), [connect a data source](https://docs.rhize.com/latest/how-to/publish-subscribe/connect-datasource/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/)
+Sources: [agent configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/agent-configuration/), [connect a data source](https://docs.rhize.com/latest/how-to/publish-subscribe/connect-datasource/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/), [4.3.0](https://docs.rhize.com/releases/4-3-0/)
 
 ### Kafka / Redpanda
 
 - Redpanda is what the install guide uses, "to buffer requests to Restate and connect to Agent".
-- NATS used to be required and became optional in 4.2.0.
+- NATS used to be required by the agent and became optional for it in 4.2.0. The same release moved workflow tasks that use data sources from NATS to Restate. NATS is still the default destination for RhizeDB's change events.
 
-Sources: [install services](https://docs.rhize.com/latest/deploy/install/services/), [4.2.0](https://docs.rhize.com/releases/4-2-0/)
+Sources: [install services](https://docs.rhize.com/latest/deploy/install/services/), [4.2.0](https://docs.rhize.com/releases/4-2-0/), [BaaS configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/baas-configuration/)
 
 ### Restate
 
 - Runs as its own server, with three copies recommended for high availability.
-- The ISA-95 service, workflow service, TypeScript host and agents register with it, and it calls them.
+- The ISA-95 service, workflow service, TypeScript host and agents register with it, and it calls them. Agents on Kafka or Azure sources don't register, as they accept no commands.
 - Rhize uses it for durable execution (each step is journaled, so work resumes from the last completed step), state, concurrency control, and decoupling: services talk through Restate, not directly to each other.
 - Customers can write their own Restate handlers to add services.
 
-Sources: [about Rhize services](https://docs.rhize.com/latest/deploy/about-rhize-services/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/)
+Sources: [about Rhize services](https://docs.rhize.com/latest/deploy/about-rhize-services/), [install services](https://docs.rhize.com/latest/deploy/install/services/), [agent configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/agent-configuration/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/)
 
 ### ISA-95 service
 
@@ -125,27 +147,27 @@ Sources: [about Rhize services](https://docs.rhize.com/latest/deploy/about-rhize
 - Runs workflows drawn in BPMN, a standard flowchart notation, in the Admin UI.
 - A workflow can start four ways:
   - **API:** a GraphQL call, either waiting for the result or not.
-  - **Message:** something is published to a topic on the Rhize broker.
+  - **Message:** something is published to a topic on an MQTT or AMQP broker set up for the service. A message can also resume a waiting workflow. Many pages just say "the Rhize broker", without naming a product.
   - **Rule:** a bound equipment property changes and the rule's expression is true. The docs call this the typical choice for work that starts from level 1 and 2 systems.
   - **Timer:** once or on a schedule.
 - Steps can query and change the graph, call REST APIs, read and write data sources, write to Kafka, query PostgreSQL or BigQuery, and reshape JSON with JSONata.
-- JSONata runs inside the workflow service or in a separate TypeScript host service.
-- The engine was reworked on Restate 1.7 in 4.5.1, for a "2-3x improvement under concurrent load".
+- JSONata runs inside the workflow service by default, or in a separate TypeScript host service. The ISA-95 configuration marks that host's address as required, so it probably can't be left out *(inferred)*.
+- A new engine, built on Restate 1.7, came in 4.5.1 with a "2-3x improvement under concurrent load". It was opt-in until 4.6.1 removed the old one.
 
-Sources: [trigger workflows](https://docs.rhize.com/latest/how-to/bpmn/trigger-workflows/), [BPMN elements](https://docs.rhize.com/latest/how-to/bpmn/bpmn-elements/), [workflow configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/workflow-configuration/), [4.2.0](https://docs.rhize.com/releases/4-2-0/), [4.5.1](https://docs.rhize.com/releases/4-5-1/)
+Sources: [trigger workflows](https://docs.rhize.com/latest/how-to/bpmn/trigger-workflows/), [BPMN elements](https://docs.rhize.com/latest/how-to/bpmn/bpmn-elements/), [workflow configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/workflow-configuration/), [ISA-95 configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/isa-95-configuration/), [4.5.1](https://docs.rhize.com/releases/4-5-1/), [4.6.1](https://docs.rhize.com/releases/4-6-1/)
 
 ### RhizeDB (also called BaaS or libreBaas)
 
-- An ACID graph database with a GraphQL API and ISA-95 as its schema. It's a fork of Dgraph *(inferred from the Dgraph commands and packages in the docs and release notes)*.
+- An ACID graph database with a GraphQL API and ISA-95 as its schema. It's built on Dgraph, whose settings it exposes. It's probably a fork *(inferred: its release notes change Dgraph's internals)*.
 - Besides plant data, it stores the configuration that tells services how to respond to events.
 - Recent additions: queries at a timestamp (4.4.0), read-only replicas (4.5.1), and mutations that read, compute and write in one all-or-nothing request, such as issuing the next lot number (4.6.0).
-- It can stream every change (change data capture, or CDC) to Kafka, Solace, NATS, HTTP or a file. After a crash or leader change, events can be repeated but not lost.
+- It can stream changes (change data capture, or CDC) to Kafka, Solace, NATS, HTTP or a file. Events carry only the new value, and leave out password fields, bulk loads and schema changes. After a crash or leader change, events can be repeated but not lost.
 
 Sources: [about Rhize services](https://docs.rhize.com/latest/deploy/about-rhize-services/), [track changes](https://docs.rhize.com/latest/how-to/publish-subscribe/track-changes/), [BaaS configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/baas-configuration/), [4.4.0](https://docs.rhize.com/releases/4-4-0/), [4.5.1](https://docs.rhize.com/releases/4-5-1/), [4.6.0](https://docs.rhize.com/releases/4-6-0/)
 
 ### QuestDB
 
-- The default time-series database, holding equipment property history. Another historian can take its place.
+- The default time-series database, holding equipment property history. The install guide says another historian can take its place, but QuestDB is the only one the ISA-95 service has documented settings for.
 - The ISA-95 service reads and writes it. A `historyQuery` field on `Equipment` runs SQL against it from GraphQL (4.4.0).
 - Keeping it separate stops high-frequency readings from swamping the graph *(inferred)*.
 
@@ -153,27 +175,32 @@ Sources: [install services](https://docs.rhize.com/latest/deploy/install/service
 
 ### Audit trail and Solace
 
-- The audit trail is an optional, tamper-proof record of every change: who, when, what and the new value.
-- Since 4.4.0, changes can go from RhizeDB to a Solace queue and on to an append-only Apache Iceberg table.
-- Solace is an enterprise message broker. The docs only show it in this CDC role, and it isn't in the install steps or sizing guide. It may also link sites together *(inferred: that's a common reason to buy it)*.
+- The audit trail is an optional record of database changes: who, when, what and the new value. Rhize calls it tamper-proof. It's fed by CDC, so it has the limits listed under RhizeDB.
+- **Where the records are kept is unclear.** Rhize's pages disagree:
+  - **An object store:** [about Rhize services](https://docs.rhize.com/latest/deploy/about-rhize-services/) and the [platform page](https://rhize.com/platform/). [4.4.0](https://docs.rhize.com/releases/4-4-0/) added a route from RhizeDB to a Solace queue and on to an append-only Apache Iceberg table, which fits. This is probably the current design *(inferred: it's the newest)*.
+  - **PostgreSQL:** the [install guide](https://docs.rhize.com/latest/deploy/install/services/), with changes arriving over NATS, and the [backup guide](https://docs.rhize.com/latest/deploy/backup/audit/).
+  - **QuestDB:** the [archive guide](https://docs.rhize.com/latest/deploy/maintain/audit/).
+  - **InfluxDB or PostgreSQL:** the [audit configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/audit-configuration/).
+- Solace is an enterprise message broker. The install guide lists it as an optional event broker to use alongside the agent, and says any other could replace it. It's also one of the CDC destinations.
+- Support for Solace is unclear too: Rhize's [deployment wizard](https://github.com/libremfg/rhize-deployment-wizard/blob/main/src/data/deployment-config.ts) (March 2026) marks it as unsupported, and the sizing guide doesn't list it.
 
-Sources: [audit](https://docs.rhize.com/latest/how-to/audit/), [4.4.0](https://docs.rhize.com/releases/4-4-0/)
+Sources: [audit](https://docs.rhize.com/latest/how-to/audit/), [install services](https://docs.rhize.com/latest/deploy/install/services/), [track changes](https://docs.rhize.com/latest/how-to/publish-subscribe/track-changes/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/)
 
 ### Everything else
 
 - **Admin UI:** where people model equipment and materials, draw workflows and manage access.
 - **Portal:** a way in to Rhize sites and apps (4.5.1). Its Composer shows enterprises and their sites, and a canvas for how material flows through a site (4.6.0).
-- **KPI service and work calendars:** [KPIs to the ISO 22400 standard](https://docs.rhize.com/latest/how-to/kpi-service/about-kpi-service/), and [shifts and their overrides](https://docs.rhize.com/latest/how-to/work-calendars/about-calendars-and-overrides/).
-- **Sign-in:** Keycloak, or another OpenID Connect provider since 4.4.0. Services sign in with their own accounts. Access can be limited [row by row](https://docs.rhize.com/latest/deploy/install/row-level-access-control/).
-- **Monitoring:** [Prometheus metrics](https://docs.rhize.com/latest/deploy/deploy-reference/observability-metrics/) from the services, with Grafana, Loki and Tempo.
+- **KPI service and work calendars (both optional):** [KPIs to the ISO 22400 standard](https://docs.rhize.com/latest/how-to/kpi-service/about-kpi-service/), in a separate chart you ask Rhize for, and [shifts and their overrides](https://docs.rhize.com/latest/how-to/work-calendars/about-calendars-and-overrides/).
+- **Sign-in:** Keycloak, or another OpenID Connect provider since [4.4.0](https://docs.rhize.com/releases/4-4-0/) ([4.5.1](https://docs.rhize.com/releases/4-5-1/) for the ISA-95 service). Services sign in with their own accounts. Access can be limited [row by row](https://docs.rhize.com/latest/deploy/install/row-level-access-control/).
+- **Monitoring:** [Prometheus metrics](https://docs.rhize.com/latest/deploy/deploy-reference/observability-metrics/) from several services, with Grafana, Tempo and Loki ([cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/)).
 
 ## Where it runs
 
 - On Kubernetes, installed with Helm charts, on the customer's own network or their preferred cloud. For high availability, at least three nodes.
-- Details that suit locked-down company networks: OpenShift support and custom certificates (4.2.0), and proxy settings (4.6.0).
-- Probably one installation per site, with the Portal across them *(inferred from Composer's enterprise and site views)*.
+- Details that suit locked-down company networks: OpenShift support and custom certificates (4.2.0), and proxy settings for reaching the sign-in provider (4.6.0).
+- How many installations a company with several sites runs is unclear: see [Not known](#not-known).
 
-Sources: [How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/), [install overview](https://docs.rhize.com/latest/deploy/install/overview/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/)
+Sources: [How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/), [install overview](https://docs.rhize.com/latest/deploy/install/overview/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/), [4.2.0](https://docs.rhize.com/releases/4-2-0/), [4.6.0](https://docs.rhize.com/releases/4-6-0/)
 
 ## How it relates to an MES
 
@@ -182,6 +209,8 @@ An MES (manufacturing execution system) runs the factory's day: what to make nex
 > "We don't provide an MES. We provide the data foundation that lets you build MES-like applications the way you need them."
 >
 > Geoff Nunan, Rhize's CTO, in [IT/OT Insider](https://itotinsider.substack.com/p/industrial-dataops-7-with-rhize-geoff)
+
+Rhize isn't consistent about this: its [docs index](https://docs.rhize.com/llms.txt) calls the product a "database and MES platform".
 
 It can sit in three places. Rhize describes all three, but which customers use which is *(inferred)*:
 
@@ -192,26 +221,33 @@ It can sit in three places. Rhize describes all three, but which customers use w
 | **As the MES backend** | The customer builds its own screens on Rhize's API. | Has no MES, or a new site |
 
 - **The docs** say the data hub can serve as a "knowledge graph, MES backend, and integrator of legacy systems" ([Manufacturing Data Hub](https://docs.rhize.com/about-rhize/manufacturing-data-hub/)).
+- **Beside an MES,** Rhize [describes a scenario](https://rhize.substack.com/p/event-driven-integration-with-a-data) where a rule starts a workflow that updates a recipe in the MES, using data from SAP and the lab system. It doesn't name a customer.
 - **On replacing old systems,** Rhize advises against doing it all at once. Run both, then replace the old one "in morsels instead of gulps" ([Coexist and Replace](https://rhize.com/blog/manufacturing-data-hub-as-a-legacy-integrator/)).
-- **BlueScope Steel** replaced a combined ERP and MES from the 1980s with Rhize, across multiple sites ([case study](https://rhize.com/case-studies/steel-legacy-mes-replacement/)). It has also moved its ERP to Microsoft Dynamics 365 ([Microsoft](https://news.microsoft.com/en-au/features/bluescope-australia-consolidates-13-legacy-systems-into-a-customer-centric-erp-environment/)). These may be two halves of splitting up the same system *(inferred)*.
-- **Common uses** are production orders and tracking, material genealogy, OEE and electronic batch records ([use cases](https://rhize.com/use-cases/)).
+- **BlueScope Steel** split up a combined ERP and MES from the 1980s. Dynamics 365 took over as the ERP, and Rhize was chosen for building the MES applications and connecting Dynamics to the factories ([solutions page](https://rhize.com/solutions/)). Rhize's part was rolled out to multiple sites ([case study](https://rhize.com/case-studies/bluescope/)). The Dynamics project is wider than that one system and has run since 2016 ([iTnews](https://www.itnews.com.au/news/bluescope-continues-its-erp-modernisation-590273), [Microsoft](https://news.microsoft.com/en-au/features/bluescope-australia-consolidates-13-legacy-systems-into-a-customer-centric-erp-environment/)).
+- **Common uses** are production orders and tracking, material genealogy, OEE, ERP and machine integration, and electronic batch records ([solutions page](https://rhize.com/solutions/)).
 - **No operator screens:** Rhize is "headless", so customers build their own, in code or with low-code tools like Appsmith.
 
 ## Hard problems in this design
 
-Problems this kind of system has to solve, with signs of each in Rhize's release notes. The links between the two are *(inferred)*.
+Problems this kind of system has to solve, with signs of some of them in Rhize's release notes. The links between the two are *(inferred)*.
 
-- **Keeping the database and events in step.** Writing to a database and publishing an event separately can leave one without the other. Taking events from the database's own log avoids that, but events can repeat, so whatever reads them must cope with duplicates.
+- **Keeping the database and events in step.** Writing to a database and publishing an event separately can leave one without the other. Taking events from the database's own log avoids that, but events can repeat, so whatever reads them must cope with duplicates. [4.3.0](https://docs.rhize.com/releases/4-3-0/) fixes duplicate change events after a restart, and [4.4.0](https://docs.rhize.com/releases/4-4-0/) fixes ones left stranded when the log is trimmed.
 - **Many brokers.** Kafka, Redpanda, NATS, Solace, AMQP and Azure's all appear, each with its own delivery and ordering guarantees.
-- **Long-running workflows.** Definitions change while runs are in progress. 4.6.0 stops replaced versions of timer workflows from still firing, and fixes timers that drifted.
+- **Long-running workflows.** Both the workflow definitions and the engine's own code change while runs are in progress. Since [4.6.1](https://docs.rhize.com/releases/4-6-1/), each engine release is deployed as its own version, and a run finishes on the version that started it. Otherwise, a run resumed on new code can stop matching its journal and fail ([manage old workflow versions](https://docs.rhize.com/latest/deploy/maintain/manage-workflow-versions/)). [4.6.0](https://docs.rhize.com/releases/4-6-0/) stops replaced versions of timer workflows from still firing, and fixes timers that drifted.
 - **Large lists in the graph.** One machine linked to millions of records makes a very long list. 4.6.0 protects large indexed lists better against loss in a crash.
 - **Changing a shared schema.** Every app depends on the ISA-95 model. 4.5.1 changed some relationships from one-to-one to one-to-many and needed a data migration.
 - **Crossing network levels safely.** Plant networks shouldn't be open to business ones, which is why access rules, service accounts and the audit trail matter.
 
 ## Not known
 
-- Whether Solace does anything beyond CDC and audit.
-- How a job is sent to a machine or its control system in practice. The agent can write values and call methods, but we haven't found a documented example of a full job dispatch.
+- **How a matched rule starts a workflow:** through Restate or through a broker. See [above](#how-a-matched-rule-starts-a-workflow).
+- **Where audit records are kept.** See [Audit trail and Solace](#audit-trail-and-solace).
+- **Which product is the "broker" in Rhize's service diagram.** Solace would fit, but the docs also describe MQTT, AMQP, Kafka and NATS brokers.
+- **How many installations a company with several sites runs:**
+  - **One per site:** licences are sold per site, with an enterprise option ([FAQ](https://docs.rhize.com/latest/faq/)), and Rhize can deploy to multiple instances from a common configuration ([How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/)).
+  - **One shared by all sites:** a script can search all production sites ([How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/)), and data from several plants can sit in one graph ([What is Rhize?](https://docs.rhize.com/about-rhize/introduction/)).
+  - **A mix:** the [FAQ](https://docs.rhize.com/latest/faq/) mentions a hybrid model for multi-site deployments.
+- **How a full job is sent to a machine or its control system.** Workflows "release work to the line" ([platform page](https://rhize.com/platform/)). They can write values to a data source ([BPMN elements](https://docs.rhize.com/latest/how-to/bpmn/bpmn-elements/)) or call a method on it ([4.2.0](https://docs.rhize.com/releases/4-2-0/)), which the agent carries out. We haven't found a documented example of a full job dispatch.
 
 ## Other sources
 
