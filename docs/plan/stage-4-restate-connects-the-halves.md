@@ -12,28 +12,6 @@ This finishes the "up" direction: machine → message log → Restate → mini I
 
 ## Decisions
 
-### Open
-
-These are Matt's to make. The recommendations are the agent's.
-
-**1. How messages get from Redpanda to Restate.** The working plan has Restate read Redpanda itself, through a subscription. That still works in v1.8.2, but [Restate's docs](https://docs.restate.dev/services/invocation/kafka) now call it the old support, to be removed in a future release. Its replacement is a [separate container](https://docs.restate.dev/services/integrations/kafka) that reads the topic and passes each message to Restate.
-
-| | A. Built-in subscription | B. Separate container |
-| --- | --- | --- |
-| Future | Will be removed, no date given | The recommended way; new (v0.1.0 came out in October 2026) |
-| Runs on our ARM server | Yes | Not as published: every tag is amd64 only (checked 2026-12-22). We'd build and publish our own arm64 image from its source |
-| Extra pod | None | One more, a Java program, so more memory |
-| Set up with | Two `restate` commands, stored in Restate | Env vars in a Kubernetes file |
-
-*Recommendation: A now, and move to B when it has an arm64 image.* The mini ISA-95 service is the same either way: both use the message key as the virtual object key and the message value as the input. Restate documents how to move from one to the other. The cost is a known later change.
-
-**2. What to do when a machine reports a job the graph doesn't know.** The simulators accept any job ID, such as `test-job-1` typed by hand.
-
-- **A. Record it and log a warning.** The machine really is running, so the graph says so.
-- **B. Refuse the update.** The graph only ever shows real jobs, but the page then shows the machine as idle while it's busy, and testing by hand needs a real job ID from an order.
-
-*Recommendation: A.* Stage 6's workflows look the job up anyway, and would do nothing for one that doesn't exist. Checking that the job was meant for *that* machine has to wait: a job order's machine is empty until something sends it (stage 5).
-
 ### Decided
 
 From the working plan and earlier stages:
@@ -47,6 +25,11 @@ From the working plan and earlier stages:
 - **Every pod passes the restricted pod security level**, every image is pinned by tag and index digest, and every pod has a memory limit.
 - **Only the web app is public.** Restate has no login on its ports either.
 - **Kind first, then AWS.**
+
+Decided for this stage (Matt, 2026-12-22):
+
+- **Restate reads Redpanda itself**, through its built-in Kafka subscription. [Restate's docs](https://docs.restate.dev/services/invocation/kafka) call this the old support, to be removed in a future release (no date given), and recommend a [separate container](https://docs.restate.dev/services/integrations/kafka) instead. But nothing here is built for the long term, and a separate container teaches or shows nothing extra, especially as we'd have to build it ourselves: every published tag is amd64 only (checked 2026-12-22), and our server is ARM.
+- **An update for a job the graph doesn't know is recorded, with a warning in the log.** The machine really is running, so the graph says so, and jobs typed by hand such as `test-job-1` work. The other option was to refuse it, which would show a busy machine as idle. Checking that a job was meant for *that* machine has to wait: a job order's machine is empty until something sends it (stage 5).
 
 ## Smaller choices (made here; easy to change)
 
@@ -92,7 +75,7 @@ From the working plan and earlier stages:
 
 1. **Check Restate on its own.** Look up the latest versions again. Run the server once with Docker, as the chart does (uid 1000, read-only root filesystem, no capabilities), with the memory settings above. Note its memory at rest, and that the `restate` command works inside the container with a read-only filesystem.
 2. **Restate on kind.** The values file, install script, service account and network policies. Two things in the chart need care: it doesn't set a seccomp profile, which the restricted level requires, and its own service account mounts a Kubernetes API token, so turn that account off and use ours. Check the pod is ready and its page opens through a port-forward, and that throwaway pods can't reach 8080 or 9070. Delete the pod and check it comes back with its data.
-3. **The mini ISA-95 service.** `internal/isa95`, with tests against a fake graph: a good update, an unknown machine, an unknown reading, a job the graph doesn't know (decision 2), the graph being down, and the same update twice. Both readings in a message are written together.
+3. **The mini ISA-95 service.** `internal/isa95`, with tests against a fake graph: a good update, an unknown machine, an unknown reading, a job the graph doesn't know (recorded, with a warning), the graph being down, and the same update twice. Both readings in a message are written together.
 4. **The hub program and its image.** `cmd/hub`, with a test that a bad message gives a terminal error and a graph failure doesn't. Add the hub to the image build. Merging this publishes the first image, so step 5 can pin a real version from the start.
 5. **Connect it on kind.** The hub's Deployment, Service and network policy, pinned to step 4's image, plus the pin job, `hub-kind.sh` and `restate-setup.sh`. Start a job with curl and watch the machine change on the page. Do all four at once. Run the setup script twice and check there's still one subscription.
 6. **Break it on purpose, on kind.** Note what happens in each case:
@@ -115,6 +98,7 @@ Small, hands-on parts, each about 10–20 minutes:
 
 ## Things to know
 
+- **Don't upgrade Restate past the built-in subscription.** Read the release notes before each minor version bump, including Renovate's PRs. If the subscription is gone, stay on the old version or move to the separate container. The mini ISA-95 service wouldn't change: both pass the message key as the virtual object key and the value as the input.
 - **Restate has no login here.** The admin port (9070) can register services, cancel work and read everything; port 8080 can call any handler. Reach them only through `kubectl port-forward`.
 - **The hub trusts whoever calls it.** Anything that reaches port 9080 can run a handler without Restate, so its network policy matters. Restate can also sign its requests; left out for now.
 - **Retries don't last for ever.** By default Restate retries 70 times, waiting up to a minute between tries, so about an hour in all. Then it *pauses* that update, and everything behind it for that machine waits until someone resumes it. Fine for a short outage. After a long one, look for paused calls in Restate's page.
