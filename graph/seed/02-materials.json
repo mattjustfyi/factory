@@ -34,7 +34,7 @@
         "materialDefinition": {
           "id": "flour"
         },
-        "quantity": 5000,
+        "quantity": 500000,
         "unitOfMeasure": "kg",
         "status": "Available"
       },
@@ -43,7 +43,7 @@
         "materialDefinition": {
           "id": "water"
         },
-        "quantity": 3500,
+        "quantity": 350000,
         "unitOfMeasure": "kg",
         "status": "Available"
       },
@@ -52,7 +52,7 @@
         "materialDefinition": {
           "id": "yeast"
         },
-        "quantity": 100,
+        "quantity": 10000,
         "unitOfMeasure": "kg",
         "status": "Available"
       }

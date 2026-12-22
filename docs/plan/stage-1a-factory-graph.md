@@ -64,7 +64,7 @@ Only equipment, classes, materials, lots and work masters get data in this stage
 | Equipment classes | `mixer`, `oven`, each with class properties `state` (a string: idle, running or done) and `jobOrder` (a string) |
 | Machines | `mixer-1` and `oven-1` under `line-1`; `mixer-2` and `oven-2` under `line-2`. Each with `state = idle` and an empty `jobOrder` |
 | Materials | `flour`, `water`, `yeast` (kg); `dough` (kg); `bread` (loaves) |
-| Stock lots | `flour-lot-0001` 5,000 kg, `water-lot-0001` 3,500 kg, `yeast-lot-0001` 100 kg: enough for 10 orders |
+| Stock lots | `flour-lot-0001` 500,000 kg, `water-lot-0001` 350,000 kg, `yeast-lot-0001` 10,000 kg: enough for 1,000 orders (raised from 10 orders' worth on 2026-12-22, so stock doesn't run out before there's a way to deliver more) |
 | Work masters | `mix-dough` on `mixer`: consumes 0.5 kg flour, 0.35 kg water, 0.01 kg yeast, produces 0.86 kg dough. `bake-bread` on `oven`: consumes 0.86 kg dough, produces 1 loaf. Quantities are per loaf of the job order |
 
 Whether lots actually go down as they're used is a stage 5 question; the schema just has a `quantity`.
