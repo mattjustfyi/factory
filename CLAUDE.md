@@ -1,6 +1,6 @@
 # Agent instructions
 
-This project simulates a manufacturing data hub modelled on Rhize. Mentioning Rhize in the planning docs is fine. Don't use the name in code, UI labels, commit messages or the README; call it "the data hub" instead.
+This project simulates a manufacturing data hub modelled on Rhize. Mentioning Rhize in the planning docs (docs/plan/) and research docs (docs/research/) is fine. Don't use the name in code, UI labels, commit messages or the README; call it "the data hub" instead.
 
 ## Sensitive information
 
@@ -19,6 +19,15 @@ This project simulates a manufacturing data hub modelled on Rhize. Mentioning Rh
   - the matching item in [docs/plan/working-plan.md](docs/plan/working-plan.md)
 - When every item in a stage is done, mark the stage's heading with a ✅ too.
 
+## Research
+
+- [docs/research/](docs/research/) holds what we've learned about Rhize and about how factories work, so the project stays in line with both:
+  - [rhize.md](docs/research/rhize.md): the product
+  - [industry.md](docs/research/industry.md): general factory practice and standards
+- Check these before researching either topic, and add what you find afterwards. If a topic covers both, link between the files instead of repeating it.
+- Link the source for each finding, and mark anything that's a guess as *(inferred)*.
+- Keep it to what's relevant to this project. What the research changes in our plan goes in docs/plan/.
+
 ## Dependencies and versions
 
 - Don't take version numbers from memory. Before adding or bumping a dependency (GitHub Action, Go module, container image, Helm chart or tool), look up its latest release and use it, unless there's a reason not to. For example:
@@ -35,4 +44,5 @@ This project simulates a manufacturing data hub modelled on Rhize. Mentioning Rh
 ## Docs
 
 - [docs/plan/working-plan.md](docs/plan/working-plan.md): goals, architecture and staged build plan. Detailed plans for each stage go in docs/plan/ too.
+- [docs/research/](docs/research/): research on Rhize and on how factories work.
 - [docs/decisions.md](docs/decisions.md): the user's decision log.
