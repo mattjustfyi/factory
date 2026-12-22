@@ -24,10 +24,12 @@ concurrency:
 jobs:
   claude-review:
     # Skip drafts, and PRs from forks: GitHub withholds secrets from them. Skip
-    # Renovate's PRs too: they're version bumps, and the action refuses bots.
+    # PRs from Renovate and from images.yml's pin job (github-actions[bot])
+    # too: they're version bumps, and the action refuses bots.
     if: >-
       !github.event.pull_request.draft &&
       github.event.pull_request.user.login != 'renovate[bot]' &&
+      github.event.pull_request.user.login != 'github-actions[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository
 
     runs-on: ubuntu-latest

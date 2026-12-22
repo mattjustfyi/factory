@@ -1,6 +1,10 @@
 // Renovate opens a PR when something this repo pins has a newer version: container
 // images (tag and digest), Go modules, GitHub Actions and Terraform providers.
 // Nothing merges by itself. It runs as the hosted Renovate GitHub App.
+//
+// Our own two images are the exception: the pin job in
+// .github/workflows/images.yml opens their PR straight after each build, and
+// Renovate only opens one on request (the "factory images" rule below).
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:recommended"],
@@ -15,10 +19,11 @@
 
   packageRules: [
     {
-      description: "One PR for our own images, which are built together with the same version",
+      description: "Our own images, in one PR as they're built together. The pin job in images.yml normally opens it; this is the manual fallback, from a tick box on the Dependency Dashboard issue. To go back to Renovate only, delete dependencyDashboardApproval here and the pin job there",
       matchDatasources: ["docker"],
       matchPackageNames: ["ghcr.io/mattjustfyi/factory-*"],
       groupName: "factory images",
+      dependencyDashboardApproval: true,
     },
     {
       description: "The kind overlay's images are built locally. Don't look for them on Docker Hub",
