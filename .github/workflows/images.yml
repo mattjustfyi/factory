@@ -2,9 +2,14 @@ name: Images
 
 # Builds the web app's and the machine simulator's images for arm64 (the AWS server) and amd64 (kind on an
 # Intel machine). On main it pushes the image to GitHub Container Registry,
-# tagged with the commit: ghcr.io/<owner>/factory-webapp:<sha> and
-# ghcr.io/<owner>/factory-machine-sim:<sha>. On a pull request it only builds,
-# to check the builds still work.
+# ghcr.io/<owner>/factory-webapp and ghcr.io/<owner>/factory-machine-sim. On a
+# pull request it only builds, to check the builds still work.
+#
+# Each image gets two tags: a version, 1.0.<run number>, and the full commit SHA.
+# The version goes up with every run, so Renovate (.github/renovate.json5) can
+# tell which image is newest and open a PR to pin it in deploy/k8s/base. The run
+# number starts again at 1 if this workflow file is renamed or replaced: raise
+# the 1.0 below if you do that.
 #
 # Both images come from build/go-service.Dockerfile, which takes the program in
 # cmd/ as a build argument. Only changes to the Go code, the Dockerfile, the Go module files or
@@ -104,14 +109,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Tags the image with the full commit SHA, and labels it with this repo
-      # (org.opencontainers.image.source), which links the package to it.
+      # Tags the image with its version and the full commit SHA, and labels it
+      # with this repo (org.opencontainers.image.source), which links the package
+      # to it.
       - name: Image tags and labels
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
-          tags: type=sha,format=long,prefix=
+          tags: |
+            type=raw,value=1.0.${{ github.run_number }}
+            type=sha,format=long,prefix=
 
       - name: Build and push
         id: build
@@ -125,15 +133,15 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
-      # The index digest is what deploy/k8s/aws pins.
+      # The version and index digest are what deploy/k8s/base pins.
       - name: Summary
         env:
-          TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:1.0.${{ github.run_number }}
           DIGEST: ${{ steps.build.outputs.digest }}
           TITLE: ${{ matrix.title }}
         run: |
           {
             echo "### ${TITLE}"
             echo
-            echo "\`${TAGS}@${DIGEST}\`"
+            echo "\`${IMAGE}@${DIGEST}\`"
           } >> "$GITHUB_STEP_SUMMARY"
