@@ -120,13 +120,13 @@ The hub track is the longest, so it sets the pace. If steps run in parallel:
 3. ✅ **Check stock and split the order.** `Held` in the schema, the logic in `internal/workflows`, and the `Order` object in the hub. Tests: a normal order, an order that already exists, too little of one ingredient, a remainder batch, a bad quantity, and the graph being down. On kind, register the hub again and place an order with curl through a port-forward to Restate.
 4. ✅ **Send the first mix job.** `internal/dispatch`, then the claim, send and clear steps, with the read step also finding Line 1's mixer (left out of step 3, where nothing would use it). Tests against a fake machine: accepted, busy (claim cleared), and not answering (retried). The hub can't reach the simulators on kind until step 1's network policy is in.
 5. ✅ **Join up on kind.** All three tracks together. Press the button and follow the order from Restate's page to Mixer 1 and back up to the factory page. Press it twice quickly: two orders, and only one of them gets the mixer. Check the hub no longer warns that the job isn't in the graph, and that a throwaway pod still can't reach Restate or the simulators.
-6. **Break it on purpose, on kind.** Note what happens in each case:
-   - Dgraph down when the button is pressed, then back. One order, not two.
-   - The hub deleted partway through an order.
-   - Mixer 1 down, then back. The order still appears, and the job is sent once.
-   - Restate down. The button shows an error and nothing is half written.
-   - Flour lowered to less than an order needs. The order is held, with no batches.
-   - The same request sent twice with curl. One order.
+6. ✅ **Break it on purpose, on kind.** Nothing was lost or doubled (2026-12-23):
+   - Dgraph down when the button was pressed, then back. The button answered *sent*, Restate retried, and one order appeared once Dgraph was back. Mixer 1 ran its job once.
+   - The hub deleted while it was still trying to send (Mixer 1 was down, to hold the order there). The new hub pod carried on at the `send` step. One order, and Mixer 1 ran the job once.
+   - Mixer 1 down, then back. The order and its batches appeared straight away, with the job claimed. Mixer 1 ran it once when it came back.
+   - Restate down. The button showed an error after about 10 seconds (two tries). No order was written, even after Restate came back.
+   - Flour lowered to less than an order needs. The order was held, with no batches, and nothing was sent.
+   - The same request sent twice with curl. Restate answered `Accepted`, then `PreviouslyAccepted`. One order.
 7. **On AWS.** Load the schema, pin the new images, deploy, register the hub again, and repeat step 5's check on the public page. Check the rate limit still works, that Restate and the simulators still don't answer from outside, and memory with `kubectl top`.
 8. **Docs.** README sections and the layout table.
 
@@ -147,6 +147,7 @@ Small, hands-on parts, each about 10–20 minutes:
 - **Batch 1 still says *waiting* while Mixer 1 runs it.** The machine list shows the job. Stage 6 fixes the batch.
 - **Orders pile up unfinished.** Before stage 6 goes live, reset the graph on AWS, or its queue will count every old order, including those from stage 2.
 - **Deploying the hub while an order is being retried can break that order.** Restate replays its recorded steps against the new code, and if the steps have changed [the run keeps failing](https://docs.restate.dev/services/versioning). Start order normally takes moments, so `--force` stays for now. Check nothing is in progress before deploying. Stage 6 settles this properly.
+- **A graph reset doesn't reset Restate** (found in step 6). For 24 hours, an order ID sent before the reset is still answered `PreviouslyAccepted` and writes nothing. Use a new ID when trying it by hand.
 - **A simulator forgets its latest job when it restarts**, so a repeat after that would run again. A machine that restarts mid-job also never reports done; stage 11's stall check is what notices.
 - **Retries last about an hour**, then Restate pauses the order until someone resumes it, as in stage 4.
 

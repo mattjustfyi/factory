@@ -198,7 +198,7 @@ Detailed plan: [stage-5-start-order-in-restate.md](stage-5-start-order-in-restat
 - If there isn't enough stock for the whole order, start order holds it as *waiting for materials* instead of splitting it. The starting stock is enough for 1,000 orders, and a graph reset refills it; a button in the ERP section to deliver more can come later.
 - ✅ Otherwise, start order hands Line 1's mixer its first mix job, so the mixer's reports reach the graph through stage 4. Just before sending a job, fill in its `equipment` field (empty until then), so a job that's been sent but not yet reported as running can't be sent again.
 - ✅ Add the hub to the machine simulators' network policy, since it's the hub's code that calls them, not Restate.
-- Check nothing is lost or doubled when the graph, the hub, Restate or the mixer goes down while an order is starting.
+- ✅ Check nothing is lost or doubled when the graph, the hub, Restate or the mixer goes down while an order is starting.
 - **Done when:** pressing the button makes the order and its batches appear and Mixer 1 runs the first mix job with nobody using curl, on kind and on AWS, and an order placed while the graph is down appears once it's back.
 
 ## Later stages, rough list only
