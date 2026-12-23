@@ -30,15 +30,7 @@ Decided for this stage (Matt, 2026-12-23):
 
 - **The button answers straight away**, without waiting for the order to be split. Restate takes the order, and it appears at the next refresh. If the graph is down, Restate keeps the order and it appears later. The catch: the button says "sent", which isn't yet "split". Polling or something similar can give the user more feedback later. Rhize offers [both ways](https://docs.rhize.com/latest/how-to/bpmn/trigger-workflows/): `createAndRunBpmn` returns straight away and `createAndRunBpmnSync` waits.
 - **Enough stock means what's in the lots now.** Two orders could both count the same flour, so stock could run short later. Subtracting what unfinished orders still need is in the working plan's [additional ideas](working-plan.md#additional-ideas).
-
-### Open: Matt to decide
-
-**What does a second order do in this stage?** Nothing finishes an order until stage 6, so the first order never completes.
-
-- **A. Each order sends its own first mix job if Mixer 1 is free (recommended).** Every press shows something happening. If the mixer is busy, that job stays waiting and nothing picks it up until stage 6.
-- **B. Only the oldest unfinished order may start.** This is stage 6's rule, but here it means that after the first press nothing moves again without a graph reset.
-
-The rest of this plan assumes A.
+- **Each order sends its own first mix job if Mixer 1 is free.** Nothing finishes an order until stage 6, so making orders wait their turn now would mean nothing moves after the first press. If the mixer is busy, the job stays *Waiting* in the graph and nothing picks it up in this stage. Stage 6 replaces this with its order queue.
 
 ## The request between the ERP and the data hub
 
