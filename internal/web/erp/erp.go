@@ -1,59 +1,48 @@
 // Package erp is the ERP section of the page: the order button. It stands in
 // for an outside ERP system and is kept apart from the rest of the web app,
-// so it could move into its own app later.
+// so it could move into its own app later. Like an outside ERP, it only sends
+// the order to Restate; the data hub does the rest.
 package erp
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
-	_ "embed"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/mattjustfyi/factory/internal/graph"
 )
 
-//go:embed order.graphql
-var orderMutation string
-
-// An order is 1,000 loaves, split into 10 batches of 100.
-const (
-	orderLoaves = 1000
-	batchLoaves = 100
-	batches     = orderLoaves / batchLoaves
-)
-
-// The work masters each batch's two job orders point at.
-const (
-	mixWorkMaster  = "mix-dough"
-	bakeWorkMaster = "bake-bread"
-)
+// An order is 1,000 loaves.
+const orderLoaves = 1000
 
 // tailChars are the characters of an order ID's random tail.
 const tailChars = "abcdefghijklmnopqrstuvwxyz0123456789"
 
-// Querier runs a GraphQL query or mutation. *graph.Client is one.
-type Querier interface {
-	Do(ctx context.Context, query string, vars map[string]any, out any) error
-}
+// sendTimeout is how long one try waits for Restate to answer.
+const sendTimeout = 5 * time.Second
 
-var _ Querier = (*graph.Client)(nil)
-
-// Orders places orders in the graph.
+// Orders sends orders to Restate.
 type Orders struct {
-	graph Querier
-	now   func() time.Time
-	tail  func() string
+	restate string
+	client  *http.Client
+	now     func() time.Time
+	tail    func() string
 }
 
-// New returns Orders that write to g.
-func New(g Querier) *Orders {
-	return &Orders{graph: g, now: time.Now, tail: randomTail}
+// New returns Orders that send to Restate at restateURL, such as
+// http://restate:8080.
+func New(restateURL string) *Orders {
+	return &Orders{
+		restate: strings.TrimSuffix(restateURL, "/"),
+		client:  &http.Client{Timeout: sendTimeout},
+		now:     time.Now,
+		tail:    randomTail,
+	}
 }
 
 // randomTail returns 4 random letters and digits.
@@ -73,79 +62,62 @@ func NewID(t time.Time, tail string) string {
 	return "order-" + t.UTC().Format("20060102-150405.000") + "-" + tail
 }
 
-// OrderInput is the nested input for one order: the operations request, its
-// work requests (batches) and each batch's mix and bake job orders, all
-// waiting.
-func OrderInput(id string) map[string]any {
-	workRequests := make([]map[string]any, batches)
-	for i := range workRequests {
-		batchID := fmt.Sprintf("%s-batch-%02d", id, i+1)
-		workRequests[i] = map[string]any{
-			"id":       batchID,
-			"label":    fmt.Sprintf("Batch %d", i+1),
-			"quantity": batchLoaves,
-			"jobOrders": []map[string]any{
-				jobOrder(batchID+"-mix", mixWorkMaster),
-				jobOrder(batchID+"-bake", bakeWorkMaster),
-			},
-		}
-	}
-	return map[string]any{
-		"id":           id,
-		"label":        "1,000 loaves",
-		"quantity":     orderLoaves,
-		"requestState": "Waiting",
-		"workRequests": workRequests,
-	}
-}
-
-func jobOrder(id, workMaster string) map[string]any {
-	return map[string]any{
-		"id":             id,
-		"workMaster":     map[string]any{"id": workMaster},
-		"quantity":       batchLoaves,
-		"dispatchStatus": "Waiting",
-	}
-}
-
-// Place writes a new order and returns its ID. If Dgraph says the ID is
-// taken, Place tries once more with a new random tail.
+// Place sends a new order to Restate and returns its ID once Restate has
+// accepted it. The data hub may not have written it to the graph yet.
+//
+// If Restate doesn't answer, Place tries once more. It may have got the first
+// try, so both carry the order ID as their idempotency key, and Restate runs
+// the order only once.
 func (o *Orders) Place(ctx context.Context) (string, error) {
-	var err error
-	for range 2 {
-		id := NewID(o.now(), o.tail())
-		err = o.graph.Do(ctx, orderMutation, map[string]any{"order": OrderInput(id)}, nil)
-		if err == nil {
-			return id, nil
-		}
-		if !idTaken(err) {
-			return "", err
-		}
+	id := NewID(o.now(), o.tail())
+	res, err := o.send(ctx, id)
+	// No point trying again if the caller has gone, such as a closed browser.
+	if err != nil && ctx.Err() == nil {
+		res, err = o.send(ctx, id)
 	}
-	return "", err
+	if err != nil {
+		return "", fmt.Errorf("send order %s: %w", id, err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode/100 != 2 {
+		body, _ := io.ReadAll(io.LimitReader(res.Body, 1024))
+		return "", fmt.Errorf("send order %s: Restate answered %s: %s", id, res.Status, body)
+	}
+	return id, nil
 }
 
-// idTaken reports whether err is Dgraph saying an ID already exists.
-func idTaken(err error) bool {
-	var gqlErrs graph.Errors
-	return errors.As(err, &gqlErrs) && strings.Contains(err.Error(), "already exists")
+// send starts the order's handler in the data hub, without waiting for it to
+// run (https://docs.restate.dev/services/invocation/http).
+func (o *Orders) send(ctx context.Context, id string) (*http.Response, error) {
+	body, err := json.Marshal(map[string]int{"quantity": orderLoaves})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		o.restate+"/restate/send/Order/"+id+"/Start", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", id)
+	return o.client.Do(req)
 }
 
 // Handler serves POST /api/erp/orders: the order button. It takes no input
-// and returns the new order's ID.
+// and returns the new order's ID, with 202: sent, but not yet in the graph.
 func (o *Orders) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, err := o.Place(r.Context())
 		if err != nil {
 			// The detail goes to the log, not to the public page.
 			slog.Error("place order", "err", err)
-			http.Error(w, "couldn't place the order", http.StatusBadGateway)
+			http.Error(w, "couldn't send the order", http.StatusBadGateway)
 			return
 		}
-		slog.Info("order placed", "id", id)
+		slog.Info("order sent", "id", id)
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(http.StatusCreated)
+		w.WriteHeader(http.StatusAccepted)
 		json.NewEncoder(w).Encode(map[string]string{"id": id})
 	})
 }

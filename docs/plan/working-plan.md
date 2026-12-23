@@ -193,7 +193,7 @@ Detailed plan: [stage-4-restate-connects-the-halves.md](stage-4-restate-connects
 
 Detailed plan: [stage-5-start-order-in-restate.md](stage-5-start-order-in-restate.md)
 
-- The ERP section's button sends the order to Restate, the way an outside ERP would, not through a shortcut inside the web app. Add the web app to Restate's network policy.
+- ✅ The ERP section's button sends the order to Restate, the way an outside ERP would, not through a shortcut inside the web app. Add the web app to Restate's network policy.
 - ✅ Start order, a new handler in the hub, splits the order into batches and jobs. This comes before the workflows that react to machines, because in a real factory the ERP sends only the order and the data hub does the splitting, and so stage 6's end-to-end run starts from the real order flow rather than a temporary starter.
 - If there isn't enough stock for the whole order, start order holds it as *waiting for materials* instead of splitting it. The starting stock is enough for 1,000 orders, and a graph reset refills it; a button in the ERP section to deliver more can come later.
 - ✅ Otherwise, start order hands Line 1's mixer its first mix job, so the mixer's reports reach the graph through stage 4. Just before sending a job, fill in its `equipment` field (empty until then), so a job that's been sent but not yet reported as running can't be sent again.

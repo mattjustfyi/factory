@@ -11,9 +11,9 @@ metadata:
     app: restate
 automountServiceAccountToken: false
 ---
-# Who can reach Restate: no pod yet, so every pod is refused. It has no login,
-# and its admin port (9070) can register services, cancel work and read
-# everything. Stage 5 adds the web app, on 8080 only.
+# Who can reach Restate: the web app, on 8080 only, to send orders. Every other
+# pod is refused. Restate has no login, and its admin port (9070) can register
+# services, cancel work and read everything.
 #
 # kubectl port-forward and kubectl exec don't go through the pod network, so
 # they aren't affected.
@@ -29,5 +29,11 @@ spec:
       app: restate
   policyTypes:
     - Ingress
-  # No ingress rules: nothing is allowed in.
-  ingress: []
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: webapp
+      ports:
+        - protocol: TCP
+          port: 8080

@@ -62,9 +62,9 @@ kind has no domain or HTTPS, so forward the page's port and open `http://localho
 kubectl -n factory port-forward svc/webapp 8081:80
 ```
 
-The page has three sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the newest order with its 10 batches, and earlier orders) and the shop floor and logs (empty for now). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* adds a new order, 10 waiting batches and their 20 jobs to the graph; nothing is ever cleared, as in a real factory. The graph needs loading first (step 4 above).
+The page has three sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the newest order with its 10 batches, and earlier orders) and the shop floor and logs (empty for now). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* sends a new order to Restate, as an outside ERP would, and the data hub adds it to the graph; nothing is ever cleared, as in a real factory. The button answers as soon as Restate has the order, so it can show up a moment later, or once the graph is back if it's down. The graph needs loading first (step 4 above), and Restate installed and set up (see [Restate and the data hub](#restate-and-the-data-hub)).
 
-The web app reads `DGRAPH_URL` (the Dgraph service inside the cluster) and `PORT`. Its container is distroless: no shell, so `kubectl exec` into it fails by design. Run the Go tests with `go test -race ./...`.
+The web app reads `DGRAPH_URL` and `RESTATE_URL` (the Dgraph and Restate services inside the cluster) and `PORT`. Its container is distroless: no shell, so `kubectl exec` into it fails by design. Run the Go tests with `go test -race ./...`.
 
 ## Machines and Redpanda
 
@@ -221,7 +221,7 @@ kubectl -n factory exec statefulset/restate -- restate invocations list --comple
 
 ### Things to know about Restate and the hub
 
-- **Neither has a login.** Restate's admin port (9070) can register services, cancel work and read everything, and its port 8080 can call any handler. The hub runs handlers for whoever calls it. All are `ClusterIP` only, behind network policies: no pod can reach Restate, and only Restate can reach the hub. Never put either on the ingress.
+- **Neither has a login.** Restate's admin port (9070) can register services, cancel work and read everything, and its port 8080 can call any handler. The hub runs handlers for whoever calls it. All are `ClusterIP` only, behind network policies: only the web app can reach Restate, on port 8080, and only Restate can reach the hub. A network policy can't limit the path, so the web app could call any handler; the browser never chooses which. Never put either on the ingress.
 - **Retries don't last for ever.** Restate tries for about an hour, then *pauses* the update, and everything behind it for that machine waits. After a long outage, look for paused calls (`restate invocations list --status paused`) and resume each with `restate invocations resume <ID>`.
 - **After a graph reset, machines show idle** until they next report, even if one is running. Restate doesn't replay messages it has already handled.
 - **Don't upgrade Restate blindly.** It reads Redpanda through its built-in Kafka subscription, which a later version will drop. Read the release notes before any minor version bump, Renovate's included. The version is set in [scripts/restate-install.sh](scripts/restate-install.sh) and [deploy/restate/values.yaml](deploy/restate/values.yaml).

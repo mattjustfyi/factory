@@ -20,6 +20,12 @@ function empty(text) {
   return el("p", { class: "empty" }, text);
 }
 
+// Held is ISA-95's word for an order that can't go ahead; here that's only
+// ever for lack of stock.
+function orderState(state) {
+  return state === "Held" ? "waiting for materials" : state;
+}
+
 // ERP: the order status.
 function drawERP(state) {
   const box = document.getElementById("erp-status");
@@ -29,7 +35,7 @@ function drawERP(state) {
   }
   const o = state.order;
   box.replaceChildren(
-    el("p", {}, "Newest order: ", el("strong", {}, o.label || o.id), ` (${o.quantity} loaves), ${o.state}`),
+    el("p", {}, "Newest order: ", el("strong", {}, o.label || o.id), ` (${o.quantity} loaves), ${orderState(o.state)}`),
   );
 }
 
@@ -63,7 +69,7 @@ function drawHub(state) {
   } else {
     const o = state.order;
     order.replaceChildren(
-      el("p", {}, el("strong", {}, o.label || o.id), ` · ${o.id} · ${o.state}`),
+      el("p", {}, el("strong", {}, o.label || o.id), ` · ${o.id} · ${orderState(o.state)}`),
       el("ol", {}, ...o.batches.map((b) =>
         el("li", {},
           el("span", { class: `badge progress-${b.progress}` }, b.progress), " ",
@@ -79,7 +85,7 @@ function drawHub(state) {
   } else {
     earlier.replaceChildren(
       el("ul", {}, ...state.earlierOrders.map((e) =>
-        el("li", {}, e.label || e.id, el("span", { class: "detail" }, ` · ${e.id} · ${e.state}`)),
+        el("li", {}, e.label || e.id, el("span", { class: "detail" }, ` · ${e.id} · ${orderState(e.state)}`)),
       )),
     );
   }
@@ -109,24 +115,25 @@ async function poll() {
   }
 }
 
-// ERP: the order button. It asks the web app to place an order; the next
-// poll shows it, within 2 seconds. It doesn't poll early, so there's only
-// ever one poll loop.
+// ERP: the order button. It asks the web app to send an order. The data hub
+// writes it to the graph afterwards, so a later poll shows it: usually the
+// next one, or once the graph is back if it's down. The button doesn't poll
+// early, so there's only ever one poll loop.
 async function placeOrder() {
   const button = document.getElementById("order-button");
   const result = document.getElementById("order-result");
   button.disabled = true;
   result.classList.remove("error");
-  result.textContent = "Placing order…";
+  result.textContent = "Sending order…";
   try {
     const res = await fetch("/api/erp/orders", { method: "POST" });
     if (!res.ok) {
       throw new Error(`${res.status} ${res.statusText}`);
     }
     const { id } = await res.json();
-    result.textContent = `Placed ${id}`;
+    result.textContent = `Sent ${id}`;
   } catch (err) {
-    result.textContent = `Couldn't place the order: ${err.message}`;
+    result.textContent = `Couldn't send the order: ${err.message}`;
     result.classList.add("error");
   } finally {
     button.disabled = false;

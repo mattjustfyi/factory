@@ -49,6 +49,8 @@ spec:
           env:
             - name: DGRAPH_URL
               value: http://dgraph:8080
+            - name: RESTATE_URL
+              value: http://restate:8080
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
