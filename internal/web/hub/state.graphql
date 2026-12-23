@@ -1,8 +1,8 @@
 # The page's state: the machines, the newest order with its batches and their
 # jobs, and the 10 orders before it.
 #
-# Order IDs start with the time they were made (order-20261220-142501.042-k3f9),
-# so sorting by ID puts the newest first.
+# Newest means received last by the data hub. IDs can't say that: an ERP numbers
+# its orders as it likes. Orders with no received time sort by ID.
 query State {
   machines: queryEquipment(
     filter: { equipmentLevel: { eq: WorkUnit } }
@@ -21,7 +21,7 @@ query State {
     }
   }
 
-  newest: queryOperationsRequest(order: { desc: id }, first: 1) {
+  newest: queryOperationsRequest(order: { desc: receivedAt, then: { desc: id } }, first: 1) {
     id
     label
     quantity
@@ -40,7 +40,11 @@ query State {
     }
   }
 
-  earlier: queryOperationsRequest(order: { desc: id }, first: 10, offset: 1) {
+  earlier: queryOperationsRequest(
+    order: { desc: receivedAt, then: { desc: id } }
+    first: 10
+    offset: 1
+  ) {
     id
     label
     requestState

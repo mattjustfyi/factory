@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mattjustfyi/factory/internal/graph"
 )
@@ -69,6 +70,8 @@ var _ Querier = (*graph.Client)(nil)
 type Order struct {
 	ID       string `json:"id"`
 	Quantity int    `json:"quantity"`
+	// ReceivedAt is when the data hub got the order. The caller sets it.
+	ReceivedAt time.Time `json:"receivedAt,omitzero"`
 	// Exists is true if the graph already has the order, so there's nothing
 	// left to do.
 	Exists bool `json:"exists,omitempty"`
@@ -254,6 +257,9 @@ func orderInput(o Order) map[string]any {
 		"label":        label(o.Quantity),
 		"quantity":     o.Quantity,
 		"requestState": "Held",
+	}
+	if !o.ReceivedAt.IsZero() {
+		input["receivedAt"] = o.ReceivedAt.UTC().Format(time.RFC3339Nano)
 	}
 	if o.Held() {
 		return input

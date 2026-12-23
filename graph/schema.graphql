@@ -143,6 +143,9 @@ type OperationsRequest {
   label: String!
   quantity: Int!
   requestState: RequestState! @search
+  # When the data hub got the order. The newest order is the one with the latest
+  # time. Orders written before this field was added have none.
+  receivedAt: DateTime @search
   workRequests: [WorkRequest] @hasInverse(field: operationsRequest)
 }
 
