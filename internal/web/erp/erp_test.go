@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -16,13 +18,18 @@ type sent struct {
 }
 
 // fakeRestate answers each request with the next status in statuses, where 0
-// means hanging up without an answer.
-func fakeRestate(t *testing.T, statuses ...int) (*Orders, *[]sent) {
+// means hanging up without an answer. The returned func gives the requests so far.
+func fakeRestate(t *testing.T, statuses ...int) (*Orders, func() []sent) {
 	t.Helper()
-	got := &[]sent{}
+	// Hanging up leaves nothing to order the server's writes before the test's
+	// reads, so both take the lock.
+	var mu sync.Mutex
+	var got []sent
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		*got = append(*got, sent{r.Method, r.URL.Path, r.Header.Get("Idempotency-Key"), r.Header.Get("Content-Type"), string(body)})
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, sent{r.Method, r.URL.Path, r.Header.Get("Idempotency-Key"), r.Header.Get("Content-Type"), string(body)})
 		if len(statuses) == 0 {
 			t.Error("one request too many")
 			return
@@ -40,7 +47,11 @@ func fakeRestate(t *testing.T, statuses ...int) (*Orders, *[]sent) {
 	o := New(srv.URL)
 	o.now = func() time.Time { return time.Date(2026, 12, 20, 15, 25, 1, 0, time.FixedZone("CET", 3600)) }
 	o.tail = func() string { return "aaaa" }
-	return o, got
+	return o, func() []sent {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(got)
+	}
 }
 
 func press(o *Orders) *httptest.ResponseRecorder {
@@ -91,8 +102,8 @@ func TestHandlerAccepted(t *testing.T) {
 		t.Errorf("got %d %s", rec.Code, rec.Body)
 	}
 	want := sent{http.MethodPost, "/restate/send/Order/" + id + "/Start", id, "application/json", `{"quantity":1000}`}
-	if len(*got) != 1 || (*got)[0] != want {
-		t.Errorf("Restate got %+v, want %+v", *got, want)
+	if len(got()) != 1 || got()[0] != want {
+		t.Errorf("Restate got %+v, want %+v", got(), want)
 	}
 }
 
@@ -104,8 +115,8 @@ func TestHandlerRefused(t *testing.T) {
 	if rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "secret") {
 		t.Errorf("got %d %s", rec.Code, rec.Body)
 	}
-	if len(*got) != 1 {
-		t.Errorf("%d tries, want 1: Restate answered", len(*got))
+	if len(got()) != 1 {
+		t.Errorf("%d tries, want 1: Restate answered", len(got()))
 	}
 }
 
@@ -115,13 +126,13 @@ func TestHandlerNoAnswer(t *testing.T) {
 	if rec := press(o); rec.Code != http.StatusAccepted {
 		t.Errorf("got %d %s", rec.Code, rec.Body)
 	}
-	if len(*got) != 2 || (*got)[0] != (*got)[1] {
-		t.Errorf("Restate got %+v, want the same request twice", *got)
+	if len(got()) != 2 || got()[0] != got()[1] {
+		t.Errorf("Restate got %+v, want the same request twice", got())
 	}
 
 	// Only one retry.
 	o, got = fakeRestate(t, 0, 0)
-	if rec := press(o); rec.Code != http.StatusBadGateway || len(*got) != 2 {
-		t.Errorf("got %d after %d tries, want 502 after 2", rec.Code, len(*got))
+	if rec := press(o); rec.Code != http.StatusBadGateway || len(got()) != 2 {
+		t.Errorf("got %d after %d tries, want 502 after 2", rec.Code, len(got()))
 	}
 }
