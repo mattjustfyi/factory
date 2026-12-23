@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	restate "github.com/restatedev/sdk-go"
 
@@ -31,6 +32,14 @@ type StartRequest struct {
 // finished.
 func (o *Order) Start(ctx restate.ObjectContext, req StartRequest) error {
 	id := restate.Key(ctx)
+	// A step of its own, taken before the graph is needed: orders that waited
+	// for the graph to come back keep the time they arrived.
+	received, err := restate.Run(ctx, func(restate.RunContext) (time.Time, error) {
+		return time.Now().UTC(), nil
+	}, restate.WithName("received"))
+	if err != nil {
+		return err
+	}
 	order, err := restate.Run(ctx, func(rc restate.RunContext) (workflows.Order, error) {
 		return o.read(rc, id, req)
 	}, restate.WithName("read"))
@@ -41,6 +50,7 @@ func (o *Order) Start(ctx restate.ObjectContext, req StartRequest) error {
 		ctx.Log().Info("order already in the graph", "order", id)
 		return nil
 	}
+	order.ReceivedAt = received
 	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
 		return o.service.Write(rc, order)
 	}, restate.WithName("write"))

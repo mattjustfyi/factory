@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/mattjustfyi/factory/internal/graph"
 )
@@ -324,5 +325,19 @@ func TestOrderInputMatchesSchema(t *testing.T) {
 	check("OperationsRequest", held)
 	if !regexp.MustCompile(`(?ms)^enum RequestState \{[^}]*\bHeld\b`).Match(raw) {
 		t.Errorf("RequestState has no %v", held["requestState"])
+	}
+}
+
+// The page finds the newest order by when it was received, so an order carries
+// that time, held or not.
+func TestReceivedAt(t *testing.T) {
+	at := time.Date(2026, 12, 23, 4, 20, 56, 363_000_000, time.UTC)
+	for _, o := range []Order{
+		{ID: "order-1", Quantity: 1000, ReceivedAt: at},
+		{ID: "order-1", Quantity: 1000, ReceivedAt: at, Shortages: []Shortage{{Material: "flour"}}},
+	} {
+		if got := orderInput(o)["receivedAt"]; got != "2026-12-23T04:20:56.363Z" {
+			t.Errorf("receivedAt = %v", got)
+		}
 	}
 }
