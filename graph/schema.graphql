@@ -43,6 +43,8 @@ enum RequestState {
   Waiting
   Running
   Completed
+  # Stopped by a problem, such as missing materials.
+  Held
 }
 
 enum LotStatus {

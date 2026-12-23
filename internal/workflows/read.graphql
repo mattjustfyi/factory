@@ -1,0 +1,29 @@
+# What start order needs to know: whether the order already exists, the recipe
+# for its two steps, and the stock.
+query ReadOrder($order: String!, $mix: String!, $bake: String!) {
+  order: getOperationsRequest(id: $order) {
+    id
+  }
+  mix: getWorkMaster(id: $mix) {
+    ...Specifications
+  }
+  bake: getWorkMaster(id: $bake) {
+    ...Specifications
+  }
+  lots: queryMaterialLot(filter: { status: { eq: Available } }) {
+    quantity
+    materialDefinition {
+      id
+    }
+  }
+}
+
+fragment Specifications on WorkMaster {
+  materialSpecifications {
+    materialUse
+    quantity
+    materialDefinition {
+      id
+    }
+  }
+}
