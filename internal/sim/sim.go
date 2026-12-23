@@ -98,8 +98,16 @@ var ErrBusy = errors.New("sim: already running a job")
 
 // Start accepts a job. The machine reports running now and done after the
 // job time, and stays done until the next job.
+//
+// Sending the latest job again is accepted and starts nothing, so a caller
+// that lost the answer can safely retry. The latest job is held in memory
+// only, so a restarted machine would run it again.
 func (s *Sim) Start(jobOrder string) error {
 	s.mu.Lock()
+	if jobOrder == s.job {
+		s.mu.Unlock()
+		return nil
+	}
 	if s.state == messages.StateRunning {
 		s.mu.Unlock()
 		return ErrBusy

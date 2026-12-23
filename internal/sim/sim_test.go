@@ -123,6 +123,32 @@ func TestBusyGets409(t *testing.T) {
 	}
 }
 
+func TestRepeatedJobRunsOnce(t *testing.T) {
+	pub := newFake(0)
+	s := newSim(t, pub, 50*time.Millisecond)
+
+	// Sent three times: while running twice, then once it's done.
+	for range 2 {
+		if rec := post(s, `{"jobOrder":"a"}`); rec.Code != http.StatusAccepted {
+			t.Fatalf("while running got %d: %s", rec.Code, rec.Body)
+		}
+	}
+	pub.next(t) // running
+	pub.next(t) // done
+	if rec := post(s, `{"jobOrder":"a"}`); rec.Code != http.StatusAccepted {
+		t.Fatalf("once done got %d: %s", rec.Code, rec.Body)
+	}
+
+	if got := s.Status(); got.State != messages.StateDone || got.JobOrder != "a" {
+		t.Errorf("started again: %+v", got)
+	}
+	select {
+	case u := <-pub.got:
+		t.Errorf("extra update %+v", u)
+	case <-time.After(100 * time.Millisecond): // longer than a job
+	}
+}
+
 func TestBadRequests(t *testing.T) {
 	cases := map[string]string{
 		"not json":      `nope`,
