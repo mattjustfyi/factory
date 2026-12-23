@@ -52,6 +52,22 @@ func TestNoAnswer(t *testing.T) {
 	}
 }
 
+func TestRedirectNotFollowed(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("followed the redirect: %s %s", r.Method, r.URL.Path)
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer other.Close()
+	machine := httptest.NewServer(http.RedirectHandler(other.URL, http.StatusTemporaryRedirect))
+	defer machine.Close()
+
+	s := New()
+	s.address = func(string) string { return machine.URL }
+	if err := s.Send(context.Background(), "mixer-1", "job-1"); err == nil || errors.Is(err, ErrBusy) {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestAddress(t *testing.T) {
 	if got := New().address("mixer-1"); got != "http://mixer-1:8080" {
 		t.Errorf("address = %q", got)

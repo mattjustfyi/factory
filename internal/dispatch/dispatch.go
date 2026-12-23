@@ -27,7 +27,12 @@ type Sender struct {
 func New() *Sender {
 	return &Sender{
 		address: func(machine string) string { return "http://" + machine + ":8080" },
-		http:    &http.Client{Timeout: 10 * time.Second},
+		http: &http.Client{
+			Timeout: 10 * time.Second,
+			// A redirect is a failed send: a machine mustn't be able to
+			// point the hub at another address.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 	}
 }
 
