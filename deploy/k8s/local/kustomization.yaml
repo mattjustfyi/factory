@@ -1,6 +1,6 @@
-# Local kind cluster: the base, with the web app's and simulators' images
+# Local kind cluster: the base, with our own images
 # swapped for ones built on this machine and loaded into kind by
-# scripts/webapp-kind.sh and scripts/machine-sim-kind.sh. They're never pulled
+# scripts/webapp-kind.sh, scripts/machine-sim-kind.sh and scripts/hub-kind.sh. They're never pulled
 # (imagePullPolicy: IfNotPresent in the base), so the fixed tag is fine.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -9,6 +9,9 @@ resources:
   - ../base
   - redpanda-console.yaml
 images:
+  - name: ghcr.io/mattjustfyi/factory-hub
+    newName: factory-hub
+    newTag: local
   - name: ghcr.io/mattjustfyi/factory-machine-sim
     newName: factory-machine-sim
     newTag: local
