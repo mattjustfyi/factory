@@ -138,7 +138,9 @@ Decided for this stage (Matt, 2026-12-22):
    - A single node didn't need to let itself in on 5122 on k3s either: no warnings or errors in Restate's log.
    - **Check ports with a real request.** From the VM on a VPN, every port appeared to accept a connection, including one nothing uses. Only a reply to a request shows something is there.
    - **Memory:** the server went from 2.1 GiB (26%) to 2.4 GiB (31%) a few minutes after. Restate used 90 MiB and the hub 31 MiB.
-8. **Docs.** README sections and the layout table.
+8. ✅ **Docs.** README sections and the layout table.
+
+   *Result (2026-12-23):* the README covers running both on kind and AWS, registering by hand, following one update, breaking it on purpose and what to watch for. It's where the commands for *What you'll try yourself* are.
 
 ## What you'll try yourself
 

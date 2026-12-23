@@ -178,7 +178,7 @@ Detailed plan: [stage-3-machines-that-talk.md](stage-3-machines-that-talk.md)
 - ✅ Trigger them by hand (curl) for now.
 - **Done when:** you see the messages arrive in Redpanda Console or with `rpk topic consume`.
 
-### Stage 4: Restate connects the two halves
+### ✅ Stage 4: Restate connects the two halves
 
 Detailed plan: [stage-4-restate-connects-the-halves.md](stage-4-restate-connects-the-halves.md)
 
