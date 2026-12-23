@@ -146,7 +146,7 @@ Sources: [about Rhize services](https://docs.rhize.com/latest/deploy/about-rhize
 
 - Runs workflows drawn in BPMN, a standard flowchart notation, in the Admin UI.
 - A workflow can start four ways:
-  - **API:** a GraphQL call, either waiting for the result or not.
+  - **API:** a GraphQL call, either waiting for the result or not (`createAndRunBpmnSync` or `createAndRunBpmn`).
   - **Message:** something is published to a topic on an MQTT or AMQP broker set up for the service. A message can also resume a waiting workflow. Many pages just say "the Rhize broker", without naming a product.
   - **Rule:** a bound equipment property changes and the rule's expression is true. The docs call this the typical choice for work that starts from level 1 and 2 systems.
   - **Timer:** once or on a schedule.
@@ -248,6 +248,7 @@ Problems this kind of system has to solve, with signs of some of them in Rhize's
   - **One shared by all sites:** a script can search all production sites ([How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/)), and data from several plants can sit in one graph ([What is Rhize?](https://docs.rhize.com/about-rhize/introduction/)).
   - **A mix:** the [FAQ](https://docs.rhize.com/latest/faq/) mentions a hybrid model for multi-site deployments.
 - **How a full job is sent to a machine or its control system.** Workflows "release work to the line" ([platform page](https://rhize.com/platform/)). They can write values to a data source ([BPMN elements](https://docs.rhize.com/latest/how-to/bpmn/bpmn-elements/)) or call a method on it ([4.2.0](https://docs.rhize.com/releases/4-2-0/)), which the agent carries out. We haven't found a documented example of a full job dispatch.
+- **How an ERP order becomes batches and jobs.** Orders arrive through the API, but the pages we read (the trigger and [use case](https://docs.rhize.com/use-cases/overview/) pages, checked 23 December 2026) don't say what splits them, or whether stock is checked first. Doing both in a workflow is our choice.
 
 ## Other sources
 
