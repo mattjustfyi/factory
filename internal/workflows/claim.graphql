@@ -1,0 +1,6 @@
+# Records which machine a job is about to be sent to.
+mutation ClaimJobOrder($jobOrder: String!, $equipment: String!) {
+  updateJobOrder(input: { filter: { id: { eq: $jobOrder } }, set: { equipment: { id: $equipment } } }) {
+    numUids
+  }
+}

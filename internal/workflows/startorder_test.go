@@ -20,12 +20,19 @@ type fakeGraph struct {
 	orderExists bool
 	readErr     error
 	writeErr    error
+	noMixer     bool
+	noJob       bool
 	reads       int
-	orders      []map[string]any
+	// claims is each job's machine.
+	claims map[string]string
+	orders []map[string]any
 }
 
 func newFakeGraph() *fakeGraph {
-	return &fakeGraph{stock: map[string]float64{"flour": 500000, "water": 350000, "yeast": 10000}}
+	return &fakeGraph{
+		stock:  map[string]float64{"flour": 500000, "water": 350000, "yeast": 10000},
+		claims: map[string]string{},
+	}
 }
 
 func (f *fakeGraph) Do(_ context.Context, query string, vars map[string]any, out any) error {
@@ -37,6 +44,22 @@ func (f *fakeGraph) Do(_ context.Context, query string, vars map[string]any, out
 		return nil
 	}
 
+	if query == claimMutation || query == clearMutation {
+		if f.writeErr != nil {
+			return f.writeErr
+		}
+		if f.noJob {
+			return json.Unmarshal([]byte(`{"updateJobOrder":{"numUids":0}}`), out)
+		}
+		job := vars["jobOrder"].(string)
+		if query == claimMutation {
+			f.claims[job] = vars["equipment"].(string)
+		} else if f.claims[job] == vars["equipment"] {
+			delete(f.claims, job)
+		}
+		return json.Unmarshal([]byte(`{"updateJobOrder":{"numUids":1}}`), out)
+	}
+
 	f.reads++
 	if f.readErr != nil {
 		return f.readErr
@@ -45,12 +68,21 @@ func (f *fakeGraph) Do(_ context.Context, query string, vars map[string]any, out
 		return map[string]any{"materialUse": use, "quantity": quantity,
 			"materialDefinition": map[string]any{"id": material}}
 	}
+	class := func(id string) map[string]any { return map[string]any{"id": id} }
+	machine := func(id, c string) map[string]any {
+		return map[string]any{"id": id, "equipmentClass": class(c)}
+	}
+	machines := []any{machine("oven-1", "oven"), machine("mixer-1", "mixer")}
+	if f.noMixer {
+		machines = machines[:1]
+	}
 	data := map[string]any{
-		"mix": map[string]any{"materialSpecifications": []any{
+		"line": map[string]any{"children": machines},
+		"mix": map[string]any{"equipmentClass": class("mixer"), "materialSpecifications": []any{
 			spec("Consumed", "flour", 0.5), spec("Consumed", "water", 0.35),
 			spec("Consumed", "yeast", 0.01), spec("Produced", "dough", 0.86),
 		}},
-		"bake": map[string]any{"materialSpecifications": []any{
+		"bake": map[string]any{"equipmentClass": class("oven"), "materialSpecifications": []any{
 			spec("Consumed", "dough", 0.86), spec("Produced", "bread", 1),
 		}},
 	}
@@ -209,6 +241,40 @@ func TestOrderAlreadyWritten(t *testing.T) {
 	g.writeErr = graph.Errors{{Message: "id order-1 already exists for field id inside type OperationsRequest"}}
 	if _, err := start(g, 1000); err != nil {
 		t.Errorf("err = %v, want none: an earlier try wrote it", err)
+	}
+}
+
+func TestClaim(t *testing.T) {
+	g := newFakeGraph()
+	o, err := start(g, 1000)
+	if err != nil || o.Mixer != "mixer-1" {
+		t.Fatalf("start = %+v, %v, want mixer-1", o, err)
+	}
+	// The claimed job must be one the order was written with.
+	written := batches(g.orders[0])[0]["jobOrders"].([]map[string]any)[0]["id"]
+	if o.FirstMixJob() != written {
+		t.Errorf("first mix job = %q, wrote %q", o.FirstMixJob(), written)
+	}
+
+	s := New(g)
+	if err := s.Claim(context.Background(), o); err != nil || g.claims["order-1-batch-01-mix"] != "mixer-1" {
+		t.Errorf("claim: %v, claims = %v", err, g.claims)
+	}
+	if err := s.Clear(context.Background(), o); err != nil || len(g.claims) != 0 {
+		t.Errorf("clear: %v, claims = %v", err, g.claims)
+	}
+
+	g.noJob = true
+	if err := s.Claim(context.Background(), o); err == nil {
+		t.Error("claiming a job that isn't there: no error")
+	}
+}
+
+func TestNoMixer(t *testing.T) {
+	g := newFakeGraph()
+	g.noMixer = true
+	if _, err := start(g, 1000); err == nil || errors.Is(err, ErrBadOrder) || len(g.orders) != 0 {
+		t.Errorf("err = %v, %d orders written, want a retryable error and none", err, len(g.orders))
 	}
 }
 
