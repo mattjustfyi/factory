@@ -100,7 +100,7 @@ kubectl -n factory port-forward svc/mixer-1 8083:8080
 curl -sS -X POST -H 'Content-Type: application/json' -d '{"jobOrder": "test-job-1"}' http://localhost:8083/jobs
 ```
 
-The consumer shows *running* straight away and *done* 5 seconds later, both keyed `mixer-1`. A second start while it's running gets `409`. `GET /status` shows the machine's current state. `jobOrder` is 1–128 letters, digits, `-`, `_` or `.`; anything else, an unknown field or a body over 1 KiB gets `400`. A simulator accepts any job ID. The data hub records one it doesn't know all the same, with a warning in its log, since the machine really is running it.
+The consumer shows *running* straight away and *done* 5 seconds later, both keyed `mixer-1`. A different job sent while it's running gets `409`. Sending the latest job again gets `202` but runs nothing, so a caller that lost the answer can safely retry: change the job ID each time you want a new run. A simulator forgets its latest job when it restarts. `GET /status` shows the machine's current state. `jobOrder` is 1–128 letters, digits, `-`, `_` or `.`; anything else, an unknown field or a body over 1 KiB gets `400`. A simulator accepts any job ID. The data hub records one it doesn't know all the same, with a warning in its log, since the machine really is running it.
 
 To browse the same messages in Redpanda Console (kind only, it's not deployed to AWS):
 
@@ -114,7 +114,7 @@ Then open `http://localhost:8082`.
 
 - **Redpanda has no login here**, like Dgraph. Anything that reaches port 9092 can read, write or delete topics, and the admin API (9644) can change the broker's settings. It's a `ClusterIP` service behind a network policy that lets in only the simulators, Restate (port 9092 only) and, on kind, Console: never put it on the ingress.
 - **Use `rpk` inside the pod, not a client on your machine.** The broker advertises `redpanda:9092`, a name that only works inside the cluster, so a client through a port-forward connects once and then fails.
-- **Only the web app is public**, and it can't reach Redpanda or the simulators.
+- **Only the web app is public**, and it can't reach Redpanda or the simulators. The one pod the simulators let in is the hub.
 - **Dev-container mode skips `fsync`**, so a crash of the whole server (not just the pod) can lose the last few messages. Fine for a demo.
 - **The log is capped** at 256 MiB or 7 days, whichever comes first, so it can't fill the disk.
 
