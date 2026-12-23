@@ -4,11 +4,11 @@ A small, fake bread factory running on Kubernetes, with a mini manufacturing dat
 
 The goals, architecture and staged build plan are in [docs/plan/working-plan.md](docs/plan/working-plan.md).
 
-So far the factory is a graph, a page and four talking machines: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, and four machine simulators that publish their state to it. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, Dgraph and Redpanda are reachable only through an SSH tunnel. Nothing reads the machines' messages yet.
+So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which hands each message to the data hub's Go program to record in the graph, so the page shows what the machines are doing. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda and Restate are reachable only through an SSH tunnel. Nothing reacts to a machine's new state yet: orders stay waiting.
 
 ## Running it locally
 
-You need Docker, [kind](https://kind.sigs.k8s.io/), kubectl, curl and jq.
+You need Docker, [kind](https://kind.sigs.k8s.io/), kubectl, [Helm](https://helm.sh/) (for Restate), curl and jq.
 
 1. Create the cluster:
 
@@ -68,7 +68,7 @@ The web app reads `DGRAPH_URL` (the Dgraph service inside the cluster) and `PORT
 
 ## Machines and Redpanda
 
-Redpanda is the message log, a single pod with one topic, `machine-updates`. Four simulators (`mixer-1`, `oven-1`, `mixer-2` and `oven-2`) stand in for the machines: each has a "start job" endpoint, says it's *running*, waits 5 seconds, then says it's *done*. Every update is published to the topic keyed by the machine's ID. Nothing reads them yet; that's stage 4.
+Redpanda is the message log, a single pod with one topic, `machine-updates`. Four simulators (`mixer-1`, `oven-1`, `mixer-2` and `oven-2`) stand in for the machines: each has a "start job" endpoint, says it's *running*, waits 5 seconds, then says it's *done*. Every update is published to the topic keyed by the machine's ID. Restate reads them from there; see [Restate and the data hub](#restate-and-the-data-hub).
 
 Both come up with `kubectl apply -k deploy/k8s/local` (step 2 above). Create the topic once Redpanda is ready; running it again is safe:
 
@@ -100,7 +100,7 @@ kubectl -n factory port-forward svc/mixer-1 8083:8080
 curl -sS -X POST -H 'Content-Type: application/json' -d '{"jobOrder": "test-job-1"}' http://localhost:8083/jobs
 ```
 
-The consumer shows *running* straight away and *done* 5 seconds later, both keyed `mixer-1`. A second start while it's running gets `409`. `GET /status` shows the machine's current state. `jobOrder` is 1–128 letters, digits, `-`, `_` or `.`; anything else, an unknown field or a body over 1 KiB gets `400`. A simulator accepts any job ID: whether it's a real job is for the data hub to check, from stage 4.
+The consumer shows *running* straight away and *done* 5 seconds later, both keyed `mixer-1`. A second start while it's running gets `409`. `GET /status` shows the machine's current state. `jobOrder` is 1–128 letters, digits, `-`, `_` or `.`; anything else, an unknown field or a body over 1 KiB gets `400`. A simulator accepts any job ID. The data hub records one it doesn't know all the same, with a warning in its log, since the machine really is running it.
 
 To browse the same messages in Redpanda Console (kind only, it's not deployed to AWS):
 
@@ -117,6 +117,115 @@ Then open `http://localhost:8082`.
 - **Only the web app is public**, and it can't reach Redpanda or the simulators.
 - **Dev-container mode skips `fsync`**, so a crash of the whole server (not just the pod) can lose the last few messages. Fine for a demo.
 - **The log is capped** at 256 MiB or 7 days, whichever comes first, so it can't fill the disk.
+
+## Restate and the data hub
+
+Restate reads `machine-updates` and hands each message to the hub, a Go program ([cmd/hub](cmd/hub/)). The hub checks the machine and its readings against the graph and writes the new values there. The page reads the graph, so it changes by itself.
+
+1. Restate reads the message from Redpanda. The message key (the machine's ID) becomes the key of a Restate *virtual object*, which handles one message at a time for each key. So each machine's updates stay in order, and a stuck machine doesn't hold up the others.
+2. Restate calls the hub's `Equipment/Update` handler.
+3. The handler reads the graph, then writes it. Restate records each of the two as a step, so a retry carries on from the last step that finished.
+
+### Running them on kind
+
+Do this once the steps under [Running it locally](#running-it-locally) are done and the topic exists. Until the image is built, the hub's pod can't start. Install Restate from its Helm chart:
+
+```bash
+KUBE_CONTEXT=kind-factory scripts/restate-install.sh
+```
+
+Build the hub's image, load it into kind and restart it (run this again after each change to its code):
+
+```bash
+scripts/hub-kind.sh
+```
+
+Connect the two halves:
+
+```bash
+KUBE_CONTEXT=kind-factory scripts/restate-setup.sh
+```
+
+The script registers the hub (so Restate knows its handlers), registers Redpanda as a Kafka cluster and subscribes `Equipment/Update` to the topic. It's safe to run again. The subscription reads from the start of the topic, so messages sent before now are replayed in order. Run it again after adding or renaming a handler.
+
+To do those three by hand instead, on a Restate that doesn't have them yet:
+
+```bash
+kubectl -n factory exec statefulset/restate -- restate deployments register http://hub:9080 --force --yes
+```
+
+```bash
+kubectl -n factory exec statefulset/restate -- restate kafka-clusters create --yes redpanda bootstrap.servers=redpanda:9092
+```
+
+```bash
+kubectl -n factory exec statefulset/restate -- restate subscriptions create --yes kafka://redpanda/machine-updates service://Equipment/Update group.id=factory-hub auto.offset.reset=earliest
+```
+
+If the script has already run, delete its subscription first (`restate subscriptions list` shows the ID, then `restate subscriptions delete <ID>`), then the cluster (`restate kafka-clusters delete redpanda`).
+
+### Following one update
+
+[Start a job](#starting-a-job-and-watching-the-messages) on `mixer-1`, with the page open. The machine shows *running*, then *done* 5 seconds later. To see each stop on the way:
+
+- **Redpanda:** the `rpk topic consume` command above, or Console.
+- **Restate:** forward its admin port and open `http://localhost:9070`, which lists each call and its recorded `read` and `write` steps.
+
+  ```bash
+  kubectl -n factory port-forward statefulset/restate 9070:9070
+  ```
+
+  The same from the command line, where `journal` takes an ID from the list:
+
+  ```bash
+  kubectl -n factory exec statefulset/restate -- restate invocations list Equipment/mixer-1 --all --limit 5
+  ```
+
+  ```bash
+  kubectl -n factory exec statefulset/restate -- restate invocations journal <ID>
+  ```
+
+- **The hub:** its log has a line for each reading set, with the old and new value.
+
+  ```bash
+  kubectl -n factory logs deployment/hub --tail 20
+  ```
+
+### Breaking it on purpose
+
+Turn the graph off, then start a job on two machines:
+
+```bash
+kubectl -n factory scale statefulset/dgraph --replicas=0
+```
+
+Restate keeps retrying, and you can watch it in its page or with `restate invocations list`: the *running* update is being retried and *done* shows as `pending` behind it. The hub's SDK logs each retry as `ERROR Invocation panicked`, though nothing panicked. Turn the graph back on, and both updates arrive in order, up to a minute later:
+
+```bash
+kubectl -n factory scale statefulset/dgraph --replicas=1
+```
+
+A port-forward to Dgraph stops when its pod goes, so start it again if you had one.
+
+Send a message for a machine that doesn't exist:
+
+```bash
+echo '{"equipment":"mixer-9","time":"2026-01-01T00:00:00Z","properties":{"state":"running"}}' | kubectl -n factory exec -i statefulset/redpanda -c redpanda -- rpk topic produce machine-updates -k mixer-9
+```
+
+It can never be recorded, so it fails once and isn't retried, and later messages carry on:
+
+```bash
+kubectl -n factory exec statefulset/restate -- restate invocations list --completion-result failure
+```
+
+### Things to know about Restate and the hub
+
+- **Neither has a login.** Restate's admin port (9070) can register services, cancel work and read everything, and its port 8080 can call any handler. The hub runs handlers for whoever calls it. All are `ClusterIP` only, behind network policies: no pod can reach Restate, and only Restate can reach the hub. Never put either on the ingress.
+- **Retries don't last for ever.** Restate tries for about an hour, then *pauses* the update, and everything behind it for that machine waits. After a long outage, look for paused calls (`restate invocations list --status paused`) and resume each with `restate invocations resume <ID>`.
+- **After a graph reset, machines show idle** until they next report, even if one is running. Restate doesn't replay messages it has already handled.
+- **Don't upgrade Restate blindly.** It reads Redpanda through its built-in Kafka subscription, which a later version will drop. Read the release notes before any minor version bump, Renovate's included. The version is set in [scripts/restate-install.sh](scripts/restate-install.sh) and [deploy/restate/values.yaml](deploy/restate/values.yaml).
+- **A blocked connection just hangs.** If Restate can't reach Redpanda or the hub, check the labels in the network policies first.
 
 ## Starting over
 
@@ -301,6 +410,20 @@ KUBE_CONTEXT=factory-aws scripts/redpanda-topics.sh
 
 Then watch and start jobs as on kind, with `--context factory-aws` on each `kubectl`. Redpanda Console isn't deployed there; `rpk` inside the pod is enough.
 
+### Restate and the hub on AWS
+
+`scripts/aws-deploy.sh` brings up the hub, from its pinned image, with Restate's service account and network policy. Restate itself comes from its Helm chart. With the tunnel open, the graph loaded and the topic created:
+
+```bash
+KUBE_CONTEXT=factory-aws scripts/restate-install.sh
+```
+
+```bash
+KUBE_CONTEXT=factory-aws scripts/restate-setup.sh
+```
+
+After deploying a hub with a new or renamed handler, run the setup script again. [Following one update](#following-one-update) and [Breaking it on purpose](#breaking-it-on-purpose) work here too, with `--context factory-aws` on each `kubectl`, and the public page in place of the forwarded one. Nothing about Restate or the hub is reachable from outside.
+
 ### Starting and stopping
 
 The server is meant to run only while you're working on it:
@@ -325,7 +448,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 
 - **When SSH or the tunnel stops working, your IP has probably changed.** See [When your IP changes](#when-your-ip-changes).
 - **Never put Dgraph on the ingress.** It's reached only through a port-forward over the tunnel. Keep its Service `ClusterIP`, and keep 8080 and 9080 closed in the firewall.
-- **Memory:** with the graph loaded, about 6.4 GiB of the server's 7.6 GiB is free. With Redpanda and the simulators running too, the whole node sits at about 2.2 GiB used at rest: Redpanda about 180 MiB, Dgraph about 230 MiB, each simulator about 2 MiB and the web app 5–7 MiB. There's no swap, so a pod that runs out is killed rather than slowing down: give each new pod a memory limit, as Dgraph has.
+- **Memory:** with the graph loaded, about 6.4 GiB of the server's 7.6 GiB is free. With everything running, the whole node uses about 2.4 GiB of 8 GiB: Dgraph about 230 MiB, Redpanda about 180 MiB, Restate about 90 MiB, the hub about 30 MiB, the web app 5–7 MiB and each simulator about 2 MiB. Restate keeps memory after a busy spell, so check again once it has been up a while. There's no swap, so a pod that runs out is killed rather than slowing down: give each new pod a memory limit, as Dgraph has.
 - **Never put Redpanda or the simulators on the ingress either.** Keep their Services `ClusterIP`, and 9092, 9644 and 8080 closed in the firewall.
 - **Tearing it down:** `scripts/aws-tf.sh destroy` removes everything Terraform made. The Elastic IP is protected against that, so remove `prevent_destroy` from it in [deploy/aws/main.tf](deploy/aws/main.tf) first. Then delete the A record by hand, so your subdomain doesn't point at an IP AWS has handed to someone else.
 
@@ -336,8 +459,11 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `deploy/kind/` | kind cluster config |
 | `deploy/aws/` | Terraform for the AWS server, the k3s install script and the example settings file |
 | `deploy/k8s/` | Kubernetes files: `base/` (Dgraph, Redpanda, the four simulators, the web app, Restate's service account and network policy, and the hub) plus a `local/` overlay (the locally built images and Redpanda Console) and an `aws/` one (the base plus the web app's HTTPS ingress, the order button's rate limit and certificate issuers) |
+| `deploy/restate/` | Settings for Restate's Helm chart |
 | `cmd/webapp/` | The web app's `main.go` |
 | `cmd/machine-sim/` | The machine simulator's `main.go` |
+| `cmd/hub/` | The data hub's Go program: the server and the `Equipment` handler Restate calls |
+| `internal/isa95/` | The mini ISA-95 service: checks a machine's update and writes it to the graph |
 | `internal/sim/` | The simulator: its state, job timer and HTTP handlers |
 | `internal/messages/` | The machine update message type |
 | `internal/graph/` | A small GraphQL client for Dgraph |
@@ -345,6 +471,6 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `build/` | The Dockerfile shared by the web app, the simulator and the hub |
 | `.github/workflows/` | Builds and pushes the web app's, simulator's and hub's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |
-| `scripts/` | Load and reset scripts for the graph, `webapp-kind.sh` and `machine-sim-kind.sh` for the images on kind, `redpanda-topics.sh` to create the topic, and the `aws-*` scripts for the server and for forwarding its graph |
+| `scripts/` | Load and reset scripts for the graph, `webapp-kind.sh`, `machine-sim-kind.sh` and `hub-kind.sh` for the images on kind, `redpanda-topics.sh` to create the topic, `restate-install.sh` and `restate-setup.sh` for Restate, and the `aws-*` scripts for the server and for forwarding its graph |
 | `docs/plan/` | Working plan and detailed stage plans |
 | `docs/decisions.md` | Decision log |
