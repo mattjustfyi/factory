@@ -143,7 +143,7 @@ Small, hands-on parts, each about 10–20 minutes:
 ## Things to know
 
 - **The web app will be able to call any handler, not just start order.** The network policy limits it to a port, not a path. Restate can mark a handler private, but [that blocks Redpanda's messages as well as HTTP](https://docs.restate.dev/services/configuration), so it would cut off `Equipment/Update`. The web app already has full access to Dgraph, so this adds little. The browser never chooses the path.
-- **The page takes the newest order to be the one whose ID sorts last** (found in step 5). The button's IDs start with the time, but a hand-written one such as `order-curl-1` sorts after all of them, so the page keeps showing it as newest. Not fixed yet.
+- **The page takes the newest order to be the one whose ID sorts last** (found in step 5). The button's IDs start with the time, but a hand-written one such as `order-curl-1` sorts after all of them, so the page keeps showing it as newest. Fixed separately in [pull request #104](https://github.com/mattjustfyi/factory/pull/104).
 - **Batch 1 still says *waiting* while Mixer 1 runs it.** The machine list shows the job. Stage 6 fixes the batch.
 - **Orders pile up unfinished.** Before stage 6 goes live, reset the graph on AWS, or its queue will count every old order, including those from stage 2.
 - **Deploying the hub while an order is being retried can break that order.** Restate replays its recorded steps against the new code, and if the steps have changed [the run keeps failing](https://docs.restate.dev/services/versioning). Start order normally takes moments, so `--force` stays for now. Check nothing is in progress before deploying. Stage 6 settles this properly.
