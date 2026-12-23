@@ -1,6 +1,6 @@
 # What start order needs to know: whether the order already exists, the recipe
-# for its two steps, and the stock.
-query ReadOrder($order: String!, $mix: String!, $bake: String!) {
+# for its two steps, the line's machines, and the stock.
+query ReadOrder($order: String!, $mix: String!, $bake: String!, $line: String!) {
   order: getOperationsRequest(id: $order) {
     id
   }
@@ -9,6 +9,14 @@ query ReadOrder($order: String!, $mix: String!, $bake: String!) {
   }
   bake: getWorkMaster(id: $bake) {
     ...Specifications
+  }
+  line: getEquipment(id: $line) {
+    children {
+      id
+      equipmentClass {
+        id
+      }
+    }
   }
   lots: queryMaterialLot(filter: { status: { eq: Available } }) {
     quantity
@@ -19,6 +27,9 @@ query ReadOrder($order: String!, $mix: String!, $bake: String!) {
 }
 
 fragment Specifications on WorkMaster {
+  equipmentClass {
+    id
+  }
   materialSpecifications {
     materialUse
     quantity

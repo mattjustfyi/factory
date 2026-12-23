@@ -1,0 +1,6 @@
+# Takes the claim off a job the machine didn't take.
+mutation ClearJobOrder($jobOrder: String!, $equipment: String!) {
+  updateJobOrder(input: { filter: { id: { eq: $jobOrder } }, remove: { equipment: { id: $equipment } } }) {
+    numUids
+  }
+}
