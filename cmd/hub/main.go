@@ -1,6 +1,6 @@
-// Command hub is the data hub's Go program. For now it holds the mini ISA-95
-// service, which Restate calls with each machine update to record it in the
-// graph.
+// Command hub is the data hub's Go program. Restate calls it with each machine
+// update, which the mini ISA-95 service records in the graph, and with each new
+// order, which start order checks and splits.
 package main
 
 import (
@@ -18,6 +18,7 @@ import (
 
 	"github.com/mattjustfyi/factory/internal/graph"
 	"github.com/mattjustfyi/factory/internal/isa95"
+	"github.com/mattjustfyi/factory/internal/workflows"
 )
 
 func env(name, fallback string) string {
@@ -32,12 +33,18 @@ func fatal(msg string, args ...any) {
 	os.Exit(1)
 }
 
+// querier is what both halves need of the graph.
+type querier interface {
+	Do(ctx context.Context, query string, vars map[string]any, out any) error
+}
+
 // newServer serves the hub's Restate handlers, and /health, which the SDK
 // answers. Restate speaks unencrypted HTTP/2 and Kubernetes' health checks
 // HTTP/1.1, so it takes both; the SDK's own Start only takes the first.
-func newServer(addr string, g isa95.Querier) (*http.Server, error) {
+func newServer(addr string, g querier) (*http.Server, error) {
 	handler, err := server.NewRestate().
 		Bind(restate.Reflect(&Equipment{service: isa95.New(g)})).
+		Bind(restate.Reflect(&Order{service: workflows.New(g)})).
 		Handler()
 	if err != nil {
 		return nil, err
