@@ -118,11 +118,17 @@ Decided for this stage (Matt, 2026-12-22):
    - The setup script created the Kafka cluster and subscription from nothing, and a second run left one subscription. The recreated subscription kept the group's place in the topic.
    - With `restate` v1.8.2, `--yes` must come before the `key=value` arguments of `create`, or it's read as one of them.
    - The pin job now pins the hub too. It fills files an older `bot/pin-images` branch doesn't have from `main`, so the open pin PR doesn't break it.
-6. **Break it on purpose, on kind.** Note what happens in each case:
+6. ✅ **Break it on purpose, on kind.** Note what happens in each case:
    - Dgraph down during a job, then back.
    - The hub down during a job, then back.
    - Restate deleted during a job.
    - A message for a machine that doesn't exist, one that isn't JSON, and one with no key. The last matters most: check it can't stop Restate reading the whole topic.
+
+   *Result (2026-12-23):* nothing was lost or stuck, and no code or settings needed changing.
+   - **Dgraph down:** each machine's *running* update was retried, with its *done* waiting behind it, and one machine didn't hold up the other. Dgraph was off for about 13 minutes. All four updates were then written, in order for each machine. The last took up to a minute after Dgraph was back, waiting for its next retry.
+   - **Hub down:** the *done* update was retried (`connect timeout`) and recorded once the hub was back.
+   - **Restate deleted:** the machine finished while Restate was down. Restate was back within 10 seconds, read the message and kept its one subscription.
+   - **`mixer-9`, not JSON, and no key:** each failed once with a 400 and shows as failed in Restate. A message with no key arrives with an empty key, which the hub refuses as not matching its machine. Later jobs went through, so none of them stops Restate reading the topic.
 7. **On AWS.** Install Restate, deploy, run the setup script, and repeat step 5's check. Confirm from outside that 8080, 9070, 5122 and 9080 don't answer and the public site has no route to Restate or the hub. Measure memory with `kubectl top`.
 8. **Docs.** README sections and the layout table.
 
