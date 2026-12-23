@@ -2,7 +2,7 @@
 
 How factories work in general, limited to what helps us understand Rhize and build this demo. Rhize itself is in [rhize.md](rhize.md), and the ISA-95 data model is in [isa-95.md](isa-95.md).
 
-Checked 22 December 2026. *(inferred)* marks our own reading. *(vendor)* marks a claim from a company selling something related. The eCFR pages block automated checks, so their text was read through eCFR's API instead.
+Checked 22 December 2026, and [Governance](#governance) on 23 December. *(inferred)* marks our own reading. *(vendor)* marks a claim from a company selling something related. The eCFR pages block automated checks, so their text was read through eCFR's API instead.
 
 ## In short
 
@@ -57,6 +57,24 @@ The exchange is small and much the same everywhere. Microsoft's [MES integration
 - **US:** records must identify the source of each ingredient in every finished lot, as far as that information is [reasonably available](https://www.ecfr.gov/current/title-21/section-1.345).
 
 **Pharma** is stricter: electronic records need validated systems and time-stamped audit trails ([21 CFR Part 11](https://www.ecfr.gov/current/title-21/part-11)).
+
+## Governance
+
+In general, governance is about **who may decide what, and how you check they did**. It's wider than any product: tools can enforce the rules, but people have to set them *(inferred)*. The word covers several things:
+
+| Kind | Means | In a factory |
+| --- | --- | --- |
+| **Data governance** | [Authority and control](https://dama-rmc.wildapricot.org/news/13242927) over data: planning, monitoring and enforcing. Covers policy, quality standards and oversight | Who owns the recipe, and what counts as a finished job *(inferred)* |
+| **Change control** | Changes to recipes, PLC programs or MES settings are [assessed, approved, tested and released](https://www.symestic.com/en/blog/change-control-in-manufacturing) *(vendor)* | A new recipe can't reach a mixer until it's approved |
+| **AI governance** | [Policies, procedures and accountability](https://www.cyber.gov.au/sites/default/files/2025-12/principles-for-the-secure-integration-of-artificial-intelligence-in-operational-technology.pdf) for decisions AI makes (section 3.1) | What an agent may change, and who answers for it |
+
+- **Recipes are the clearest factory case.** A recipe moves from draft to approved, effective and retired. The usual failure is that [the recipe that ran isn't the one that was approved](https://sgsystemsglobal.com/glossary/master-recipe-governance/) *(vendor)*.
+- **Pharma puts parts of it in law:** [21 CFR 11.10](https://www.ecfr.gov/current/title-21/section-11.10) requires limited access, authority checks, and audit trails that don't hide earlier values.
+- **For AI in plants,** guidance from CISA and other agencies asks for clear responsibilities, regular audits, logs of inputs and outputs, and [people involved in critical actions](https://www.cyber.gov.au/sites/default/files/2025-12/principles-for-the-secure-integration-of-artificial-intelligence-in-operational-technology.pdf) (sections 3.1 and 4.1).
+- **For AI agents,** OWASP advises few tools, narrow permissions and human approval for high-impact actions. The check should be made [outside the model](https://genai.owasp.org/llm2026/llm032026-excessive-agency/), not left to it.
+- **App builders sell this too.** Tulip, a no-code factory app platform, also pitches [balancing governance with letting staff build apps](https://tulip.co/ebooks/the-guide-to-balancing-citizen-development-governance/) *(vendor)*.
+
+**Compared with Rhize:** its [use of the word](rhize.md#governance) fits, but is narrower. It covers the controls a platform can enforce (schema, access, audit, review), and says little about the human side: who owns each kind of data, who approves changes and how disputes are settled *(inferred)*.
 
 ## Real combinations
 

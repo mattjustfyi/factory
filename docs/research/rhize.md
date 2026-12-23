@@ -2,7 +2,7 @@
 
 How Rhize works, from public sources, so this project stays close to it. How factories work in general is in [industry.md](industry.md).
 
-Checked 22 December 2026 against the docs for Rhize 4.6.1.
+Checked 22 December 2026 against the docs for Rhize 4.6.1, and [Governance](#governance) on 23 December against the new website too.
 
 **How to read this:** anything unmarked is stated in Rhize's docs or release notes. *(inferred)* means it's our best guess. Numbers like (4.4.0) are the release whose notes mention it.
 
@@ -202,6 +202,49 @@ Sources: [audit](https://docs.rhize.com/latest/how-to/audit/), [install services
 
 Sources: [How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/), [install overview](https://docs.rhize.com/latest/deploy/install/overview/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/), [4.2.0](https://docs.rhize.com/releases/4-2-0/), [4.6.0](https://docs.rhize.com/releases/4-6-0/)
 
+## Governance
+
+Rhize's new website (checked 23 December 2026) leads with governance: speed for the people and AI agents building apps, with [control for the people who own the platform](https://rhize.com/). The main pages never define the word, and one blog post defines only data governance, loosely, as the [management and visibility of a data system](https://rhize.com/blog/the-key-to-systems-integration-after-ma-in-manufacturing). Its use of the word falls into three parts *(our grouping)*:
+
+| Part | Question it answers | What Rhize points to |
+| --- | --- | --- |
+| **Data** | Does everyone mean the same thing by "job order"? | One ISA-95 schema shared by [every app](https://rhize.com/blog/the-application-platform-for-organizations-individuals-and-agents) |
+| **Platform** | Will IT approve this app for production? | Security, backups, monitoring and access control [built in](https://rhize.com/) |
+| **AI agents** | What can this agent read and change? | Its own identity, limited permissions, human approval, [audit](https://rhize.com/blog/the-application-platform-for-organizations-individuals-and-agents) |
+
+Earlier posts mostly mean the first part, such as [ISA-95 as a way to enforce data governance](https://rhize.com/blog/manufacturing-context-is-deep). The other two get their emphasis from people building apps with AI: Rhize's worry is duplicate apps, silos and [unsafe changes](https://rhize.com/blog/the-application-platform-for-organizations-individuals-and-agents).
+
+The [solutions page](https://rhize.com/solutions) shows the idea as a "governance gate". An agent that makes its own tables and gives itself full access is rejected. One that uses the ISA-95 schema, has a role that can only write job orders, commits to Git and passes review is deployed.
+
+### Claims compared with the docs
+
+"Docs" here means the current docs and the release notes up to 4.6.1.
+
+| Claim | What the docs show |
+| --- | --- |
+| **Access control by type of data** ([platform](https://rhize.com/platform)) | Documented. Rules join a role, actions (query, mutation, delete), resources and a [hierarchy scope](https://docs.rhize.com/latest/deploy/install/row-level-access-control/), such as one contract manufacturer |
+| **Each agent and app has its own identity** ([blog](https://rhize.com/blog/the-application-platform-for-organizations-individuals-and-agents)) | Partly. Rhize's own services use [service accounts](https://docs.rhize.com/releases/4-4-0/). Nothing specific to AI agents |
+| **Policies can require human approval** ([blog](https://rhize.com/blog/the-application-platform-for-organizations-individuals-and-agents)) | No description found. The database has types for [signatures and signature reasons](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/baas-configuration/), but the docs don't say how they're used |
+| **The audit log records every query, write and approval** ([blog](https://rhize.com/blog/the-application-platform-for-organizations-individuals-and-agents)) | The documented records only cover changes: [who, when, what and the new value](https://docs.rhize.com/latest/how-to/audit/). The [platform page](https://rhize.com/platform) also says data changes. See [audit trail](#audit-trail-and-solace) |
+| **Apps, models and workflows live in Git** ([platform](https://rhize.com/platform)) | Unclear. The docs show models and workflows being made [in the Admin UI](https://docs.rhize.com/latest/how-to/publish-subscribe/create-equipment-class-rule/) |
+
+### How access is limited
+
+The docs describe one permission system, and nothing separate for AI agents. An agent would most likely be one more client of it *(inferred)*:
+
+1. The agent gets a client and roles in Keycloak or another sign-in provider, and [requests a token](https://docs.rhize.com/latest/deploy/get-keycloak-token/) with its own credentials.
+2. It sends that token with each GraphQL request.
+3. RhizeDB checks the token's roles against the [scope map](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/baas-configuration/), a JSON document in the database's Helm settings. Each rule gives roles some actions (query, mutation, delete, subscription) on some GraphQL types, within some jurisdictions.
+
+- **The default is one rule:** admin can do everything. Anything narrower has to be written.
+- **The finest limit documented is a type,** such as `JobOrder`, plus a jurisdiction. We found no limits on single fields or values, such as "may reschedule a job but not change its quantity".
+- **Workflows may be a way around it** *(inferred)*. The [4.4.0 upgrade steps](https://docs.rhize.com/releases/4-4-0/) put the workflow service's account in the admin group, so an agent allowed to start a workflow could cause changes its own role can't make.
+- **MCP,** the common way to give an AI agent tools, appears only as a [demo with Apollo's MCP server](https://rhize.com/blog/is-your-data-ready-for-ai-why-rhize-is-the-key), not in the docs.
+
+**Version states** are a governance feature the website barely mentions. Equipment, materials, workflows and other definitions have versions, each [draft, for review, approved, active or deprecated](https://docs.rhize.com/latest/how-to/gql/gql-types/). Approved and deprecated versions are meant to be locked: several releases [fix places](https://docs.rhize.com/releases/4-3-0/) where they could still be edited. Records of work point to the [version used](https://docs.rhize.com/latest/how-to/model/master-definitions/), not just the object, and a workflow started without naming a version runs the [active one](https://docs.rhize.com/latest/how-to/bpmn/trigger-workflows/). We found nothing on who may approve a version.
+
+What the wider industry means by governance is in [industry.md](industry.md#governance).
+
 ## How it relates to an MES
 
 An MES (manufacturing execution system) runs the factory's day: what to make next, how, and a record of what was made. Rhize overlaps with that but says it isn't one:
@@ -247,6 +290,7 @@ Problems this kind of system has to solve, with signs of some of them in Rhize's
   - **One per site:** licences are sold per site, with an enterprise option ([FAQ](https://docs.rhize.com/latest/faq/)), and Rhize can deploy to multiple instances from a common configuration ([How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/)).
   - **One shared by all sites:** a script can search all production sites ([How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/)), and data from several plants can sit in one graph ([What is Rhize?](https://docs.rhize.com/about-rhize/introduction/)).
   - **A mix:** the [FAQ](https://docs.rhize.com/latest/faq/) mentions a hybrid model for multi-site deployments.
+- **How AI agents are controlled in practice.** The website and blog promise limits and human approval, but the docs don't describe either. See [Governance](#governance).
 - **How a full job is sent to a machine or its control system.** Workflows "release work to the line" ([platform page](https://rhize.com/platform/)). They can write values to a data source ([BPMN elements](https://docs.rhize.com/latest/how-to/bpmn/bpmn-elements/)) or call a method on it ([4.2.0](https://docs.rhize.com/releases/4-2-0/)), which the agent carries out. We haven't found a documented example of a full job dispatch.
 - **How an ERP order becomes batches and jobs.** Orders arrive through the API, but the pages we read (the trigger and [use case](https://docs.rhize.com/use-cases/overview/) pages, checked 23 December 2026) don't say what splits them, or whether stock is checked first. Doing both in a workflow is our choice.
 
