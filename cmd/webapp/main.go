@@ -28,6 +28,10 @@ func main() {
 		dgraphURL = "http://dgraph:8080"
 	}
 	dgraph := graph.New(dgraphURL)
+	restateURL := os.Getenv("RESTATE_URL")
+	if restateURL == "" {
+		restateURL = "http://restate:8080"
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +39,7 @@ func main() {
 		w.Write([]byte("ok\n"))
 	})
 	mux.Handle("GET /api/state", hub.StateHandler(dgraph))
-	mux.Handle("POST /api/erp/orders", erp.New(dgraph).Handler())
+	mux.Handle("POST /api/erp/orders", erp.New(restateURL).Handler())
 	mux.Handle("GET /", http.FileServerFS(static.Files))
 
 	srv := &http.Server{
@@ -49,7 +53,7 @@ func main() {
 	defer stop()
 
 	go func() {
-		slog.Info("listening", "addr", srv.Addr, "dgraph", dgraphURL)
+		slog.Info("listening", "addr", srv.Addr, "dgraph", dgraphURL, "restate", restateURL)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("server stopped", "err", err)
 			os.Exit(1)
