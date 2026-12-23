@@ -12,9 +12,8 @@ name: Images
 # the 1.0 in VERSION below if you do that.
 #
 # On main, once all the images are pushed, the pin job opens (or updates) one PR
-# that pins the web app's and the simulator's in deploy/k8s/base, using
-# scripts/pin-images.sh. The hub's isn't pinned yet. Nothing merges
-# by itself. Renovate (.github/renovate.json5) is the manual fallback. The
+# that pins all three in deploy/k8s/base, using scripts/pin-images.sh. Nothing
+# merges by itself. Renovate (.github/renovate.json5) is the manual fallback. The
 # README's "How a Go change reaches the server" covers the whole path.
 #
 # All the images come from build/go-service.Dockerfile, which takes the program in
@@ -158,8 +157,7 @@ jobs:
             echo "\`${IMAGE}@${DIGEST}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # main: open or update the PR that pins the web app's and the simulator's
-  # images. It only runs if every push worked.
+  # main: open or update the PR that pins our images. It only runs if every push worked.
   #
   # It uses GITHUB_TOKEN, so no token is stored. That needs the repo setting
   # Settings > Actions > General > "Allow GitHub Actions to create and approve
@@ -208,9 +206,11 @@ jobs:
           }
           webapp=$(digest factory-webapp)
           machine_sim=$(digest factory-machine-sim)
+          hub=$(digest factory-hub)
           {
             echo "webapp=$webapp"
             echo "machine-sim=$machine_sim"
+            echo "hub=$hub"
           } >> "$GITHUB_OUTPUT"
 
       - name: Open or update the pin PR
@@ -218,6 +218,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WEBAPP: ${{ steps.digests.outputs.webapp }}
           MACHINE_SIM: ${{ steps.digests.outputs.machine-sim }}
+          HUB: ${{ steps.digests.outputs.hub }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh auth setup-git
@@ -229,9 +230,12 @@ jobs:
           if [ -n "$old" ]; then
             git fetch --depth=1 origin "$old"
             mkdir "$RUNNER_TEMP/branch"
+            # main's files first, so an image the branch doesn't pin yet
+            # still has one.
+            git archive HEAD deploy | tar -x -C "$RUNNER_TEMP/branch"
             git archive "$old" deploy | tar -x -C "$RUNNER_TEMP/branch"
             status=0
-            PIN_ROOT="$RUNNER_TEMP/branch" scripts/pin-images.sh "$VERSION" "$WEBAPP" "$MACHINE_SIM" || status=$?
+            PIN_ROOT="$RUNNER_TEMP/branch" scripts/pin-images.sh "$VERSION" "$WEBAPP" "$MACHINE_SIM" "$HUB" || status=$?
             if [ "$status" -eq 3 ]; then
               echo "::notice::$BRANCH already pins something newer than $VERSION. Nothing to do."
               exit 0
@@ -240,7 +244,7 @@ jobs:
           fi
 
           status=0
-          scripts/pin-images.sh "$VERSION" "$WEBAPP" "$MACHINE_SIM" || status=$?
+          scripts/pin-images.sh "$VERSION" "$WEBAPP" "$MACHINE_SIM" "$HUB" || status=$?
           if [ "$status" -eq 3 ]; then
             echo "::notice::main already pins something newer than $VERSION. Nothing to do."
             exit 0
@@ -252,7 +256,7 @@ jobs:
             exit 0
           fi
 
-          title="Pin the web app and machine simulator images to $VERSION"
+          title="Pin our images to $VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
@@ -265,6 +269,7 @@ jobs:
             "" \
             "- \`factory-webapp:$VERSION@$WEBAPP\`" \
             "- \`factory-machine-sim:$VERSION@$MACHINE_SIM\`" \
+            "- \`factory-hub:$VERSION@$HUB\`" \
             "" \
             "Merge it, then run \`scripts/aws-deploy.sh\`. Later builds update this PR until it's merged." \
             > "$RUNNER_TEMP/body.md"

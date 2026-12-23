@@ -2,7 +2,7 @@
 // images (tag and digest), Go modules, GitHub Actions and Terraform providers.
 // Nothing merges by itself. It runs as the hosted Renovate GitHub App.
 //
-// Our own two images are the exception: the pin job in
+// Our own images are the exception: the pin job in
 // .github/workflows/images.yml opens their PR straight after each build, and
 // Renovate only opens one on request (the "factory images" rule below).
 {
@@ -61,7 +61,7 @@
     {
       description: "The kind overlay's images are built locally. Don't look for them on Docker Hub",
       matchManagers: ["kustomize"],
-      matchPackageNames: ["factory-webapp", "factory-machine-sim"],
+      matchPackageNames: ["factory-webapp", "factory-machine-sim", "factory-hub"],
       enabled: false,
     },
   ],

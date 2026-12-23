@@ -109,7 +109,15 @@ Decided for this stage (Matt, 2026-12-22):
    - A message that isn't a readable update needs no code of ours: the SDK fails it for good when it can't decode it.
    - Run once with Docker on the VM, with the hub's image, Restate v1.8.2 and Dgraph v25.5.2, calling the handler over HTTP (not through Redpanda). A good update changed the graph. An unknown machine, a key for another machine and broken JSON each failed once with a 400. With Dgraph stopped, an update was retried and then recorded once Dgraph was back.
    - The SDK logs each retry as `ERROR Invocation panicked`, though nothing panicked. Expect that in step 6.
-5. **Connect it on kind.** The hub's Deployment, Service and network policy, pinned to step 4's image (check the new package can be pulled without a login), plus the pin job, `hub-kind.sh` and `restate-setup.sh`. Start a job with curl and watch the machine change on the page. Do all four at once. Run the setup script twice and check there's still one subscription.
+5. ✅ **Connect it on kind.** The hub's Deployment, Service and network policy, pinned to step 4's image (check the new package can be pulled without a login), plus the pin job, `hub-kind.sh` and `restate-setup.sh`. Start a job with curl and watch the machine change on the page. Do all four at once. Run the setup script twice and check there's still one subscription.
+
+   *Result (2026-12-23):*
+   - The base pins `factory-hub:1.0.14`, which pulls without a login. kind runs a local build. Restate v1.8.2 and Go SDK v1.2.1 are still the latest.
+   - Restate reaches the hub on 9080, and a connection from the Redpanda pod times out.
+   - Registered and subscribed by hand, then started a job: the machine went *running*, then *done*, on the page. The 27 older messages on the topic were replayed first, with a warning for each job the graph doesn't know.
+   - The setup script created the Kafka cluster and subscription from nothing, and a second run left one subscription. The recreated subscription kept the group's place in the topic.
+   - With `restate` v1.8.2, `--yes` must come before the `key=value` arguments of `create`, or it's read as one of them.
+   - The pin job now pins the hub too. It fills files an older `bot/pin-images` branch doesn't have from `main`, so the open pin PR doesn't break it.
 6. **Break it on purpose, on kind.** Note what happens in each case:
    - Dgraph down during a job, then back.
    - The hub down during a job, then back.

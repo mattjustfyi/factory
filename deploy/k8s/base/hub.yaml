@@ -1,0 +1,80 @@
+# The hub: the data hub's Go program (cmd/hub), one pod behind a ClusterIP
+# Service. For now it holds the mini ISA-95 service, which Restate calls with
+# each machine update to record it in the graph. It has no login and runs
+# handlers for whoever calls it, so it stays off the ingress and behind
+# hub-network-policy.yaml.
+#
+# Locked down like the web app, to pass the "restricted" Pod Security level.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hub
+  labels:
+    app: hub
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: hub
+  template:
+    metadata:
+      labels:
+        app: hub
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        # distroless's nonroot user, as in build/go-service.Dockerfile.
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # The hub stops within 10 seconds of SIGTERM (cmd/hub).
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: hub
+          # Built by GitHub Actions (.github/workflows/images.yml), pinned by
+          # version and multi-platform index digest (arm64 and amd64). That
+          # workflow's pin job opens a PR to update both, by matching this
+          # line (scripts/pin-images.sh), so keep its shape. kind swaps in a
+          # locally built image (../local/kustomization.yaml).
+          image: ghcr.io/mattjustfyi/factory-hub:1.0.14@sha256:cda8416743150598888b0fba87891c32f826956210d2f789f56b5055c3de0c67
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: restate
+              containerPort: 9080
+          env:
+            - name: DGRAPH_URL
+              value: http://dgraph:8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # The Restate SDK answers /health.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: restate
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hub
+  labels:
+    app: hub
+spec:
+  type: ClusterIP
+  selector:
+    app: hub
+  ports:
+    - name: restate
+      port: 9080
+      targetPort: restate

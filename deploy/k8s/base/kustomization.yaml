@@ -12,3 +12,5 @@ resources:
   - machine-sim
   - machine-sim-network-policy.yaml
   - restate.yaml
+  - hub.yaml
+  - hub-network-policy.yaml
