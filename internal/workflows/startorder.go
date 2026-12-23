@@ -39,6 +39,11 @@ const (
 	bakeWorkMaster = "bake-bread"
 )
 
+// idTaken is what Dgraph's error says when a mutation adds an ID that's already
+// there. It's Dgraph's own wording, so check it when upgrading Dgraph: if it
+// changed, a write that had already got through would be retried as a failure.
+const idTaken = "already exists"
+
 // ErrBadOrder marks an order that can never be started, however often it is
 // tried. Any other error may pass, such as the graph being down.
 var ErrBadOrder = errors.New("bad order")
@@ -168,7 +173,7 @@ func (s *Service) Write(ctx context.Context, o Order) error {
 	}
 	err := s.graph.Do(ctx, writeMutation, map[string]any{"order": orderInput(o)}, nil)
 	var gqlErrs graph.Errors
-	if errors.As(err, &gqlErrs) && strings.Contains(err.Error(), "already exists") {
+	if errors.As(err, &gqlErrs) && strings.Contains(err.Error(), idTaken) {
 		return nil
 	}
 	if err != nil {
