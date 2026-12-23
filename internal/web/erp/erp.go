@@ -71,7 +71,8 @@ func NewID(t time.Time, tail string) string {
 func (o *Orders) Place(ctx context.Context) (string, error) {
 	id := NewID(o.now(), o.tail())
 	res, err := o.send(ctx, id)
-	if err != nil {
+	// No point trying again if the caller has gone, such as a closed browser.
+	if err != nil && ctx.Err() == nil {
 		res, err = o.send(ctx, id)
 	}
 	if err != nil {
