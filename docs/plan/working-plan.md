@@ -182,10 +182,10 @@ Detailed plan: [stage-3-machines-that-talk.md](stage-3-machines-that-talk.md)
 
 Detailed plan: [stage-4-restate-connects-the-halves.md](stage-4-restate-connects-the-halves.md)
 
-- Run Restate as a single pod from its Helm chart, with its memory cut down to fit the server.
-- A new Go program, the hub, holding the mini ISA-95 service. Restate takes each machine update from Redpanda and hands it to the service, one at a time per machine, and the service sets that machine's readings in the graph.
+- ✅ Run Restate as a single pod from its Helm chart, with its memory cut down to fit the server.
+- ✅ A new Go program, the hub, holding the mini ISA-95 service. Restate takes each machine update from Redpanda and hands it to the service, one at a time per machine, and the service sets that machine's readings in the graph.
 - ✅ Keep the step that works out which machine and which reading a message is about in one place in the code, so stage 13 can swap it for a lookup of the machine's own tag names without touching the rest.
-- **Security.** Restate has no login, so it stays off the ingress, like Dgraph and Redpanda. Add Restate to Redpanda's network policy (stage 3 lets in only named pods), or its connections hang until they time out, with no error saying they were blocked. Only Restate can reach the hub.
+- ✅ **Security.** Restate has no login, so it stays off the ingress, like Dgraph and Redpanda. Add Restate to Redpanda's network policy (stage 3 lets in only named pods), or its connections hang until they time out, with no error saying they were blocked. Only Restate can reach the hub.
 - ✅ Check nothing is lost or stuck when the graph, the hub or Restate goes down for a moment, or when a message is bad.
 - **Done when:** starting a job by hand on any simulator turns that machine to *running* and then *done* on the page, on kind and on AWS, and updates sent while the graph is down arrive once it's back.
 

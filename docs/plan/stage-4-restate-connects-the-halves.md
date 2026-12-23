@@ -129,7 +129,15 @@ Decided for this stage (Matt, 2026-12-22):
    - **Hub down:** the *done* update was retried (`connect timeout`) and recorded once the hub was back.
    - **Restate deleted:** the machine finished while Restate was down. Restate was back within 10 seconds, read the message and kept its one subscription.
    - **`mixer-9`, not JSON, and no key:** each failed once with a 400 and shows as failed in Restate. A message with no key arrives with an empty key, which the hub refuses as not matching its machine. Later jobs went through, so none of them stops Restate reading the topic.
-7. **On AWS.** Install Restate, deploy, run the setup script, and repeat step 5's check. Confirm from outside that 8080, 9070, 5122 and 9080 don't answer and the public site has no route to Restate or the hub. Measure memory with `kubectl top`.
+7. ✅ **On AWS.** Install Restate, deploy, run the setup script, and repeat step 5's check. Confirm from outside that 8080, 9070, 5122 and 9080 don't answer and the public site has no route to Restate or the hub. Measure memory with `kubectl top`.
+
+   *Result (2026-12-23):* it works on AWS, with no code or settings changes.
+   - Deployed `main` with `aws-deploy.sh`, then `restate-install.sh`, `redpanda-topics.sh` and `restate-setup.sh` with `KUBE_CONTEXT=factory-aws`. The hub is the pinned `factory-hub:1.0.14`. Restate v1.8.2 is still the latest.
+   - A job on each of the four machines went *running*, then *done*, on the public page. Older messages on the topic were replayed first, with a warning for each job the graph doesn't know.
+   - From outside, 8080, 9070, 5122, 9080, 9092 and 9644 don't answer, and the AWS firewall lets in only 80, 443 and SSH from one address. The only ingresses point at the web app. A connection from the Redpanda pod to Restate (8080, 9070, 5122) or the hub (9080) times out.
+   - A single node didn't need to let itself in on 5122 on k3s either: no warnings or errors in Restate's log.
+   - **Check ports with a real request.** From the VM on a VPN, every port appeared to accept a connection, including one nothing uses. Only a reply to a request shows something is there.
+   - **Memory:** the server went from 2.1 GiB (26%) to 2.4 GiB (31%) a few minutes after. Restate used 90 MiB and the hub 31 MiB.
 8. **Docs.** README sections and the layout table.
 
 ## What you'll try yourself
