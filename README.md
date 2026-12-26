@@ -4,7 +4,7 @@ A small, fake bread factory running on Kubernetes, with a mini manufacturing dat
 
 The goals, architecture and staged build plan are in [docs/plan/working-plan.md](docs/plan/working-plan.md).
 
-So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which hands each message to the data hub's Go program to record in the graph, so the page shows what the machines are doing. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda and Restate are reachable only through an SSH tunnel. Nothing reacts to a machine's new state yet: orders stay waiting.
+So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which runs the data hub's Go program. The button sends an order to Restate, and the hub checks the stock, splits the order into batches and jobs, and sends the first mix job to Line 1's mixer. Restate also hands each machine message to the hub to record in the graph, so the page shows what the machines are doing. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda and Restate are reachable only through an SSH tunnel. Nothing reacts to a machine's new state yet, so an order goes no further than that first job.
 
 ## Running it locally
 
@@ -120,7 +120,9 @@ Then open `http://localhost:8082`.
 
 ## Restate and the data hub
 
-Restate reads `machine-updates` and hands each message to the hub, a Go program ([cmd/hub](cmd/hub/)). The hub checks the machine and its readings against the graph and writes the new values there. The page reads the graph, so it changes by itself.
+The hub is a Go program ([cmd/hub](cmd/hub/)) that Restate calls for two things: [a new order](#placing-an-order), and each machine update.
+
+Restate reads `machine-updates` and hands each message to the hub. The hub checks the machine and its readings against the graph and writes the new values there. The page reads the graph, so it changes by itself.
 
 1. Restate reads the message from Redpanda. The message key (the machine's ID) becomes the key of a Restate *virtual object*, which handles one message at a time for each key. So each machine's updates stay in order, and a stuck machine doesn't hold up the others.
 2. Restate calls the hub's `Equipment/Update` handler.
@@ -191,9 +193,50 @@ If the script has already run, delete its subscription first (`restate subscript
   kubectl -n factory logs deployment/hub --tail 20
   ```
 
+### Placing an order
+
+The button sends the order to Restate, which calls the hub's `Order/Start` handler. `Order` is a virtual object keyed by the order ID, so each order has one thing happening to it at a time. The handler runs these steps, and Restate records each one:
+
+1. `received`: note the time, which is how the page knows the newest order.
+2. `read`: look up the recipe, the stock and Line 1's mixer. If the order is already in the graph, stop there.
+3. `write`: add the order with its batches of 100 loaves, each with a mix job and a bake job. If there isn't enough stock for the whole order, add it with no batches, shown as *waiting for materials*, and stop there. Nothing releases it yet.
+4. `claim`: set the first mix job's machine to Line 1's mixer, so it isn't sent twice.
+5. `send`: ask the mixer to run it.
+6. `clear`: only if the mixer is busy, undo the claim. The job stays waiting, and nothing picks it up yet.
+
+You can be the ERP yourself. Forward Restate's request port in a separate terminal:
+
+```bash
+kubectl -n factory port-forward svc/restate 8085:8080
+```
+
+```bash
+curl -sS -X POST -H 'Content-Type: application/json' -H 'idempotency-key: order-curl-1' -d '{"quantity": 1000}' http://localhost:8085/restate/send/Order/order-curl-1/Start
+```
+
+Restate answers `Accepted`, and the order shows on the page. The same request again answers `PreviouslyAccepted` and does nothing: Restate remembers the key for 24 hours, so change the ID in all three places for a new order. A graph reset doesn't make Restate forget it. The quantity can be 1 to 10,000.
+
+The hub's log says what it did with the order, and these list the call, whose recorded steps `restate invocations journal <ID>` shows, as for [an update](#following-one-update):
+
+```bash
+kubectl -n factory exec statefulset/restate -- restate invocations list Order/order-curl-1 --all
+```
+
+To see an order held, lower the flour stock, which the forward to Dgraph from [Running it locally](#running-it-locally) is needed for, and place an order with a new ID:
+
+```bash
+curl -sS -H 'Content-Type: application/json' -d '{"query": "mutation { updateMaterialLot(input: {filter: {id: {eq: \"flour-lot-0001\"}}, set: {quantity: 100}}) { numUids } }"}' http://localhost:8080/graphql
+```
+
+Then set it back:
+
+```bash
+curl -sS -H 'Content-Type: application/json' -d '{"query": "mutation { updateMaterialLot(input: {filter: {id: {eq: \"flour-lot-0001\"}}, set: {quantity: 500000}}) { numUids } }"}' http://localhost:8080/graphql
+```
+
 ### Breaking it on purpose
 
-Turn the graph off, then start a job on two machines:
+Turn the graph off, then start a job on two machines (or press the order button: the order appears once the graph is back):
 
 ```bash
 kubectl -n factory scale statefulset/dgraph --replicas=0
@@ -222,7 +265,8 @@ kubectl -n factory exec statefulset/restate -- restate invocations list --comple
 ### Things to know about Restate and the hub
 
 - **Neither has a login.** Restate's admin port (9070) can register services, cancel work and read everything, and its port 8080 can call any handler. The hub runs handlers for whoever calls it. All are `ClusterIP` only, behind network policies: only the web app can reach Restate, on port 8080, and only Restate can reach the hub. A network policy can't limit the path, so the web app could call any handler; the browser never chooses which. Never put either on the ingress.
-- **Retries don't last for ever.** Restate tries for about an hour, then *pauses* the update, and everything behind it for that machine waits. After a long outage, look for paused calls (`restate invocations list --status paused`) and resume each with `restate invocations resume <ID>`.
+- **Retries don't last for ever.** Restate tries for about an hour, then *pauses* the call, and everything behind it for that machine or order waits. After a long outage, look for paused calls (`restate invocations list --status paused`) and resume each with `restate invocations resume <ID>`.
+- **Don't deploy the hub while an order is being retried.** Restate replays the steps it recorded against the new code, and if the steps have changed, [that order keeps failing](https://docs.restate.dev/services/versioning). Check nothing is in progress first.
 - **After a graph reset, machines show idle** until they next report, even if one is running. Restate doesn't replay messages it has already handled.
 - **Don't upgrade Restate blindly.** It reads Redpanda through its built-in Kafka subscription, which a later version will drop. Read the release notes before any minor version bump, Renovate's included. The version is set in [scripts/restate-install.sh](scripts/restate-install.sh) and [deploy/restate/values.yaml](deploy/restate/values.yaml).
 - **A blocked connection just hangs.** If Restate can't reach Redpanda or the hub, check the labels in the network policies first.
@@ -448,7 +492,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 
 - **When SSH or the tunnel stops working, your IP has probably changed.** See [When your IP changes](#when-your-ip-changes).
 - **Never put Dgraph on the ingress.** It's reached only through a port-forward over the tunnel. Keep its Service `ClusterIP`, and keep 8080 and 9080 closed in the firewall.
-- **Memory:** with the graph loaded, about 6.4 GiB of the server's 7.6 GiB is free. With everything running, the whole node uses about 2.4 GiB of that 7.6 GiB: Dgraph about 230 MiB, Redpanda about 180 MiB, Restate about 90 MiB, the hub about 30 MiB, the web app 5–7 MiB and each simulator about 2 MiB. Restate keeps memory after a busy spell, so check again once it has been up a while. There's no swap, so a pod that runs out is killed rather than slowing down: give each new pod a memory limit, as Dgraph has.
+- **Memory:** with the graph loaded, about 6.4 GiB of the server's 7.6 GiB is free. With everything running, the whole node uses about 2.7 GiB of that 7.6 GiB: Redpanda about 330 MiB, Dgraph about 240 MiB, Restate about 220 MiB, the hub about 30 MiB, the web app 5–7 MiB and each simulator about 2 MiB. Restate keeps memory after a busy spell, so check again once it has been up a while. There's no swap, so a pod that runs out is killed rather than slowing down: give each new pod a memory limit, as Dgraph has.
 - **Never put Redpanda or the simulators on the ingress either.** Keep their Services `ClusterIP`, and 9092, 9644 and 8080 closed in the firewall.
 - **Tearing it down:** `scripts/aws-tf.sh destroy` removes everything Terraform made. The Elastic IP is protected against that, so remove `prevent_destroy` from it in [deploy/aws/main.tf](deploy/aws/main.tf) first. Then delete the A record by hand, so your subdomain doesn't point at an IP AWS has handed to someone else.
 
@@ -462,8 +506,10 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `deploy/restate/` | Settings for Restate's Helm chart |
 | `cmd/webapp/` | The web app's `main.go` |
 | `cmd/machine-sim/` | The machine simulator's `main.go` |
-| `cmd/hub/` | The data hub's Go program: the server and the `Equipment` handler Restate calls |
+| `cmd/hub/` | The data hub's Go program: the server and the `Equipment` and `Order` handlers Restate calls |
 | `internal/isa95/` | The mini ISA-95 service: checks a machine's update and writes it to the graph |
+| `internal/workflows/` | Start order: the stock check, splitting into batches and jobs, and claiming the first mix job |
+| `internal/dispatch/` | Sends a job to a machine |
 | `internal/sim/` | The simulator: its state, job timer and HTTP handlers |
 | `internal/messages/` | The machine update message type |
 | `internal/graph/` | A small GraphQL client for Dgraph |
