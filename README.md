@@ -4,7 +4,7 @@ A small, fake bread factory running on Kubernetes, with a mini manufacturing dat
 
 The goals, architecture and staged build plan are in [docs/plan/working-plan.md](docs/plan/working-plan.md).
 
-So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which runs the data hub's Go program. The button sends an order to Restate, and the hub checks the stock, splits the order into batches and jobs, and sends the first mix job to Line 1's mixer. Restate also hands each machine message to the hub to record in the graph, so the page shows what the machines are doing. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda and Restate are reachable only through an SSH tunnel. Nothing reacts to a machine's new state yet, so an order goes no further than that first job.
+So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which runs the data hub's Go program. The button sends an order to Restate, and the hub checks the stock, splits the order into batches and jobs, and sends the first mix job to Line 1's mixer. Restate also hands each machine message to the hub to record in the graph, so the page shows what the machines are doing. As jobs finish, the hub records what they made and used and sends the next ones, until Line 1 has made the whole order. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda and Restate are reachable only through an SSH tunnel.
 
 ## Running it locally
 
@@ -64,7 +64,7 @@ kubectl -n factory port-forward svc/webapp 8081:80
 
 The page has three sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the order being made with its 10 batches, the orders waiting their turn, and finished and held orders) and the shop floor and logs (empty for now). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* sends a new order to Restate, as an outside ERP would, and the data hub adds it to the graph; nothing is ever cleared, as in a real factory. The button answers as soon as Restate has the order, so it can show up a moment later, or once the graph is back if it's down. The graph needs loading first (step 4 above), and Restate installed and set up (see [Restate and the data hub](#restate-and-the-data-hub)).
 
-The order being made is the running one, or else the oldest waiting one; with neither, the page shows the last one finished. At most 4 orders can be unfinished, one being made and 3 waiting. Past that the button answers `409`, *queue full*, and sends nothing. Held orders don't count. The web app does the counting, so an order sent to Restate directly isn't limited, and several presses in the same moment can each get in. Nothing finishes an order yet, so after 4 orders the button stays refused until you run `scripts/graph-reset.sh`.
+The order being made is the running one, or else the oldest waiting one; with neither, the page shows the last one finished. At most 4 orders can be unfinished, one being made and 3 waiting. Past that the button answers `409`, *queue full*, and sends nothing. Held orders don't count. The web app does the counting, so an order sent to Restate directly isn't limited, and several presses in the same moment can each get in.
 
 The web app reads `DGRAPH_URL` and `RESTATE_URL` (the Dgraph and Restate services inside the cluster) and `PORT`. Its container is distroless: no shell, so `kubectl exec` into it fails by design. Run the Go tests with `go test -race ./...`.
 
@@ -129,6 +129,7 @@ Restate reads `machine-updates` and hands each message to the hub. The hub check
 1. Restate reads the message from Redpanda. The message key (the machine's ID) becomes the key of a Restate *virtual object*, which handles one message at a time for each key. So each machine's updates stay in order, and a stuck machine doesn't hold up the others.
 2. Restate calls the hub's `Equipment/Update` handler.
 3. The handler reads the graph, then writes it. Restate records each of the two as a step, so a retry carries on from the last step that finished.
+4. If the new values match a rule for the machine's type (it started *running*, or is *done*), the handler sends the matching call to `Machine`, which records the job and, once it's done, picks the next one.
 
 ### Running them on kind
 
@@ -210,7 +211,7 @@ The handler then asks for the mixer's next job, by calling `Machine/mixer-1/Star
 3. `send`: ask the machine to run it.
 4. `clear`: only if the machine is busy, undo the claim. The job stays waiting.
 
-Nothing marks a job completed yet, so only the first order's first mix job is sent, and later orders wait. A graph reset starts over.
+From there each machine message moves the order on. A *running* one marks the job as running. A *done* one records the job's lots and takes ingredients off stock, then asks for the next jobs. After the last batch is baked the order is completed, and the oldest waiting one starts.
 
 You can be the ERP yourself. Forward Restate's request port in a separate terminal:
 

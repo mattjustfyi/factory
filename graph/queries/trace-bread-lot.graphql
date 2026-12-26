@@ -1,0 +1,34 @@
+# Trace a bread lot back to what it was made from. Each "Produced" actual leads
+# to the job that made a lot, and that job's "Consumed" actuals to the lots it
+# used: the bread's dough, then that dough's flour, water and yeast.
+#
+# This picks one bread lot. To pick another, raise offset.
+query TraceBreadLot {
+  queryMaterialDefinition(filter: {id: {eq: "bread"}}) {
+    lots(first: 1, offset: 0, order: {asc: id}) {
+      id
+      materialActuals(filter: {materialUse: {eq: Produced}}) {
+        jobResponse {
+          jobOrder { id equipment { label } }
+          materialActuals(filter: {materialUse: {eq: Consumed}}) {
+            quantity
+            unitOfMeasure
+            materialLot {
+              id
+              materialActuals(filter: {materialUse: {eq: Produced}}) {
+                jobResponse {
+                  jobOrder { id equipment { label } }
+                  materialActuals(filter: {materialUse: {eq: Consumed}}) {
+                    quantity
+                    unitOfMeasure
+                    materialLot { id }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
