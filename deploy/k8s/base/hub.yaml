@@ -38,7 +38,7 @@ spec:
           # workflow's pin job opens a PR to update both, by matching this
           # line (scripts/pin-images.sh), so keep its shape. kind swaps in a
           # locally built image (../local/kustomization.yaml).
-          image: ghcr.io/mattjustfyi/factory-hub:1.0.14@sha256:cda8416743150598888b0fba87891c32f826956210d2f789f56b5055c3de0c67
+          image: ghcr.io/mattjustfyi/factory-hub:1.0.33@sha256:d4a7aa3d7defaedb9f30b669a88ae2decce6bc6ca373c3775e8df648e1ad22dd
           imagePullPolicy: IfNotPresent
           ports:
             - name: restate
