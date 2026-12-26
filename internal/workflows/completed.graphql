@@ -1,0 +1,14 @@
+# Marks a job as completed on a machine. Its order is running by now, even if
+# the "running" message was lost.
+mutation MarkCompleted($equipment: String!, $jobOrder: String!, $order: String!) {
+  updateJobOrder(
+    input: { filter: { id: { eq: $jobOrder } }, set: { dispatchStatus: Completed, equipment: { id: $equipment } } }
+  ) {
+    numUids
+  }
+  updateOperationsRequest(
+    input: { filter: { and: [{ id: { eq: $order } }, { requestState: { eq: Waiting } }] }, set: { requestState: Running } }
+  ) {
+    numUids
+  }
+}

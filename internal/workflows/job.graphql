@@ -1,0 +1,50 @@
+# What the job handlers need to know: the machine's type and its line's
+# machines, the job, the lots it can use, and which type of machine bakes.
+query ReadJob($equipment: String!, $jobOrder: String!, $bake: String!) {
+  machine: getEquipment(id: $equipment) {
+    equipmentClass {
+      id
+    }
+    parent {
+      children {
+        id
+        equipmentClass {
+          id
+        }
+      }
+    }
+  }
+  bake: getWorkMaster(id: $bake) {
+    equipmentClass {
+      id
+    }
+  }
+  job: getJobOrder(id: $jobOrder) {
+    dispatchStatus
+    quantity
+    workRequest {
+      id
+      operationsRequest {
+        id
+      }
+    }
+    workMaster {
+      equipmentClass {
+        id
+      }
+      materialSpecifications {
+        materialUse
+        quantity
+        unitOfMeasure
+        materialDefinition {
+          id
+          lots(filter: { status: { eq: Available } }) {
+            id
+            quantity
+            unitOfMeasure
+          }
+        }
+      }
+    }
+  }
+}

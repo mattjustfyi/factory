@@ -1,0 +1,7 @@
+# Writes a finished job's lots: the new amount left in each lot it used, and the
+# lot it made. The amounts are final, not changes, so writing twice is harmless.
+mutation WriteLots($lots: [AddMaterialLotInput!]!) {
+  addMaterialLot(input: $lots, upsert: true) {
+    numUids
+  }
+}
