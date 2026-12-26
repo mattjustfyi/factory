@@ -24,6 +24,8 @@ RESTATE=(kubectl ${CTX[@]+"${CTX[@]}"} -n factory exec statefulset/restate -- re
 
 # --force replaces the handlers registered at this address. Calls in progress
 # carry on with the new code, which is fine while handlers finish in moments.
+# In practice each version would have its own address, and the old one would run
+# beside the new one until it has no calls left.
 "${RESTATE[@]}" deployments register http://hub:9080 --force --yes
 
 if "${RESTATE[@]}" kafka-clusters describe redpanda >/dev/null 2>&1; then
