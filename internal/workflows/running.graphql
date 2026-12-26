@@ -1,0 +1,17 @@
+# Marks a job as running on a machine, and its order with it. Both only move on
+# from Waiting, so a late "running" can't undo a completed job.
+mutation MarkRunning($equipment: String!, $jobOrder: String!, $order: String!) {
+  updateJobOrder(
+    input: {
+      filter: { and: [{ id: { eq: $jobOrder } }, { dispatchStatus: { eq: Waiting } }] }
+      set: { dispatchStatus: Running, equipment: { id: $equipment } }
+    }
+  ) {
+    numUids
+  }
+  updateOperationsRequest(
+    input: { filter: { and: [{ id: { eq: $order } }, { requestState: { eq: Waiting } }] }, set: { requestState: Running } }
+  ) {
+    numUids
+  }
+}

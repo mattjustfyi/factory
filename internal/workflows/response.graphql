@@ -1,0 +1,7 @@
+# Writes what a job did. Its ID comes from the job's, and an upsert only sets
+# the fields given, so the end of a job keeps the start time.
+mutation WriteResponse($response: AddJobResponseInput!) {
+  addJobResponse(input: [$response], upsert: true) {
+    numUids
+  }
+}

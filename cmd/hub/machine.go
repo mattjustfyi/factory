@@ -7,6 +7,7 @@ import (
 	restate "github.com/restatedev/sdk-go"
 
 	"github.com/mattjustfyi/factory/internal/dispatch"
+	"github.com/mattjustfyi/factory/internal/isa95"
 	"github.com/mattjustfyi/factory/internal/workflows"
 )
 
@@ -60,6 +61,91 @@ func (m *Machine) StartNext(ctx restate.ObjectContext) error {
 	return restate.RunVoid(ctx, func(rc restate.RunContext) error {
 		return m.service.Clear(rc, job)
 	}, restate.WithName("clear"))
+}
+
+// JobRunning records that the machine has started a job. A rule will send it;
+// the machine ID is the key, whatever the event says.
+func (m *Machine) JobRunning(ctx restate.ObjectContext, e isa95.Event) error {
+	e.Equipment = restate.Key(ctx)
+	skip, err := restate.Run(ctx, func(rc restate.RunContext) (string, error) {
+		return m.service.Running(rc, e)
+	}, restate.WithName("running"))
+	if err != nil {
+		return err
+	}
+	if skip != "" {
+		ctx.Log().Warn("running job not recorded", "equipment", e.Equipment, "jobOrder", e.JobOrder, "reason", skip)
+	}
+	return nil
+}
+
+// MixerDone records a finished mix job, then asks for the next job for the
+// mixer, and for its line's oven, which may have been waiting for this dough.
+func (m *Machine) MixerDone(ctx restate.ObjectContext, e isa95.Event) error {
+	done, err := m.finish(ctx, e)
+	if err != nil {
+		return err
+	}
+	startNext(ctx, restate.Key(ctx))
+	if done.Oven != "" {
+		startNext(ctx, done.Oven)
+	}
+	return nil
+}
+
+// OvenDone records a finished bake job, then asks for the oven's next one.
+func (m *Machine) OvenDone(ctx restate.ObjectContext, e isa95.Event) error {
+	if _, err := m.finish(ctx, e); err != nil {
+		return err
+	}
+	startNext(ctx, restate.Key(ctx))
+	return nil
+}
+
+// startNext is a one-way send, so no machine waits for another.
+func startNext(ctx restate.ObjectContext, equipment string) {
+	restate.ObjectSend(ctx, "Machine", equipment, "StartNext").Send(restate.Void{})
+}
+
+// finish records what a done job did: its lots, then its response, then the job
+// as completed, each a recorded step. Dgraph doesn't undo one write when a
+// later one fails, so each is safe to make again, and the amounts come from the
+// recorded read.
+func (m *Machine) finish(ctx restate.ObjectContext, e isa95.Event) (workflows.Finished, error) {
+	e.Equipment = restate.Key(ctx)
+	done, err := restate.Run(ctx, func(rc restate.RunContext) (workflows.Finished, error) {
+		return m.service.ReadFinished(rc, e)
+	}, restate.WithName("read"))
+	if err != nil {
+		return done, err
+	}
+	if done.Skip != "" {
+		ctx.Log().Warn("finished job not recorded", "equipment", e.Equipment, "jobOrder", e.JobOrder, "reason", done.Skip)
+		return done, nil
+	}
+	if len(done.Shortages) > 0 {
+		ctx.Log().Warn("stock ran short", "jobOrder", e.JobOrder, "shortages", done.Shortages)
+	}
+	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
+		return m.service.WriteLots(rc, done)
+	}, restate.WithName("lots"))
+	if err != nil {
+		return done, err
+	}
+	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
+		return m.service.WriteResponse(rc, e, done)
+	}, restate.WithName("response"))
+	if err != nil {
+		return done, err
+	}
+	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
+		return m.service.MarkCompleted(rc, e, done)
+	}, restate.WithName("completed"))
+	if err != nil {
+		return done, err
+	}
+	ctx.Log().Info("job recorded", "equipment", e.Equipment, "jobOrder", e.JobOrder)
+	return done, nil
 }
 
 // send reports whether the machine took the job. A busy machine isn't an
