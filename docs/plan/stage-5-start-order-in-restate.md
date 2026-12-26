@@ -132,7 +132,7 @@ The hub track is the longest, so it sets the pace. If steps run in parallel:
    - The rate limit let 10 orders through, then answered 429. The page kept loading.
    - A throwaway pod couldn't connect to Restate, the simulators or the hub. From outside, the firewall allows only 22, 80 and 443. Testing whether a port opens can mislead: on some VPNs every port appears to, so check what answers.
    - The server used about 2.7 GiB: Redpanda 330 MiB, Dgraph 240 MiB, Restate 220 MiB.
-8. **Docs.** README sections and the layout table.
+8. ✅ **Docs.** README sections and the layout table.
 
 ## What you'll try yourself
 
