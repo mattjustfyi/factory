@@ -206,7 +206,7 @@ Detailed plan: [stage-5-start-order-in-restate.md](stage-5-start-order-in-restat
 
 Detailed plan: [stage-6-one-line-runs-an-order.md](stage-6-one-line-runs-an-order.md)
 
-- A rule list for each machine type, checked on every machine update. Rules compare each reading's old and new value, and count a new job as a change even if the state is the same: if a *running* message is lost, the machine goes from *done* to *done* on the next job, and a rule watching only the state would miss it and stop the line.
+- ✅ A rule list for each machine type, checked on every machine update. Rules compare each reading's old and new value, and count a new job as a change even if the state is the same: if a *running* message is lost, the machine goes from *done* to *done* on the next job, and a rule watching only the state would miss it and stop the line.
 - A rule for a machine starting to run, which marks its job as running. Without it, a batch on the page would jump from *waiting* to *mixed*.
 - The mixer done and oven done workflows: record what the job did, make its lot and take ingredients off stock.
 - ✅ Start what's next. It has no separate queue to read: it asks the graph for the current order's first waiting job that hasn't been sent, in batch order, and for an oven only one whose batch is mixed.

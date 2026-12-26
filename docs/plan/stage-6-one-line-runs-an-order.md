@@ -157,7 +157,7 @@ Steps 1, 2, 5 and 6 can start together, because they touch different files. Step
 - **Only the jobs track uses the kind cluster** until step 7. The rules and page tracks are checked with Go tests. The deploy track needs a Restate to try its script on, so give it a throwaway one in Docker.
 - **Leave the image pin PR until step 9.** Until step 7, orders never finish, so the button would refuse everything after the fourth.
 
-1. **The rule list.** The table, and matching each update's old and new values against it. `Equipment/Update` only logs what matched for now. Tests: *running*, *done*, a repeat (no match), and *done* to *done* with a new job (match).
+1. ✅ **The rule list.** The table, and matching each update's old and new values against it. `Equipment/Update` only logs what matched for now. Tests: *running*, *done*, a repeat (no match), and *done* to *done* with a new job (match).
 2. ✅ **Start what's next.** The `Machine` object, with claiming and sending moved out of start order. Check first, against a real Dgraph, that one update can say "only if this job has no machine yet": its docs suggest it but don't show it. Tests: machine free, machine with a job, busy (claim cleared), a bake job whose dough isn't ready, two orders waiting, a held order, nothing to do.
 3. **Record a finished job.** Job running, mixer done and oven done, each asking for the next jobs the diagram shows. Tests: a normal job, the same message twice, *done* without *running*, *running* after *done*, an unknown job, and stock running out partway.
 4. **Complete order.** Tests: a batch still going, the last batch, already complete, and the next order starting.

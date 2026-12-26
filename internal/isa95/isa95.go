@@ -1,6 +1,7 @@
 // Package isa95 is the mini ISA-95 service: it takes a machine's update,
-// checks it against the factory in the graph and sets the machine's readings.
-// Nothing in it is specific to one type of machine.
+// checks it against the factory in the graph, sets the machine's readings and
+// says which rule the update sets off. Only the rule table is specific to a
+// type of machine.
 //
 // Reading and writing are separate calls, so the caller can record each one:
 // a write that is tried again still knows the values from before it.
@@ -40,6 +41,7 @@ var _ Querier = (*graph.Client)(nil)
 type Changes struct {
 	Equipment string    `json:"equipment"`
 	Readings  []Reading `json:"readings"`
+	Match     *Match    `json:"match,omitempty"` // nil if no rule matched
 }
 
 // Reading is one reading's value before and after an update. They are equal
@@ -73,6 +75,7 @@ func resolve(u messages.Update) (equipment string, readings map[string]string) {
 type readData struct {
 	Equipment *struct {
 		EquipmentClass *struct {
+			ID         string `json:"id"`
 			Properties []struct {
 				ID    string `json:"id"`
 				Label string `json:"label"`
@@ -91,9 +94,10 @@ type readData struct {
 	} `json:"jobOrder"`
 }
 
-// Read checks u against the graph and returns what it would change, writing
-// nothing. An unknown machine or reading is an ErrBadUpdate. A job the graph
-// doesn't know is only logged: the machine really is running it.
+// Read checks u against the graph and returns what it would change and the rule
+// it sets off, writing nothing. An unknown machine or reading is an
+// ErrBadUpdate. A job the graph doesn't know is only logged: the machine
+// really is running it.
 func (s *Service) Read(ctx context.Context, u messages.Update) (Changes, error) {
 	if err := u.Validate(); err != nil {
 		return Changes{}, fmt.Errorf("%w: %w", ErrBadUpdate, err)
@@ -113,8 +117,9 @@ func (s *Service) Read(ctx context.Context, u messages.Update) (Changes, error) 
 
 	// The readings this type of machine has, by name, and this machine's
 	// current values, by class property.
-	classIDs := map[string]string{}
+	class, classIDs := "", map[string]string{}
 	if machine.EquipmentClass != nil {
+		class = machine.EquipmentClass.ID
 		for _, p := range machine.EquipmentClass.Properties {
 			classIDs[p.Label] = p.ID
 		}
@@ -124,7 +129,13 @@ func (s *Service) Read(ctx context.Context, u messages.Update) (Changes, error) 
 		current[p.ClassProperty.ID] = Reading{PropertyID: p.ID, Old: p.Value}
 	}
 
+	before := map[string]string{}
+	for name, classID := range classIDs {
+		before[name] = current[classID].Old
+	}
+
 	changes := Changes{Equipment: equipment}
+	changes.Match = match(class, Event{Equipment: equipment, Time: u.Time}, before, readings)
 	for _, name := range slices.Sorted(maps.Keys(readings)) {
 		classID, ok := classIDs[name]
 		if !ok {
