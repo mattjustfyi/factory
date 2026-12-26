@@ -1,0 +1,8 @@
+# Marks an order as completed. A held order stays held.
+mutation MarkOrderCompleted($order: String!) {
+  updateOperationsRequest(
+    input: { filter: { and: [{ id: { eq: $order } }, { requestState: { in: [Waiting, Running] } }] }, set: { requestState: Completed } }
+  ) {
+    numUids
+  }
+}

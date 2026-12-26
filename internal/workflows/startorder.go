@@ -2,6 +2,7 @@
 // there's enough stock for an order and splits it into batches and jobs. Start
 // what's next picks and claims a machine's next job, which the caller sends.
 // Running and the Finished steps record what a machine says about its job.
+// Complete order marks an order done once all its jobs are.
 // Nothing in it knows about Restate, which calls it.
 //
 // Each step is a separate call, so the caller can record each one: a write

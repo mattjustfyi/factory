@@ -64,6 +64,35 @@ func (o *Order) Start(ctx restate.ObjectContext, req StartRequest) error {
 	return nil
 }
 
+// Complete marks the order completed once every batch is done, then asks the
+// mixer for the next order's first job. The oven asks for this after each batch
+// it bakes.
+func (o *Order) Complete(ctx restate.ObjectContext) error {
+	id := restate.Key(ctx)
+	done, err := restate.Run(ctx, func(rc restate.RunContext) (workflows.Completion, error) {
+		return o.service.ReadCompletion(rc, id)
+	}, restate.WithName("read"))
+	if err != nil {
+		return err
+	}
+	if done.Skip != "" {
+		ctx.Log().Info("order not completed", "order", id, "reason", done.Skip)
+		return nil
+	}
+	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
+		return o.service.CompleteOrder(rc, id)
+	}, restate.WithName("completed"))
+	if err != nil {
+		return err
+	}
+	// Where an ERP would hear that the order is made.
+	ctx.Log().Info(done.Label+" done", "order", id)
+	for _, mixer := range done.Mixers {
+		startNext(ctx, mixer)
+	}
+	return nil
+}
+
 // read makes an order that can never be started a terminal error, so Restate
 // gives up on it. Any other error is left for Restate to retry.
 func (o *Order) read(ctx context.Context, id string, req StartRequest) (workflows.Order, error) {
