@@ -31,6 +31,8 @@ Sources: [Software Toolbox](https://softwaretoolbox.com/resources/what-is-purdue
 - **Levels describe jobs, not products.** Sources disagree on the edges: [ISA's own page](https://www.isa.org/standards-and-publications/isa-standards/isa-95-standard) puts PLCs at level 2 and SCADA at level 3, one higher than most.
 - **Level 4 shouldn't talk directly to levels 0–2** ([NIST](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-82r3.pdf), 5.2.3.1). Traffic between business and plant networks often has to stop in a buffer zone, nicknamed level 3.5.
 
+**Specialist systems** often sit alongside: LIMS (lab results), QMS (quality), CMMS (maintenance), WMS (warehouse) and PLM (product design).
+
 ### PackML
 
 PackML is a standard set of machine states and tag names, from ISA-TR88.00.02. It began in packaging. Machines that use it report the same state numbers, whoever built them. The ones that matter here:
@@ -43,8 +45,6 @@ PackML is a standard set of machine states and tag names, from ISA-TR88.00.02. I
 
 - **Use 4 for idle.** The OPC spec follows the standard. In it, 1 means Clearing. The simulator's list, last changed in October 2024, looks like a mistake *(inferred)*.
 - **Tag names:** the simulator reports the state as a number in `Status/StateCurrent` and takes `Command/Start` ([README](https://github.com/libremfg/PackML-MQTT-Simulator#readme)). We found no tag there for a text job ID.
-
-**Specialist systems** often sit alongside: LIMS (lab results), QMS (quality), CMMS (maintenance), WMS (warehouse) and PLM (product design).
 
 ## The ERP handoff
 
