@@ -1,0 +1,8 @@
+# Which machine has a job, to tell an earlier try's claim from another's.
+query ClaimedJobOrder($jobOrder: String!) {
+  getJobOrder(id: $jobOrder) {
+    equipment {
+      id
+    }
+  }
+}

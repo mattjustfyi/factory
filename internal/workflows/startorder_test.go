@@ -22,18 +22,12 @@ type fakeGraph struct {
 	readErr     error
 	writeErr    error
 	noMixer     bool
-	noJob       bool
 	reads       int
-	// claims is each job's machine.
-	claims map[string]string
-	orders []map[string]any
+	orders      []map[string]any
 }
 
 func newFakeGraph() *fakeGraph {
-	return &fakeGraph{
-		stock:  map[string]float64{"flour": 500000, "water": 350000, "yeast": 10000},
-		claims: map[string]string{},
-	}
+	return &fakeGraph{stock: map[string]float64{"flour": 500000, "water": 350000, "yeast": 10000}}
 }
 
 func (f *fakeGraph) Do(_ context.Context, query string, vars map[string]any, out any) error {
@@ -43,22 +37,6 @@ func (f *fakeGraph) Do(_ context.Context, query string, vars map[string]any, out
 		}
 		f.orders = append(f.orders, vars["order"].(map[string]any))
 		return nil
-	}
-
-	if query == claimMutation || query == clearMutation {
-		if f.writeErr != nil {
-			return f.writeErr
-		}
-		if f.noJob {
-			return json.Unmarshal([]byte(`{"updateJobOrder":{"numUids":0}}`), out)
-		}
-		job := vars["jobOrder"].(string)
-		if query == claimMutation {
-			f.claims[job] = vars["equipment"].(string)
-		} else if f.claims[job] == vars["equipment"] {
-			delete(f.claims, job)
-		}
-		return json.Unmarshal([]byte(`{"updateJobOrder":{"numUids":1}}`), out)
 	}
 
 	f.reads++
@@ -245,29 +223,10 @@ func TestOrderAlreadyWritten(t *testing.T) {
 	}
 }
 
-func TestClaim(t *testing.T) {
-	g := newFakeGraph()
-	o, err := start(g, 1000)
+func TestMixer(t *testing.T) {
+	o, err := start(newFakeGraph(), 1000)
 	if err != nil || o.Mixer != "mixer-1" {
-		t.Fatalf("start = %+v, %v, want mixer-1", o, err)
-	}
-	// The claimed job must be one the order was written with.
-	written := batches(g.orders[0])[0]["jobOrders"].([]map[string]any)[0]["id"]
-	if o.FirstMixJob() != written {
-		t.Errorf("first mix job = %q, wrote %q", o.FirstMixJob(), written)
-	}
-
-	s := New(g)
-	if err := s.Claim(context.Background(), o); err != nil || g.claims["order-1-batch-01-mix"] != "mixer-1" {
-		t.Errorf("claim: %v, claims = %v", err, g.claims)
-	}
-	if err := s.Clear(context.Background(), o); err != nil || len(g.claims) != 0 {
-		t.Errorf("clear: %v, claims = %v", err, g.claims)
-	}
-
-	g.noJob = true
-	if err := s.Claim(context.Background(), o); err == nil {
-		t.Error("claiming a job that isn't there: no error")
+		t.Errorf("start = %+v, %v, want mixer-1", o, err)
 	}
 }
 
