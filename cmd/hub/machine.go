@@ -93,12 +93,18 @@ func (m *Machine) MixerDone(ctx restate.ObjectContext, e isa95.Event) error {
 	return nil
 }
 
-// OvenDone records a finished bake job, then asks for the oven's next one.
+// OvenDone records a finished bake job, then asks for the oven's next one, and
+// for the order to be completed if that was its last batch.
 func (m *Machine) OvenDone(ctx restate.ObjectContext, e isa95.Event) error {
-	if _, err := m.finish(ctx, e); err != nil {
+	done, err := m.finish(ctx, e)
+	if err != nil {
 		return err
 	}
 	startNext(ctx, restate.Key(ctx))
+	// Empty if there was nothing to record.
+	if done.Order != "" {
+		restate.ObjectSend(ctx, "Order", done.Order, "Complete").Send(restate.Void{})
+	}
 	return nil
 }
 

@@ -1,0 +1,19 @@
+# What complete order needs to know: how far the order has got, and each batch's
+# jobs, with the machine that ran them.
+query ReadCompletion($order: String!) {
+  order: getOperationsRequest(id: $order) {
+    label
+    requestState
+    workRequests {
+      jobOrders {
+        dispatchStatus
+        workMaster {
+          id
+        }
+        equipment {
+          id
+        }
+      }
+    }
+  }
+}
