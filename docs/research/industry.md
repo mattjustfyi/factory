@@ -2,7 +2,7 @@
 
 How factories work in general, limited to what helps us understand Rhize and build this demo. Rhize itself is in [rhize.md](rhize.md), and the ISA-95 data model is in [isa-95.md](isa-95.md).
 
-Checked 22 December 2026, and [Governance](#governance) on 23 December. *(inferred)* marks our own reading. *(vendor)* marks a claim from a company selling something related. The eCFR pages block automated checks, so their text was read through eCFR's API instead.
+Checked 22 December 2026, [Governance](#governance) on 23 December and [PackML](#packml) on 26 December. *(inferred)* marks our own reading. *(vendor)* marks a claim from a company selling something related. The eCFR pages block automated checks, so their text was read through eCFR's API instead.
 
 ## In short
 
@@ -30,6 +30,19 @@ Sources: [Software Toolbox](https://softwaretoolbox.com/resources/what-is-purdue
 - **DCS** does the job of SCADA and PLCs together, for one site. It's common in refineries, chemicals and pharma ([NIST](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-82r3.pdf), 2.3).
 - **Levels describe jobs, not products.** Sources disagree on the edges: [ISA's own page](https://www.isa.org/standards-and-publications/isa-standards/isa-95-standard) puts PLCs at level 2 and SCADA at level 3, one higher than most.
 - **Level 4 shouldn't talk directly to levels 0–2** ([NIST](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-82r3.pdf), 5.2.3.1). Traffic between business and plant networks often has to stop in a buffer zone, nicknamed level 3.5.
+
+### PackML
+
+PackML is a standard set of machine states and tag names, from ISA-TR88.00.02. It began in packaging. Machines that use it report the same state numbers, whoever built them. The ones that matter here:
+
+| State | Meaning | [OPC's PackML spec](https://reference.opcfoundation.org/specs/OPC-30050/full) (table B.1) | [Rhize's simulator](https://github.com/libremfg/PackML-MQTT-Simulator/blob/master/src/packml-model.js) |
+| --- | --- | --- | --- |
+| **Idle** | Ready, waiting to start | 4 | 1 |
+| **Execute** | Running | 6 | 6 |
+| **Complete** | Finished | 17 | 17 |
+
+- **Use 4 for idle.** The OPC spec follows the standard. In it, 1 means Clearing. The simulator's list, last changed in October 2024, looks like a mistake *(inferred)*.
+- **Tag names:** the simulator reports the state as a number in `Status/StateCurrent` and takes `Command/Start` ([README](https://github.com/libremfg/PackML-MQTT-Simulator#readme)). We found no tag there for a text job ID.
 
 **Specialist systems** often sit alongside: LIMS (lab results), QMS (quality), CMMS (maintenance), WMS (warehouse) and PLM (product design).
 

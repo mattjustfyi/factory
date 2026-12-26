@@ -65,7 +65,7 @@ By-products, co-products, yield and samples have values too.
 **Genealogy** (which lots went into which) can be recorded two ways:
 
 - **Through jobs:** a job response's material actuals list the lots it consumed and produced.
-- **Directly:** a lot is "assembled from" other lots. Rhize's genealogy queries use this link, `isAssembledFromMaterialLot`.
+- **Directly:** a lot is "assembled from" other lots. Rhize's [genealogy guide](https://docs.rhize.com/use-cases/genealogy/), which uses a baking example, follows this link: `isAssembledFromMaterialLot` goes back to the ingredients. The database fills in the opposite link, `isComponentOfMaterialLot`, which goes forward to what a lot ended up in. The guide's quick template for the forward direction uses the backward link, but its worked example uses `isComponentOfMaterialLot`, which is almost certainly right *(inferred: it matches the guide's own definitions)*.
 
 **Here:** we record it through jobs only.
 
