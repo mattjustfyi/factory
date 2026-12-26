@@ -1,7 +1,7 @@
-// Package workflows holds the data hub's order workflows. For now that is
-// start order: it checks there's enough stock for an order, splits it into
-// batches and jobs, and claims the first mix job for Line 1's mixer. The caller
-// sends the job. Nothing in it knows about Restate, which calls it.
+// Package workflows holds the data hub's order workflows. Start order checks
+// there's enough stock for an order and splits it into batches and jobs. Start
+// what's next picks and claims a machine's next job, which the caller sends.
+// Nothing in it knows about Restate, which calls it.
 //
 // Each step is a separate call, so the caller can record each one: a write
 // that is tried again still has the answer the stock check gave.
@@ -26,12 +26,6 @@ var readQuery string
 
 //go:embed write.graphql
 var writeMutation string
-
-//go:embed claim.graphql
-var claimMutation string
-
-//go:embed clear.graphql
-var clearMutation string
 
 // An order is split into batches of 100 loaves, with any remainder in the
 // last one.
@@ -81,9 +75,6 @@ type Order struct {
 	// Mixer is the machine the order's mix jobs run on.
 	Mixer string `json:"mixer,omitempty"`
 }
-
-// FirstMixJob is the ID of the first batch's mix job.
-func (o Order) FirstMixJob() string { return batchID(o.ID, 1) + mixSuffix }
 
 // Held reports whether the order is waiting for materials.
 func (o Order) Held() bool { return len(o.Shortages) > 0 }
@@ -215,35 +206,6 @@ func (s *Service) Write(ctx context.Context, o Order) error {
 	}
 	if err != nil {
 		return fmt.Errorf("start order: write %s: %w", o.ID, err)
-	}
-	return nil
-}
-
-// Claim sets the first mix job's machine to the mixer, before the job is sent,
-// so a job that's been sent but not yet reported as running isn't sent again.
-func (s *Service) Claim(ctx context.Context, o Order) error {
-	return s.setClaim(ctx, claimMutation, o)
-}
-
-// Clear undoes Claim, for a job the mixer didn't take.
-func (s *Service) Clear(ctx context.Context, o Order) error {
-	return s.setClaim(ctx, clearMutation, o)
-}
-
-func (s *Service) setClaim(ctx context.Context, mutation string, o Order) error {
-	job := o.FirstMixJob()
-	var out struct {
-		UpdateJobOrder struct {
-			NumUids int `json:"numUids"`
-		} `json:"updateJobOrder"`
-	}
-	vars := map[string]any{"jobOrder": job, "equipment": o.Mixer}
-	if err := s.graph.Do(ctx, mutation, vars, &out); err != nil {
-		return fmt.Errorf("start order: claim on %s: %w", job, err)
-	}
-	// Dgraph doesn't call an update that matched nothing an error.
-	if out.UpdateJobOrder.NumUids == 0 {
-		return fmt.Errorf("start order: claim on %s: the job isn't in the graph", job)
 	}
 	return nil
 }

@@ -200,9 +200,15 @@ The button sends the order to Restate, which calls the hub's `Order/Start` handl
 1. `received`: note the time, which is how the page knows the newest order.
 2. `read`: look up the recipe, the stock and Line 1's mixer. If the order is already in the graph, stop there.
 3. `write`: add the order with its batches of 100 loaves, each with a mix job and a bake job. If there isn't enough stock for the whole order, add it with no batches, shown as *waiting for materials*, and stop there. Nothing releases it yet.
-4. `claim`: set the first mix job's machine to Line 1's mixer, so it isn't sent twice.
-5. `send`: ask the mixer to run it.
-6. `clear`: only if the mixer is busy, undo the claim. The job stays waiting, and nothing picks it up yet.
+
+The handler then asks for the mixer's next job, by calling `Machine/mixer-1/StartNext`. `Machine` is a virtual object keyed by equipment ID, so each machine has one job picked at a time:
+
+1. `next`: find the first job this machine can do in the current order (the running one, or else the oldest waiting one). Stop if there's none, or if the machine already has a job that isn't completed.
+2. `claim`: set that job's machine, only if it has none, so it isn't sent twice.
+3. `send`: ask the machine to run it.
+4. `clear`: only if the machine is busy, undo the claim. The job stays waiting.
+
+Nothing marks a job completed yet, so only the first order's first mix job is sent, and later orders wait. A graph reset starts over.
 
 You can be the ERP yourself. Forward Restate's request port in a separate terminal:
 
@@ -506,9 +512,9 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `deploy/restate/` | Settings for Restate's Helm chart |
 | `cmd/webapp/` | The web app's `main.go` |
 | `cmd/machine-sim/` | The machine simulator's `main.go` |
-| `cmd/hub/` | The data hub's Go program: the server and the `Equipment` and `Order` handlers Restate calls |
+| `cmd/hub/` | The data hub's Go program: the server and the `Equipment`, `Order` and `Machine` handlers Restate calls |
 | `internal/isa95/` | The mini ISA-95 service: checks a machine's update and writes it to the graph |
-| `internal/workflows/` | Start order: the stock check, splitting into batches and jobs, and claiming the first mix job |
+| `internal/workflows/` | Start order (the stock check and splitting into batches and jobs) and start what's next (picking and claiming a machine's next job) |
 | `internal/dispatch/` | Sends a job to a machine |
 | `internal/sim/` | The simulator: its state, job timer and HTTP handlers |
 | `internal/messages/` | The machine update message type |
