@@ -9,6 +9,9 @@
 # Needs scripts/aws-kubeconfig.sh run once, scripts/aws-tunnel.sh open, and
 # cert-manager installed (see deploy/k8s/aws/cluster-issuer.yaml).
 #
+# Stops without deploying if a run in Restate is in progress (see
+# scripts/check-no-runs.sh).
+#
 # Usage: scripts/aws-deploy.sh [--staging]
 #   --staging  get the certificate from Let's Encrypt's staging server, which
 #              browsers don't trust but which has loose rate limits. Use it to
@@ -68,6 +71,8 @@ if ! kube get crd clusterissuers.cert-manager.io >/dev/null 2>&1; then
   echo "See deploy/k8s/aws/cluster-issuer.yaml for the install command." >&2
   exit 1
 fi
+
+KUBECONFIG="$KUBECONFIG_FILE" KUBE_CONTEXT=factory-aws "$ROOT/scripts/check-no-runs.sh"
 
 kubectl kustomize "$ROOT/deploy/k8s/aws" \
   | sed -e "s/factory\.example\.com/$FACTORY_DOMAIN/g" \
