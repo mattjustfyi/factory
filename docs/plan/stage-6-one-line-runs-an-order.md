@@ -30,18 +30,8 @@ Decided for this stage (Matt, 2026-12-26):
 
 - **Picking and finishing jobs is keyed by machine.** "Start what's next" means "find this machine's next job", and Restate runs it one at a time for each machine. Two orders arriving together both ask for Mixer 1's next job, so the second sees the first one's job and sends nothing. The working plan had keyed this by order, which would have let both run at once. Keying by line would also work, but a mixer that's down would then hold up its oven's reports. See [limits of the machine key](#limits-of-the-machine-key).
 - **The web app checks for "queue full", before sending the order.** It counts unfinished orders in the graph, so the button can say so straight away. The limit is there because the button is public, so it belongs with the button, like the rate limit. The hub's count would be exact, but by then the button has already said "sent". The catch: several presses in the same moment could each get in. If the graph is down the web app can't count, so it lets the order through, and the rate limit still applies.
-
-### Open: for Matt to decide
-
-The rest of this plan assumes the recommended options. Update it if you choose differently.
-
-1. **How do runs in progress survive a new version of the hub?** Read the data hub's guide to [managing old workflow versions](https://docs.rhize.com/latest/deploy/maintain/manage-workflow-versions/) first. The working plan asks us both to.
-   - **Replace the code in place, after a check (recommended).** A script stops the deploy if anything is unfinished in Restate. Our runs last moments, so waiting a few seconds is normally enough. Something could still start between the check and the new pod, so this lowers the risk rather than removing it. A broken run is ended by hand and its step started again.
-   - **One address per version, by hand.** Each hub version gets its own Deployment and Service, and the old one stays until its runs finish. This is how Rhize has done it since 4.6.1. It removes the risk, but it's more files to manage on every deploy.
-   - **The [Restate operator](https://github.com/restatedev/restate-operator)** (v3.4.2, checked 2026-12-26) does the same automatically. It's another program in the cluster, with permission to create Deployments and Services. We'd first have to check it works with a Restate it didn't install.
-2. **What happens when a machine forgets its job?** A simulator that restarts mid-job never reports *done*. Before this stage that cost one job. Now it stops the line, the queue fills, and the public button stays refused until someone steps in. Stopping the AWS server mid-order does the same.
-   - **Do stage 11 (stall check) straight after this stage (recommended)**, and until then restart the job by hand with a documented command. Sending the same job again works, because the restarted simulator has forgotten it.
-   - **Keep the order of stages**, and rely on the command until stage 11.
+- **A new hub version replaces the old one in place, after a check.** A script stops the deploy if a run has started and not finished. Our runs last moments, so waiting a few seconds is normally enough. Something could still start between the check and the new pod, so this lowers the risk rather than removing it. A broken run is ended by hand and its step started again. See [what we'd do in practice](#deploying-the-hub-in-practice).
+- **The stall check comes straight after this stage**, as [stage 6b](working-plan.md#stage-6b-notice-a-stuck-machine-and-restart-it), instead of stage 11. A simulator that restarts mid-job never reports *done*. Before this stage that cost one job. Now it stops the line, the queue fills, and the public button is refused until someone steps in. Stopping the AWS server mid-order does the same. Until stage 6b, send the job again by hand: it works, because the restarted simulator has forgotten it.
 
 ## How it fits together
 
@@ -72,6 +62,16 @@ flowchart TB
 - **It doesn't notice a machine that took a job and never finished it.** The send worked, so nothing is retrying.
 
 **What a real factory might do** *(not researched; our own reasoning)*: separate choosing a job from delivering it. The data hub or MES might pick the job and record that in its database, then put it on a queue and move on. The control system would take it from there when the machine is ready, so a machine being down wouldn't hold up the hub. Stage 12 plans something like this. We haven't found [how Rhize sends a full job](../research/rhize.md#not-known), so check how real systems do it before planning that stage.
+
+## Deploying the hub in practice
+
+Replacing the code in place is a shortcut that suits this demo. **In practice, both versions would run side by side:** new runs start on the new version, and the old one stays up until none of its runs are left. Then it's removed.
+
+- Restate is built for this. Each version is registered at its own address, and a run [starts and ends on the same version](https://docs.restate.dev/services/versioning).
+- Rhize has worked this way [since 4.6.1](../research/rhize.md#hard-problems-in-this-design).
+- To do it here, each hub version would need its own Deployment and Service. The [Restate operator](https://github.com/restatedev/restate-operator) can manage that, though we haven't checked it works with a Restate it didn't install.
+
+It matters more the longer runs last. Ours take about a second, but one that waits for days would make "wait until nothing is running" impossible.
 
 ## What a rule sends
 
@@ -122,7 +122,7 @@ The rules and the machine handlers are built separately against this, so agree i
 | `cmd/hub/order.go` | `Start` asks for the mixer's next job instead of sending one itself. New `Complete` handler |
 | `internal/web/hub/`, `internal/web/static/` | The order being made, and the waiting orders |
 | `internal/web/erp/` | "Queue full" |
-| `scripts/` | The check before a deploy, if that option is chosen |
+| `scripts/` | The check before deploying the hub |
 | `graph/queries/` | An example query tracing a bread lot to its ingredients |
 | `README.md` | Following an order, restarting a stuck job, deploying the hub safely |
 
@@ -161,7 +161,7 @@ Steps 1, 2, 5 and 6 can start together, because they touch different files. Step
 3. **Record a finished job.** Job running, mixer done and oven done, each asking for the next jobs the diagram shows. Tests: a normal job, the same message twice, *done* without *running*, *running* after *done*, an unknown job, and stock running out partway.
 4. **Complete order.** Tests: a batch still going, the last batch, already complete, and the next order starting.
 5. **The page and the queue limit.** Show the order being made and those waiting, and refuse the button when 4 are unfinished. Tests: nothing running, one running with others waiting, full, held orders not counted, and the graph being down.
-6. **Safe hub deploys**, using the option chosen above. Prove it: hold a run in progress, try to deploy, and see that the run survives or the deploy is stopped.
+6. **Safe hub deploys.** A check that stops the deploy, on kind and on AWS, if a run has started and not finished, and lists what it found. Update the comment on `--force` in `restate-setup.sh`. Prove it: hold a run in progress, try to deploy, and see the deploy stopped. Let the run finish, and see the deploy go through.
 7. **Join up on kind.** `Equipment/Update` sends to `Machine`. Reset the graph, press the button once and watch 10 batches finish, in about a minute. Then place 4 orders, see the fifth refused, and watch the rest run in turn. Check the numbers: 1,000 loaves use 500 kg of flour, 350 kg of water and 10 kg of yeast, and make 10 dough lots and 10 bread lots. Trace one bread lot back.
 8. **Break it on purpose, on kind**, in the middle of an order each time. Afterwards the order must be complete, with every job run once and the stock right.
    - Dgraph down, then back.
@@ -171,7 +171,7 @@ Steps 1, 2, 5 and 6 can start together, because they touch different files. Step
    - The mixer down between jobs, then back. The oven's *done* should be recorded straight away.
    - A *running* message lost.
    - The mixer restarted during a job. This one is expected to stop the line; restart the job by hand.
-   - The hub deployed with changed steps.
+   - The hub deployed with changed steps while a run is in progress. The check should stop it.
 9. **On AWS.** Check nothing is in progress, reset the graph, pin the images, deploy, run `restate-setup.sh`, and repeat step 7's check on the public page. Check memory with `kubectl top`.
 10. **Docs.** README sections and the layout table.
 
@@ -196,7 +196,8 @@ Small, hands-on parts, each about 10–20 minutes:
 ## Out of scope for this stage
 
 - Line 2 (stage 10).
-- Noticing a stuck job automatically (stage 11).
+- Noticing a stuck job automatically, and a button to restart it (stage 6b).
+- Running two versions of the hub side by side.
 - Releasing a held order, and delivering more stock (later).
 - Showing the hub's activity on the page (stage 7).
 - Sending jobs through a topic (stage 12).

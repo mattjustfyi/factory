@@ -116,7 +116,7 @@ If a machine is busy, its next job just stays *waiting*: the queue of waiting wo
 - **One update at a time per order.** Both lines can finish batches at the same moment, so order-level updates go through a Restate virtual object keyed by order ID. Restate queues them so they never overlap.
 - **One job picked at a time per machine.** **Start what's next** runs in a virtual object keyed by equipment ID, so two orders or messages arriving together can't both send a machine a job. It was keyed by order at first, but two orders would then have run at once ([why, and its limits](stage-6-one-line-runs-an-order.md#limits-of-the-machine-key)).
 - **Safe to run twice.** Messages can arrive more than once, so every step checks before it acts (e.g. a mix job already marked done is left alone).
-- **Stall check.** A timer workflow looks for batches stuck in one state too long and flags them on the page. With no conductor, this is how you notice something got dropped.
+- **Stall check.** A timer looks for jobs that have been running too long and marks the machine as *stuck* on the page, with a button to restart the job (stage 6b). With no conductor, this is how you notice something got dropped.
 
 **Direction summary**
 
@@ -212,9 +212,23 @@ Detailed plan: [stage-6-one-line-runs-an-order.md](stage-6-one-line-runs-an-orde
 - Start what's next. It has no separate queue to read: it asks the graph for the current order's first waiting job that hasn't been sent, in batch order, and for an oven only one whose batch is mixed.
 - Complete order, which starts the next waiting order. The data hub holds a new order as waiting until the one before it is done.
 - At most 3 orders wait at once; past that the button is refused with "queue full". One line takes about a minute per order and the public button allows 10 a minute, so without a cap the queue could grow without end.
-- Decide how runs in progress survive a new version of the hub. If a workflow's code changes during a run, the run can stop matching the steps Restate recorded for it, and fail. **Read first,** both Matt and the AI implementor: Rhize's guide to [managing old workflow versions](https://docs.rhize.com/latest/deploy/maintain/manage-workflow-versions/).
+- Before a new version of the hub is deployed, check that no run is in progress, then replace the code. If a workflow's code changes during a run, the run can stop matching the steps Restate recorded for it, and fail. In practice both versions would run side by side until the old one has no runs left ([why we don't](stage-6-one-line-runs-an-order.md#deploying-the-hub-in-practice), and [Rhize's guide](https://docs.rhize.com/latest/deploy/maintain/manage-workflow-versions/)).
 - Reset the graph on AWS before this goes live: orders from earlier stages never finish, so they would fill the queue.
 - **Done when:** one press of the button takes an order from *waiting* to *completed* on Line 1 with nobody touching it, on kind and on AWS, and a second order waits its turn.
+
+### Stage 6b: notice a stuck machine and restart it
+
+Was stage 11. It moved here because, from stage 6, one job that never finishes stops the line, fills the queue and blocks the public button.
+
+- A timer in Restate notices when a job has been running far longer than it should, such as 30 seconds for a 5-second job.
+- The page marks the machine as *stuck*, with the job it was on. In a factory, workers would want to know there's a problem.
+- A *Restart job* button appears next to a stuck machine, in the shop floor section. It stands in for the workers getting the machine going again: the hub sends it the same job. Nothing restarts by itself, so a person always decides.
+- The button can be public. It shows only when a job is stuck, and a machine already running that job ignores the repeat.
+- **If only the *done* message was lost,** the simulator still remembers the job, so today it would accept the repeat and do nothing. It needs to report *done* again instead.
+- **If the machine is down,** the button can't help until it's back. The page says *not responding* instead. The check mustn't wait in that machine's own queue in Restate, or it would be stuck behind the send that's being retried.
+- The timer leaves calls scheduled for later in Restate. The check before a hub deploy should ignore those, since they haven't started.
+- **Simplified:** the job runs again as if nothing was wasted. Real workers might have to throw away half-mixed dough, but scrap is out of scope.
+- **Done when:** restarting Mixer 1 during a job shows it as stuck on the page, and pressing the button gets the order finished, on kind and on AWS.
 
 ## Later stages, rough list only
 
@@ -222,7 +236,7 @@ Detailed plan: [stage-6-one-line-runs-an-order.md](stage-6-one-line-runs-an-orde
 8. Who can press the buttons on the public site. Until then the page and its buttons are open to anyone with the link, with no limits, since the data is throwaway. Kept out of the earlier stages so it doesn't complicate them, and kept simple, since the data hub isn't multitenant: no per-visitor orders, rate limits or caps. Ideas from the [decision log](../decisions.md): a username and password for each employer; or, once someone starts an order, everyone waits for it to finish; or only the first person on the page can press buttons, everyone else gets a read-only view until that person leaves or goes idle (client-side only is fine). Options researched in [pull request #48](https://github.com/mattjustfyi/factory/pull/48).
 9. Live factory view on the page, replacing the polling list. A drawing laid out the ISA-95 way (site → Line 1 and Line 2 → mixer and oven), with each machine’s state and current batch beside it, and waiting and finished batches next to the order. The web app reads Dgraph’s change topic from stage 7 in the background and pushes each change to the open page (SSE), which updates the drawing straight away. Later: lines tracing lots from ingredients to dough to bread.
 10. Second line switched on, making sure two mixers can't claim the same batch or overwrite each other's stock amounts ([why](stage-6-one-line-runs-an-order.md#limits-of-the-machine-key)); virtual object per order; complete order made safe to run twice.
-11. Stall check timer workflow.
+11. *Moved:* the stall check is now [stage 6b](#stage-6b-notice-a-stuck-machine-and-restart-it). The number stays so the later ones keep theirs.
 12. Dispatch through a topic, to a control system like SCADA rather than to the machines directly. The topic is our own choice: we found no documented example of Rhize sending a full job, only of workflows writing values or calling methods through its agent, reached through Restate ([research](../research/rhize.md#not-known)). Compare the two when planning this stage. As planned now, workflows publish work directives to a Redpanda topic, and a SCADA-like simulator for each line consumes them and starts its machines. The SCADA-like simulator runs the jobs it's sent; the queue of waiting work stays in the data hub. It replaces workflows calling the machine simulators over HTTP. Add the SCADA-like simulators to Redpanda's network policy and let them reach the machine simulators, and remove the hub's access to the machine simulators once nothing calls them over HTTP.
 13. Data source bindings: machines report in their own tag names and values, and the graph says how to translate them. New graph types for data sources (a controller or server) and their tags, and a binding from each machine's reading to the tag it comes from, with an optional value conversion (codes like `3` → `running`, units, scaling). The mini ISA-95 service looks up the binding instead of trusting the incoming name. One simulator switches to raw tags (`MX2_STS = 3`) to prove it, and adding a new mixer with different tags needs only data, no code. Check first how Rhize handles value conversion, since it may expect clean values from SCADA.
 14. Observability: Prometheus and Grafana, mirroring Rhize.

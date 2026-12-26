@@ -152,7 +152,7 @@ Small, hands-on parts, each about 10–20 minutes:
 - **Orders pile up unfinished.** Before stage 6 goes live, reset the graph on AWS, or its queue will count every old order, including those from stage 2.
 - **Deploying the hub while an order is being retried can break that order.** Restate replays its recorded steps against the new code, and if the steps have changed [the run keeps failing](https://docs.restate.dev/services/versioning). Start order normally takes moments, so `--force` stays for now. Check nothing is in progress before deploying. Stage 6 settles this properly.
 - **A graph reset doesn't reset Restate** (found in step 6). For 24 hours, an order ID sent before the reset is still answered `PreviouslyAccepted` and writes nothing. Use a new ID when trying it by hand.
-- **A simulator forgets its latest job when it restarts**, so a repeat after that would run again. A machine that restarts mid-job also never reports done; stage 11's stall check is what notices.
+- **A simulator forgets its latest job when it restarts**, so a repeat after that would run again. A machine that restarts mid-job also never reports done; stage 6b's stall check is what notices.
 - **Retries last about an hour**, then Restate pauses the order until someone resumes it, as in stage 4.
 
 ## Out of scope for this stage
