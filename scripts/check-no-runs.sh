@@ -40,7 +40,10 @@ query="SELECT id, target, status FROM sys_invocation
   ORDER BY created_at"
 runs=$("${KUBECTL[@]}" exec statefulset/restate -- restate sql --json "$query") ||
   stop "Couldn't ask Restate about runs in progress."
-list=$(jq -r '.[] | "  \(.target)  \(.status)  \(.id)"' <<<"$runs") ||
+# No runs is "[]". Anything but one list, nothing at all included, stops the
+# deploy rather than passing for no runs.
+list=$(jq -rs 'if length == 1 and (.[0] | type) == "array" then .[0][] else error("not a list") end
+  | "  \(.target)  \(.status)  \(.id)"' <<<"$runs") ||
   stop "Couldn't read Restate's answer about runs in progress."
 
 if [ -n "$list" ]; then
