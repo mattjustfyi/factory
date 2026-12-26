@@ -211,7 +211,7 @@ Detailed plan: [stage-6-one-line-runs-an-order.md](stage-6-one-line-runs-an-orde
 - The mixer done and oven done workflows: record what the job did, make its lot and take ingredients off stock.
 - Start what's next. It has no separate queue to read: it asks the graph for the current order's first waiting job that hasn't been sent, in batch order, and for an oven only one whose batch is mixed.
 - Complete order, which starts the next waiting order. The data hub holds a new order as waiting until the one before it is done.
-- At most 3 orders wait at once; past that the button is refused with "queue full". One line takes about a minute per order and the public button allows 10 a minute, so without a cap the queue could grow without end.
+- ✅ At most 3 orders wait at once; past that the button is refused with "queue full". One line takes about a minute per order and the public button allows 10 a minute, so without a cap the queue could grow without end.
 - Before a new version of the hub is deployed, check that no run is in progress, then replace the code. If a workflow's code changes during a run, the run can stop matching the steps Restate recorded for it, and fail. In practice both versions would run side by side until the old one has no runs left ([why we don't](stage-6-one-line-runs-an-order.md#deploying-the-hub-in-practice), and [Rhize's guide](https://docs.rhize.com/latest/deploy/maintain/manage-workflow-versions/)).
 - Reset the graph on AWS before this goes live: orders from earlier stages never finish, so they would fill the queue.
 - **Done when:** one press of the button takes an order from *waiting* to *completed* on Line 1 with nobody touching it, on kind and on AWS, and a second order waits its turn.

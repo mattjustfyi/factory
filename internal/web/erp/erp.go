@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -20,6 +21,22 @@ import (
 // An order is 1,000 loaves.
 const orderLoaves = 1000
 
+// queueLimit is how many unfinished orders there can be: one being made and 3
+// waiting. Held orders don't count, or a shortage would block the button.
+const queueLimit = 4
+
+// countTimeout is how long the button waits for the graph before it sends the
+// order without counting.
+const countTimeout = 2 * time.Second
+
+//go:embed unfinished.graphql
+var unfinishedQuery string
+
+// Querier runs a GraphQL query. *graph.Client is one.
+type Querier interface {
+	Do(ctx context.Context, query string, vars map[string]any, out any) error
+}
+
 // tailChars are the characters of an order ID's random tail.
 const tailChars = "abcdefghijklmnopqrstuvwxyz0123456789"
 
@@ -28,6 +45,7 @@ const sendTimeout = 5 * time.Second
 
 // Orders sends orders to Restate.
 type Orders struct {
+	graph   Querier
 	restate string
 	client  *http.Client
 	now     func() time.Time
@@ -35,9 +53,10 @@ type Orders struct {
 }
 
 // New returns Orders that send to Restate at restateURL, such as
-// http://restate:8080.
-func New(restateURL string) *Orders {
+// http://restate:8080, and count unfinished orders in graph.
+func New(restateURL string, graph Querier) *Orders {
 	return &Orders{
+		graph:   graph,
 		restate: strings.TrimSuffix(restateURL, "/"),
 		client:  &http.Client{Timeout: sendTimeout},
 		now:     time.Now,
@@ -103,10 +122,35 @@ func (o *Orders) send(ctx context.Context, id string) (*http.Response, error) {
 	return o.client.Do(req)
 }
 
+// queueFull reports whether there's no room for another order. The limit is
+// there because the button is public, so it's checked here, not in the data
+// hub. It can be passed: presses in the same moment each see the same count,
+// and if the graph can't be read the order goes through, for the rate limit to
+// hold back.
+func (o *Orders) queueFull(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, countTimeout)
+	defer cancel()
+	var data struct {
+		Unfinished []struct {
+			ID string `json:"id"`
+		} `json:"unfinished"`
+	}
+	if err := o.graph.Do(ctx, unfinishedQuery, map[string]any{"limit": queueLimit}, &data); err != nil {
+		slog.Warn("count unfinished orders; sending anyway", "err", err)
+		return false
+	}
+	return len(data.Unfinished) >= queueLimit
+}
+
 // Handler serves POST /api/erp/orders: the order button. It takes no input
 // and returns the new order's ID, with 202: sent, but not yet in the graph.
+// With the queue full it sends nothing and answers 409.
 func (o *Orders) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if o.queueFull(r.Context()) {
+			http.Error(w, "queue full", http.StatusConflict)
+			return
+		}
 		id, err := o.Place(r.Context())
 		if err != nil {
 			// The detail goes to the log, not to the public page.

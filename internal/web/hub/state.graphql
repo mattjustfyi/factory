@@ -1,8 +1,11 @@
-# The page's state: the machines, the newest order with its batches and their
-# jobs, and the 10 orders before it.
+# The page's state: the machines, the order being made with its batches and
+# their jobs, the orders waiting their turn, the last finished or held orders,
+# and the newest order for the ERP.
 #
-# Newest means received last by the data hub. IDs can't say that: an ERP numbers
-# its orders as it likes. Orders with no received time sort by ID.
+# The order being made is the running one, or else the oldest waiting one. With
+# neither, it's the last one finished. Oldest and newest go by when the data hub
+# received the order: IDs can't say that, as an ERP numbers its orders as it
+# likes. Orders with no received time sort by ID.
 query State {
   machines: queryEquipment(
     filter: { equipmentLevel: { eq: WorkUnit } }
@@ -21,32 +24,75 @@ query State {
     }
   }
 
+  running: queryOperationsRequest(
+    filter: { requestState: { eq: Running } }
+    order: { asc: receivedAt, then: { asc: id } }
+    first: 1
+  ) {
+    ...fullOrder
+  }
+
+  next: queryOperationsRequest(
+    filter: { requestState: { eq: Waiting } }
+    order: { asc: receivedAt, then: { asc: id } }
+    first: 1
+  ) {
+    ...fullOrder
+  }
+
+  finished: queryOperationsRequest(
+    filter: { requestState: { eq: Completed } }
+    order: { desc: receivedAt, then: { desc: id } }
+    first: 1
+  ) {
+    ...fullOrder
+  }
+
+  # The queue limit keeps this short; 20 leaves room to spare.
+  waiting: queryOperationsRequest(
+    filter: { requestState: { eq: Waiting } }
+    order: { asc: receivedAt, then: { asc: id } }
+    first: 20
+  ) {
+    ...sketch
+  }
+
+  # One more than the page lists, as one of them may be the order shown above.
+  past: queryOperationsRequest(
+    filter: { requestState: { in: [Completed, Held] } }
+    order: { desc: receivedAt, then: { desc: id } }
+    first: 11
+  ) {
+    ...sketch
+  }
+
   newest: queryOperationsRequest(order: { desc: receivedAt, then: { desc: id } }, first: 1) {
+    ...sketch
+  }
+}
+
+fragment sketch on OperationsRequest {
+  id
+  label
+  quantity
+  requestState
+}
+
+fragment fullOrder on OperationsRequest {
+  id
+  label
+  quantity
+  requestState
+  workRequests(order: { asc: id }) {
     id
     label
     quantity
-    requestState
-    workRequests(order: { asc: id }) {
+    jobOrders(order: { asc: id }) {
       id
-      label
-      quantity
-      jobOrders(order: { asc: id }) {
+      workMaster {
         id
-        workMaster {
-          id
-        }
-        dispatchStatus
       }
+      dispatchStatus
     }
-  }
-
-  earlier: queryOperationsRequest(
-    order: { desc: receivedAt, then: { desc: id } }
-    first: 10
-    offset: 1
-  ) {
-    id
-    label
-    requestState
   }
 }
