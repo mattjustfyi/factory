@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -42,7 +44,7 @@ func TestReadStateNoOrders(t *testing.T) {
 	g := fakeGraph{data: `{
 		"machines": [{"id": "mixer-1", "label": "Mixer 1", "equipmentClass": {"id": "mixer"},
 			"properties": [{"classProperty": {"label": "state"}, "value": "idle"}]}],
-		"newest": [], "earlier": []}`}
+		"running": [], "next": [], "finished": [], "waiting": [], "past": [], "newest": []}`}
 	state, err := ReadState(context.Background(), g)
 	if err != nil {
 		t.Fatal(err)
@@ -54,23 +56,27 @@ func TestReadStateNoOrders(t *testing.T) {
 		t.Errorf("order = %+v, want none", state.Order)
 	}
 
-	// No orders reads as null and an empty list, not two nulls.
+	// No orders reads as nulls and empty lists.
 	got, _ := json.Marshal(state)
 	var raw map[string]json.RawMessage
 	json.Unmarshal(got, &raw)
-	if string(raw["order"]) != "null" || string(raw["earlierOrders"]) != "[]" {
+	if string(raw["order"]) != "null" || string(raw["newestOrder"]) != "null" ||
+		string(raw["waitingOrders"]) != "[]" || string(raw["pastOrders"]) != "[]" {
 		t.Errorf("JSON = %s", got)
 	}
 }
 
 func TestReadStateWithOrder(t *testing.T) {
 	g := fakeGraph{data: `{
-		"machines": [],
-		"newest": [{"id": "order-2", "label": "1,000 loaves", "quantity": 1000, "requestState": "Running",
+		"running": [{"id": "order-2", "label": "1,000 loaves", "quantity": 1000, "requestState": "Running",
 			"workRequests": [{"id": "order-2-batch-01", "label": "Batch 1", "quantity": 100, "jobOrders": [
 				{"id": "order-2-batch-01-bake", "workMaster": {"id": "bake-bread"}, "dispatchStatus": "Waiting"},
 				{"id": "order-2-batch-01-mix", "workMaster": {"id": "mix-dough"}, "dispatchStatus": "Completed"}]}]}],
-		"earlier": [{"id": "order-1", "label": "1,000 loaves", "requestState": "Completed"}]}`}
+		"next": [{"id": "order-3", "requestState": "Waiting"}],
+		"finished": [{"id": "order-1", "requestState": "Completed"}],
+		"waiting": [{"id": "order-3", "requestState": "Waiting"}],
+		"past": [{"id": "order-1", "requestState": "Completed"}],
+		"newest": [{"id": "order-3", "requestState": "Waiting"}]}`}
 	state, err := ReadState(context.Background(), g)
 	if err != nil {
 		t.Fatal(err)
@@ -81,8 +87,55 @@ func TestReadStateWithOrder(t *testing.T) {
 	if b := state.Order.Batches[0]; b.Progress != "mixed" || len(b.Jobs) != 2 {
 		t.Errorf("batch = %+v", b)
 	}
-	if len(state.Earlier) != 1 || state.Earlier[0].State != "Completed" {
-		t.Errorf("earlier = %+v", state.Earlier)
+	if len(state.Waiting) != 1 || state.Waiting[0].ID != "order-3" {
+		t.Errorf("waiting = %+v", state.Waiting)
+	}
+	if len(state.Past) != 1 || state.Past[0].State != "Completed" {
+		t.Errorf("past = %+v", state.Past)
+	}
+	if state.Newest == nil || state.Newest.ID != "order-3" {
+		t.Errorf("newest = %+v", state.Newest)
+	}
+}
+
+// With nothing running, the next waiting order is the one shown, and it isn't
+// listed as waiting too.
+func TestReadStateNothingRunning(t *testing.T) {
+	g := fakeGraph{data: `{
+		"next": [{"id": "order-2", "requestState": "Waiting"}],
+		"finished": [{"id": "order-1", "requestState": "Completed"}],
+		"waiting": [{"id": "order-2"}, {"id": "order-3"}],
+		"past": [{"id": "order-1"}]}`}
+	state, err := ReadState(context.Background(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Order == nil || state.Order.ID != "order-2" {
+		t.Fatalf("order = %+v, want order-2", state.Order)
+	}
+	if len(state.Waiting) != 1 || state.Waiting[0].ID != "order-3" || len(state.Past) != 1 {
+		t.Errorf("waiting = %+v, past = %+v", state.Waiting, state.Past)
+	}
+}
+
+// With nothing running or waiting, the last finished order is shown, and the
+// past list has the 10 others.
+func TestReadStateAllFinished(t *testing.T) {
+	past := []string{}
+	for i := 20; i > 9; i-- {
+		past = append(past, fmt.Sprintf(`{"id": "order-%d"}`, i))
+	}
+	g := fakeGraph{data: `{"finished": [{"id": "order-20", "requestState": "Completed"}],
+		"past": [` + strings.Join(past, ",") + `]}`}
+	state, err := ReadState(context.Background(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Order == nil || state.Order.ID != "order-20" {
+		t.Fatalf("order = %+v, want order-20", state.Order)
+	}
+	if len(state.Past) != 10 || state.Past[0].ID != "order-19" || state.Past[9].ID != "order-10" {
+		t.Errorf("past = %+v", state.Past)
 	}
 }
 

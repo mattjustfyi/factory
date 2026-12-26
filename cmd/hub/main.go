@@ -1,6 +1,7 @@
 // Command hub is the data hub's Go program. Restate calls it with each machine
 // update, which the mini ISA-95 service records in the graph, and with each new
-// order, which start order checks, splits and sends the first job of.
+// order, which start order checks and splits. Start what's next then sends
+// each machine its jobs.
 package main
 
 import (
@@ -45,7 +46,8 @@ type querier interface {
 func newServer(addr string, g querier) (*http.Server, error) {
 	handler, err := server.NewRestate().
 		Bind(restate.Reflect(&Equipment{service: isa95.New(g)})).
-		Bind(restate.Reflect(&Order{service: workflows.New(g), sender: dispatch.New()})).
+		Bind(restate.Reflect(&Order{service: workflows.New(g)})).
+		Bind(restate.Reflect(&Machine{service: workflows.New(g), sender: dispatch.New()})).
 		Handler()
 	if err != nil {
 		return nil, err

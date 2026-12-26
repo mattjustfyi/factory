@@ -26,20 +26,28 @@ function orderState(state) {
   return state === "Held" ? "waiting for materials" : state;
 }
 
-// ERP: the order status.
+// ERP: the status of the order sent last.
 function drawERP(state) {
   const box = document.getElementById("erp-status");
-  if (!state.order) {
+  const o = state.newestOrder;
+  if (!o) {
     box.replaceChildren(empty("No orders yet."));
     return;
   }
-  const o = state.order;
   box.replaceChildren(
     el("p", {}, "Newest order: ", el("strong", {}, o.label || o.id), ` (${o.quantity} loaves), ${orderState(o.state)}`),
   );
 }
 
-// Data hub: machines, the newest order with its batches, earlier orders.
+// orderList draws orders as a list, in the given kind of list element.
+function orderList(tag, orders) {
+  return el(tag, {}, ...orders.map((o) =>
+    el("li", {}, o.label || o.id, el("span", { class: "detail" }, ` · ${o.id} · ${orderState(o.state)}`)),
+  ));
+}
+
+// Data hub: machines, the order being made with its batches, the orders
+// waiting their turn, and past ones.
 function drawHub(state) {
   const machines = document.getElementById("machines");
   if (state.machines.length === 0) {
@@ -63,9 +71,13 @@ function drawHub(state) {
     );
   }
 
+  // With nothing running or waiting, the order shown is the last one finished.
+  const finished = state.order?.state === "Completed";
+  document.getElementById("order-heading").textContent = finished ? "Last finished order" : "Order being made";
+
   const order = document.getElementById("order");
   if (!state.order) {
-    order.replaceChildren(empty("No orders yet."));
+    order.replaceChildren(empty("None."));
   } else {
     const o = state.order;
     order.replaceChildren(
@@ -79,16 +91,12 @@ function drawHub(state) {
     );
   }
 
-  const earlier = document.getElementById("earlier");
-  if (state.earlierOrders.length === 0) {
-    earlier.replaceChildren(empty("None."));
-  } else {
-    earlier.replaceChildren(
-      el("ul", {}, ...state.earlierOrders.map((e) =>
-        el("li", {}, e.label || e.id, el("span", { class: "detail" }, ` · ${e.id} · ${orderState(e.state)}`)),
-      )),
-    );
-  }
+  document.getElementById("waiting").replaceChildren(
+    state.waitingOrders.length === 0 ? empty("None.") : orderList("ol", state.waitingOrders),
+  );
+  document.getElementById("past").replaceChildren(
+    state.pastOrders.length === 0 ? empty("None.") : orderList("ul", state.pastOrders),
+  );
 }
 
 function setStatus(text, isError) {
@@ -127,6 +135,12 @@ async function placeOrder() {
   result.textContent = "Sending order…";
   try {
     const res = await fetch("/api/erp/orders", { method: "POST" });
+    // 409 is the queue limit; the rate limit's refusal is 429.
+    if (res.status === 409) {
+      result.textContent = "Queue full: try again when an order finishes.";
+      result.classList.add("error");
+      return;
+    }
     if (!res.ok) {
       throw new Error(`${res.status} ${res.statusText}`);
     }

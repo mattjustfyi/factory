@@ -1,0 +1,10 @@
+# Orders that aren't finished: being made or waiting their turn. Only enough of
+# them to know whether the queue is full.
+query Unfinished($limit: Int!) {
+  unfinished: queryOperationsRequest(
+    filter: { requestState: { in: [Waiting, Running] } }
+    first: $limit
+  ) {
+    id
+  }
+}

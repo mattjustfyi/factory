@@ -206,12 +206,12 @@ Detailed plan: [stage-5-start-order-in-restate.md](stage-5-start-order-in-restat
 
 Detailed plan: [stage-6-one-line-runs-an-order.md](stage-6-one-line-runs-an-order.md)
 
-- A rule list for each machine type, checked on every machine update. Rules compare each reading's old and new value, and count a new job as a change even if the state is the same: if a *running* message is lost, the machine goes from *done* to *done* on the next job, and a rule watching only the state would miss it and stop the line.
+- ✅ A rule list for each machine type, checked on every machine update. Rules compare each reading's old and new value, and count a new job as a change even if the state is the same: if a *running* message is lost, the machine goes from *done* to *done* on the next job, and a rule watching only the state would miss it and stop the line.
 - A rule for a machine starting to run, which marks its job as running. Without it, a batch on the page would jump from *waiting* to *mixed*.
 - The mixer done and oven done workflows: record what the job did, make its lot and take ingredients off stock.
-- Start what's next. It has no separate queue to read: it asks the graph for the current order's first waiting job that hasn't been sent, in batch order, and for an oven only one whose batch is mixed.
+- ✅ Start what's next. It has no separate queue to read: it asks the graph for the current order's first waiting job that hasn't been sent, in batch order, and for an oven only one whose batch is mixed.
 - Complete order, which starts the next waiting order. The data hub holds a new order as waiting until the one before it is done.
-- At most 3 orders wait at once; past that the button is refused with "queue full". One line takes about a minute per order and the public button allows 10 a minute, so without a cap the queue could grow without end.
+- ✅ At most 3 orders wait at once; past that the button is refused with "queue full". One line takes about a minute per order and the public button allows 10 a minute, so without a cap the queue could grow without end.
 - ✅ Before a new version of the hub is deployed, check that no run is in progress, then replace the code. If a workflow's code changes during a run, the run can stop matching the steps Restate recorded for it, and fail. In practice both versions would run side by side until the old one has no runs left ([why we don't](stage-6-one-line-runs-an-order.md#deploying-the-hub-in-practice), and [Rhize's guide](https://docs.rhize.com/latest/deploy/maintain/manage-workflow-versions/)).
 - Reset the graph on AWS before this goes live: orders from earlier stages never finish, so they would fill the queue.
 - **Done when:** one press of the button takes an order from *waiting* to *completed* on Line 1 with nobody touching it, on kind and on AWS, and a second order waits its turn.

@@ -1,0 +1,34 @@
+# What start what's next needs to know: the machine's type and line, and every
+# unfinished order's jobs, oldest order first. Held orders are left out.
+query NextJob($equipment: String!) {
+  machine: getEquipment(id: $equipment) {
+    equipmentClass {
+      id
+    }
+    parent {
+      id
+    }
+  }
+  orders: queryOperationsRequest(filter: { requestState: { in: [Waiting, Running] } }, order: { asc: receivedAt }) {
+    requestState
+    workRequests {
+      id
+      jobOrders {
+        id
+        dispatchStatus
+        workMaster {
+          id
+          equipmentClass {
+            id
+          }
+        }
+        equipment {
+          id
+          parent {
+            id
+          }
+        }
+      }
+    }
+  }
+}

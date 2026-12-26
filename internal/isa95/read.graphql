@@ -3,6 +3,7 @@
 query ReadMachine($equipment: String!, $jobOrder: String!) {
   equipment: getEquipment(id: $equipment) {
     equipmentClass {
+      id
       properties {
         id
         label

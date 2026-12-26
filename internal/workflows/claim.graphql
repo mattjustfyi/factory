@@ -1,6 +1,10 @@
-# Records which machine a job is about to be sent to.
+# Records which machine a job is about to be sent to, only if no machine has
+# the job yet. Of two claims at once, Dgraph lets one through and tells the
+# other it changed nothing or that its transaction was aborted.
 mutation ClaimJobOrder($jobOrder: String!, $equipment: String!) {
-  updateJobOrder(input: { filter: { id: { eq: $jobOrder } }, set: { equipment: { id: $equipment } } }) {
+  updateJobOrder(
+    input: { filter: { and: [{ id: { eq: $jobOrder } }, { not: { has: equipment } }] }, set: { equipment: { id: $equipment } } }
+  ) {
     numUids
   }
 }
