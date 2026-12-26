@@ -95,8 +95,9 @@ type readData struct {
 }
 
 // Read checks u against the graph and returns what it would change and the rule
-// it sets off, writing nothing. An unknown machine or reading is an ErrBadUpdate. A job the graph
-// doesn't know is only logged: the machine really is running it.
+// it sets off, writing nothing. An unknown machine or reading is an
+// ErrBadUpdate. A job the graph doesn't know is only logged: the machine
+// really is running it.
 func (s *Service) Read(ctx context.Context, u messages.Update) (Changes, error) {
 	if err := u.Validate(); err != nil {
 		return Changes{}, fmt.Errorf("%w: %w", ErrBadUpdate, err)
