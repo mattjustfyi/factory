@@ -22,10 +22,11 @@ CTX=()
 if [ -n "${KUBE_CONTEXT:-}" ]; then CTX=(--context "$KUBE_CONTEXT"); fi
 RESTATE=(kubectl ${CTX[@]+"${CTX[@]}"} -n factory exec statefulset/restate -- restate)
 
-# --force replaces the handlers registered at this address. Calls in progress
-# carry on with the new code, which is fine while handlers finish in moments.
-# In practice each version would have its own address, and the old one would run
-# beside the new one until it has no calls left.
+# --force replaces the handlers registered at this address. A run in progress
+# would carry on with the new code, and fail if its steps had changed, so the
+# deploy scripts first check that none is (scripts/check-no-runs.sh). In
+# practice each version would have its own address, and the old one would run
+# beside the new one until it has no runs left.
 "${RESTATE[@]}" deployments register http://hub:9080 --force --yes
 
 if "${RESTATE[@]}" kafka-clusters describe redpanda >/dev/null 2>&1; then

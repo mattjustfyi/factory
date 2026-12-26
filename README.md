@@ -62,7 +62,9 @@ kind has no domain or HTTPS, so forward the page's port and open `http://localho
 kubectl -n factory port-forward svc/webapp 8081:80
 ```
 
-The page has three sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the newest order with its 10 batches, and earlier orders) and the shop floor and logs (empty for now). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* sends a new order to Restate, as an outside ERP would, and the data hub adds it to the graph; nothing is ever cleared, as in a real factory. The button answers as soon as Restate has the order, so it can show up a moment later, or once the graph is back if it's down. The graph needs loading first (step 4 above), and Restate installed and set up (see [Restate and the data hub](#restate-and-the-data-hub)).
+The page has three sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the order being made with its 10 batches, the orders waiting their turn, and finished and held orders) and the shop floor and logs (empty for now). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* sends a new order to Restate, as an outside ERP would, and the data hub adds it to the graph; nothing is ever cleared, as in a real factory. The button answers as soon as Restate has the order, so it can show up a moment later, or once the graph is back if it's down. The graph needs loading first (step 4 above), and Restate installed and set up (see [Restate and the data hub](#restate-and-the-data-hub)).
+
+The order being made is the running one, or else the oldest waiting one; with neither, the page shows the last one finished. At most 4 orders can be unfinished, one being made and 3 waiting. Past that the button answers `409`, *queue full*, and sends nothing. Held orders don't count. The web app does the counting, so an order sent to Restate directly isn't limited, and several presses in the same moment can each get in. Nothing finishes an order yet, so after 4 orders the button stays refused until you run `scripts/graph-reset.sh`.
 
 The web app reads `DGRAPH_URL` and `RESTATE_URL` (the Dgraph and Restate services inside the cluster) and `PORT`. Its container is distroless: no shell, so `kubectl exec` into it fails by design. Run the Go tests with `go test -race ./...`.
 
@@ -272,10 +274,28 @@ kubectl -n factory exec statefulset/restate -- restate invocations list --comple
 
 - **Neither has a login.** Restate's admin port (9070) can register services, cancel work and read everything, and its port 8080 can call any handler. The hub runs handlers for whoever calls it. All are `ClusterIP` only, behind network policies: only the web app can reach Restate, on port 8080, and only Restate can reach the hub. A network policy can't limit the path, so the web app could call any handler; the browser never chooses which. Never put either on the ingress.
 - **Retries don't last for ever.** Restate tries for about an hour, then *pauses* the call, and everything behind it for that machine or order waits. After a long outage, look for paused calls (`restate invocations list --status paused`) and resume each with `restate invocations resume <ID>`.
-- **Don't deploy the hub while an order is being retried.** Restate replays the steps it recorded against the new code, and if the steps have changed, [that order keeps failing](https://docs.restate.dev/services/versioning). Check nothing is in progress first. This suits a demo whose runs last moments. In practice, both versions would run side by side, each at its own address, until the old one has no runs left.
+- **Don't deploy the hub while a run is in progress.** The deploy scripts check first; see [Deploying the hub](#deploying-the-hub).
 - **After a graph reset, machines show idle** until they next report, even if one is running. Restate doesn't replay messages it has already handled.
 - **Don't upgrade Restate blindly.** It reads Redpanda through its built-in Kafka subscription, which a later version will drop. Read the release notes before any minor version bump, Renovate's included. The version is set in [scripts/restate-install.sh](scripts/restate-install.sh) and [deploy/restate/values.yaml](deploy/restate/values.yaml).
 - **A blocked connection just hangs.** If Restate can't reach Redpanda or the hub, check the labels in the network policies first.
+
+### Deploying the hub
+
+Restate records each step of a run. If a new hub version has different steps and takes over partway through, [that run keeps failing](https://docs.restate.dev/services/versioning). So `scripts/hub-kind.sh` and `scripts/aws-deploy.sh` first run [scripts/check-no-runs.sh](scripts/check-no-runs.sh), which stops the deploy and lists any run that has started and not finished. Calls still queued behind one, or scheduled for later, don't count. A run can still start between the check and the new pod, so this lowers the risk rather than removing it. In practice, both versions would run side by side, each at its own address, until the old one has no runs left.
+
+Our runs last moments, so usually you just try again. A run that stays in the list is stuck:
+
+- **`backing-off`:** it's being retried, often because Dgraph or a machine is down. Bring that back and let it finish.
+- **`paused`:** Restate gave up retrying. Fix the cause, then `restate invocations resume <ID>`.
+- **Failing because its steps changed:** end it with `restate invocations kill <ID>`. Whatever it had left to do doesn't happen, so start that step again by hand.
+
+Run `restate` inside its pod, as in [Following one update](#following-one-update). To deploy without the check, set `SKIP_RUN_CHECK=1`:
+
+```bash
+SKIP_RUN_CHECK=1 scripts/hub-kind.sh
+```
+
+The check covers the two scripts only. `kubectl apply -k deploy/k8s/local` can also restart the hub, if you've changed its Kubernetes files.
 
 ## Starting over
 
@@ -298,7 +318,7 @@ Both scripts talk to `http://localhost:8080` by default. Set `DGRAPH_URL` to use
 
 One ARM server (`t4g.large`, 8 GB) in its own AWS account, running k3s, with a fixed IP and your subdomain pointing at it. Only ports 80 and 443 are open to everyone, plus SSH from your own IP. The Kubernetes API stays closed: you reach it through an SSH tunnel.
 
-You need the AWS CLI, Terraform, kubectl, Helm and an SSH key just for this server.
+You need the AWS CLI, Terraform, kubectl, Helm, jq and an SSH key just for this server.
 
 ### The settings file
 
@@ -523,6 +543,6 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `build/` | The Dockerfile shared by the web app, the simulator and the hub |
 | `.github/workflows/` | Builds and pushes the web app's, simulator's and hub's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |
-| `scripts/` | Load and reset scripts for the graph, `webapp-kind.sh`, `machine-sim-kind.sh` and `hub-kind.sh` for the images on kind, `redpanda-topics.sh` to create the topic, `restate-install.sh` and `restate-setup.sh` for Restate, and the `aws-*` scripts for the server and for forwarding its graph |
+| `scripts/` | Load and reset scripts for the graph, `webapp-kind.sh`, `machine-sim-kind.sh` and `hub-kind.sh` for the images on kind, `redpanda-topics.sh` to create the topic, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, and the `aws-*` scripts for the server and for forwarding its graph |
 | `docs/plan/` | Working plan and detailed stage plans |
 | `docs/decisions.md` | Decision log |

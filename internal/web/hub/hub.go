@@ -30,10 +30,19 @@ var _ Querier = (*graph.Client)(nil)
 
 // State is what GET /api/state returns.
 type State struct {
-	Machines []Machine     `json:"machines"`
-	Order    *Order        `json:"order"`
-	Earlier  []OrderSketch `json:"earlierOrders"`
+	Machines []Machine `json:"machines"`
+	// Order is the one being made, or the last one finished if none is.
+	Order *Order `json:"order"`
+	// Waiting are the orders queued behind it, next first.
+	Waiting []OrderSketch `json:"waitingOrders"`
+	// Past are finished and held orders, newest first, without Order.
+	Past []OrderSketch `json:"pastOrders"`
+	// Newest is the order received last, for the ERP.
+	Newest *OrderSketch `json:"newestOrder"`
 }
+
+// pastShown is how many past orders the page lists.
+const pastShown = 10
 
 // Machine is one machine and its current readings, by property label, such
 // as "state": "idle".
@@ -44,7 +53,7 @@ type Machine struct {
 	Properties map[string]string `json:"properties"`
 }
 
-// Order is the newest order in full.
+// Order is one order in full.
 type Order struct {
 	ID       string  `json:"id"`
 	Label    string  `json:"label"`
@@ -70,11 +79,12 @@ type Job struct {
 	Status     string `json:"status"`
 }
 
-// OrderSketch is an earlier order: just enough to list it.
+// OrderSketch is just enough of an order to list it.
 type OrderSketch struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-	State string `json:"state"`
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Quantity int    `json:"quantity"`
+	State    string `json:"state"`
 }
 
 // The shape of the state query's data, as Dgraph returns it.
@@ -92,29 +102,59 @@ type stateData struct {
 			Value string `json:"value"`
 		} `json:"properties"`
 	} `json:"machines"`
-	Newest []struct {
-		ID           string `json:"id"`
-		Label        string `json:"label"`
-		Quantity     int    `json:"quantity"`
-		RequestState string `json:"requestState"`
-		WorkRequests []struct {
-			ID        string `json:"id"`
-			Label     string `json:"label"`
-			Quantity  int    `json:"quantity"`
-			JobOrders []struct {
-				ID         string `json:"id"`
-				WorkMaster struct {
-					ID string `json:"id"`
-				} `json:"workMaster"`
-				DispatchStatus string `json:"dispatchStatus"`
-			} `json:"jobOrders"`
-		} `json:"workRequests"`
-	} `json:"newest"`
-	Earlier []struct {
-		ID           string `json:"id"`
-		Label        string `json:"label"`
-		RequestState string `json:"requestState"`
-	} `json:"earlier"`
+	Running  []orderData  `json:"running"`
+	Next     []orderData  `json:"next"`
+	Finished []orderData  `json:"finished"`
+	Waiting  []sketchData `json:"waiting"`
+	Past     []sketchData `json:"past"`
+	Newest   []sketchData `json:"newest"`
+}
+
+type sketchData struct {
+	ID           string `json:"id"`
+	Label        string `json:"label"`
+	Quantity     int    `json:"quantity"`
+	RequestState string `json:"requestState"`
+}
+
+func (s sketchData) sketch() OrderSketch {
+	return OrderSketch{ID: s.ID, Label: s.Label, Quantity: s.Quantity, State: s.RequestState}
+}
+
+type orderData struct {
+	sketchData
+	WorkRequests []struct {
+		ID        string `json:"id"`
+		Label     string `json:"label"`
+		Quantity  int    `json:"quantity"`
+		JobOrders []struct {
+			ID         string `json:"id"`
+			WorkMaster struct {
+				ID string `json:"id"`
+			} `json:"workMaster"`
+			DispatchStatus string `json:"dispatchStatus"`
+		} `json:"jobOrders"`
+	} `json:"workRequests"`
+}
+
+func (n orderData) order() *Order {
+	order := &Order{ID: n.ID, Label: n.Label, Quantity: n.Quantity, State: n.RequestState, Batches: []Batch{}}
+	for _, wr := range n.WorkRequests {
+		batch := Batch{ID: wr.ID, Label: wr.Label, Quantity: wr.Quantity, Jobs: []Job{}}
+		var mix, bake string
+		for _, jo := range wr.JobOrders {
+			batch.Jobs = append(batch.Jobs, Job{ID: jo.ID, WorkMaster: jo.WorkMaster.ID, Status: jo.DispatchStatus})
+			switch jo.WorkMaster.ID {
+			case mixWorkMaster:
+				mix = jo.DispatchStatus
+			case bakeWorkMaster:
+				bake = jo.DispatchStatus
+			}
+		}
+		batch.Progress = Progress(mix, bake)
+		order.Batches = append(order.Batches, batch)
+	}
+	return order
 }
 
 // ReadState runs the state query and reshapes its result for the page.
@@ -125,7 +165,7 @@ func ReadState(ctx context.Context, q Querier) (State, error) {
 	}
 
 	// Empty lists, not null, so the page needn't check.
-	state := State{Machines: []Machine{}, Earlier: []OrderSketch{}}
+	state := State{Machines: []Machine{}, Waiting: []OrderSketch{}, Past: []OrderSketch{}}
 
 	for _, m := range data.Machines {
 		machine := Machine{ID: m.ID, Label: m.Label, Properties: map[string]string{}}
@@ -138,29 +178,27 @@ func ReadState(ctx context.Context, q Querier) (State, error) {
 		state.Machines = append(state.Machines, machine)
 	}
 
-	if len(data.Newest) > 0 {
-		n := data.Newest[0]
-		order := &Order{ID: n.ID, Label: n.Label, Quantity: n.Quantity, State: n.RequestState, Batches: []Batch{}}
-		for _, wr := range n.WorkRequests {
-			batch := Batch{ID: wr.ID, Label: wr.Label, Quantity: wr.Quantity, Jobs: []Job{}}
-			var mix, bake string
-			for _, jo := range wr.JobOrders {
-				batch.Jobs = append(batch.Jobs, Job{ID: jo.ID, WorkMaster: jo.WorkMaster.ID, Status: jo.DispatchStatus})
-				switch jo.WorkMaster.ID {
-				case mixWorkMaster:
-					mix = jo.DispatchStatus
-				case bakeWorkMaster:
-					bake = jo.DispatchStatus
-				}
-			}
-			batch.Progress = Progress(mix, bake)
-			order.Batches = append(order.Batches, batch)
+	for _, orders := range [][]orderData{data.Running, data.Next, data.Finished} {
+		if len(orders) > 0 {
+			state.Order = orders[0].order()
+			break
 		}
-		state.Order = order
 	}
+	shown := func(id string) bool { return state.Order != nil && state.Order.ID == id }
 
-	for _, e := range data.Earlier {
-		state.Earlier = append(state.Earlier, OrderSketch{ID: e.ID, Label: e.Label, State: e.RequestState})
+	for _, w := range data.Waiting {
+		if !shown(w.ID) {
+			state.Waiting = append(state.Waiting, w.sketch())
+		}
+	}
+	for _, p := range data.Past {
+		if !shown(p.ID) && len(state.Past) < pastShown {
+			state.Past = append(state.Past, p.sketch())
+		}
+	}
+	if len(data.Newest) > 0 {
+		newest := data.Newest[0].sketch()
+		state.Newest = &newest
 	}
 	return state, nil
 }

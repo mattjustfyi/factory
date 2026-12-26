@@ -7,7 +7,10 @@
 # After adding or renaming a handler, run scripts/restate-setup.sh too, so
 # Restate learns about it.
 #
-# Needs Docker, kind and kubectl, with the kind cluster from
+# Stops without deploying if a run in Restate is in progress (see
+# scripts/check-no-runs.sh).
+#
+# Needs Docker, kind, kubectl and jq, with the kind cluster from
 # deploy/kind/cluster.yaml running.
 set -euo pipefail
 
@@ -19,6 +22,10 @@ CONTEXT="kind-$CLUSTER"
 
 echo "Building $IMAGE"
 docker build -f "$ROOT/build/go-service.Dockerfile" --build-arg PROGRAM=hub -t "$IMAGE" "$ROOT"
+
+# Before the load: a hub pod that restarted on its own would already pick up
+# the new image.
+KUBE_CONTEXT="$CONTEXT" "$ROOT/scripts/check-no-runs.sh"
 
 echo "Loading $IMAGE into kind cluster $CLUSTER"
 kind load docker-image "$IMAGE" --name "$CLUSTER"

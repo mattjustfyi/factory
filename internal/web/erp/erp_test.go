@@ -1,6 +1,9 @@
 package erp
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +18,25 @@ import (
 // sent is one request the fake Restate got.
 type sent struct {
 	method, path, key, contentType, body string
+}
+
+// fakeGraph says there are this many unfinished orders, up to the limit it's
+// asked for, or fails.
+type fakeGraph struct {
+	unfinished int
+	err        error
+}
+
+func (f *fakeGraph) Do(_ context.Context, _ string, vars map[string]any, out any) error {
+	if f.err != nil {
+		return f.err
+	}
+	orders := make([]map[string]string, min(f.unfinished, vars["limit"].(int)))
+	data, err := json.Marshal(map[string]any{"unfinished": orders})
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, out)
 }
 
 // fakeRestate answers each request with the next status in statuses, where 0
@@ -44,7 +66,7 @@ func fakeRestate(t *testing.T, statuses ...int) (*Orders, func() []sent) {
 	}))
 	t.Cleanup(srv.Close)
 
-	o := New(srv.URL)
+	o := New(srv.URL, &fakeGraph{})
 	o.now = func() time.Time { return time.Date(2026, 12, 20, 15, 25, 1, 0, time.FixedZone("CET", 3600)) }
 	o.tail = func() string { return "aaaa" }
 	return o, func() []sent {
@@ -134,5 +156,35 @@ func TestHandlerNoAnswer(t *testing.T) {
 	o, got = fakeRestate(t, 0, 0)
 	if rec := press(o); rec.Code != http.StatusBadGateway || len(got()) != 2 {
 		t.Errorf("got %d after %d tries, want 502 after 2", rec.Code, len(got()))
+	}
+}
+
+func TestHandlerQueue(t *testing.T) {
+	tests := []struct {
+		name  string
+		graph fakeGraph
+		want  int
+	}{
+		{"room for one more", fakeGraph{unfinished: 3}, http.StatusAccepted},
+		{"full", fakeGraph{unfinished: 4}, http.StatusConflict},
+		{"over full", fakeGraph{unfinished: 9}, http.StatusConflict},
+		{"graph down", fakeGraph{err: errors.New("no graph")}, http.StatusAccepted},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			statuses := []int{}
+			if tt.want == http.StatusAccepted {
+				statuses = append(statuses, http.StatusAccepted)
+			}
+			o, got := fakeRestate(t, statuses...)
+			o.graph = &tt.graph
+			if rec := press(o); rec.Code != tt.want {
+				t.Errorf("got %d %s, want %d", rec.Code, rec.Body, tt.want)
+			}
+			// A refused order isn't sent.
+			if len(got()) != len(statuses) {
+				t.Errorf("Restate got %d requests, want %d", len(got()), len(statuses))
+			}
+		})
 	}
 }
