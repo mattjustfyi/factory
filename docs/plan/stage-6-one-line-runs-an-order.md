@@ -29,19 +29,17 @@ From the working plan and earlier stages:
 Decided for this stage (Matt, 2026-12-26):
 
 - **Picking and finishing jobs is keyed by machine.** "Start what's next" means "find this machine's next job", and Restate runs it one at a time for each machine. Two orders arriving together both ask for Mixer 1's next job, so the second sees the first one's job and sends nothing. The working plan had keyed this by order, which would have let both run at once. Keying by line would also work, but a mixer that's down would then hold up its oven's reports. See [limits of the machine key](#limits-of-the-machine-key).
+- **The web app checks for "queue full", before sending the order.** It counts unfinished orders in the graph, so the button can say so straight away. The limit is there because the button is public, so it belongs with the button, like the rate limit. The hub's count would be exact, but by then the button has already said "sent". The catch: several presses in the same moment could each get in. If the graph is down the web app can't count, so it lets the order through, and the rate limit still applies.
 
 ### Open: for Matt to decide
 
 The rest of this plan assumes the recommended options. Update it if you choose differently.
 
-1. **Where is "queue full" checked?**
-   - **In the web app, before sending (recommended).** It counts unfinished orders in the graph, so the button can say "queue full" straight away. A real ERP isn't refused because the factory is busy, so the limit belongs with the public button, like the rate limit. The count isn't exact: several presses in the same moment could each get in. If the graph is down it can't count, so it lets the order through and the rate limit still applies.
-   - **In the hub.** The count is exact, but the button has already said "sent" by then. The refusal would have to be shown some other way.
-2. **How do runs in progress survive a new version of the hub?** Read the data hub's guide to [managing old workflow versions](https://docs.rhize.com/latest/deploy/maintain/manage-workflow-versions/) first. The working plan asks us both to.
+1. **How do runs in progress survive a new version of the hub?** Read the data hub's guide to [managing old workflow versions](https://docs.rhize.com/latest/deploy/maintain/manage-workflow-versions/) first. The working plan asks us both to.
    - **Replace the code in place, after a check (recommended).** A script stops the deploy if anything is unfinished in Restate. Our runs last moments, so waiting a few seconds is normally enough. Something could still start between the check and the new pod, so this lowers the risk rather than removing it. A broken run is ended by hand and its step started again.
    - **One address per version, by hand.** Each hub version gets its own Deployment and Service, and the old one stays until its runs finish. This is how Rhize has done it since 4.6.1. It removes the risk, but it's more files to manage on every deploy.
    - **The [Restate operator](https://github.com/restatedev/restate-operator)** (v3.4.2, checked 2026-12-26) does the same automatically. It's another program in the cluster, with permission to create Deployments and Services. We'd first have to check it works with a Restate it didn't install.
-3. **What happens when a machine forgets its job?** A simulator that restarts mid-job never reports *done*. Before this stage that cost one job. Now it stops the line, the queue fills, and the public button stays refused until someone steps in. Stopping the AWS server mid-order does the same.
+2. **What happens when a machine forgets its job?** A simulator that restarts mid-job never reports *done*. Before this stage that cost one job. Now it stops the line, the queue fills, and the public button stays refused until someone steps in. Stopping the AWS server mid-order does the same.
    - **Do stage 11 (stall check) straight after this stage (recommended)**, and until then restart the job by hand with a documented command. Sending the same job again works, because the restarted simulator has forgotten it.
    - **Keep the order of stages**, and rely on the command until stage 11.
 
