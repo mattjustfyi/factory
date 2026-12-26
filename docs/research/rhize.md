@@ -2,7 +2,7 @@
 
 How Rhize works, from public sources, so this project stays close to it. How factories work in general is in [industry.md](industry.md).
 
-Checked 22 December 2026 against the docs for Rhize 4.6.1, and [Governance](#governance) on 23 December against the new website too.
+Checked 22 December 2026 against the docs for Rhize 4.6.1, and [Governance](#governance) on 23 December against the new website too. Rhize's [public GitHub repos](https://github.com/libremfg) were checked on 26 December.
 
 **How to read this:** anything unmarked is stated in Rhize's docs or release notes. *(inferred)* means it's our best guess. Numbers like (4.4.0) are the release whose notes mention it.
 
@@ -99,10 +99,10 @@ The tutorial writes the expression with `OrderNumber`, but its property is `orde
 
 ### How a matched rule starts a workflow
 
-The docs don't say. There are two possible routes, and Rhize may use both:
+The docs don't say outright, and their sources point two ways:
 
-- **Through Restate:** more likely *(inferred)*. The [ISA-95 configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/isa-95-configuration/) has a Restate address for calling other services but no setting for publishing to a broker, and workflow runs start with a [`CreateAndRun` call in Restate](https://docs.rhize.com/latest/deploy/maintain/manage-workflow-versions/).
-- **Through a broker:** Rhize's [service diagram](https://docs.rhize.com/images/arch/rhize-service-architecture.png) shows the ISA-95 service sending rule events to a broker, and workflows taking commands from a queue on it. It doesn't say that the events are what start the workflows.
+- **Through Restate:** almost certainly how it works now *(inferred)*. [4.6.0](https://docs.rhize.com/releases/4-6-0/) (November 2026) says timer-started workflows now run "on the same workflow engine as rule-started workflows", and [4.6.1](https://docs.rhize.com/releases/4-6-1/) (December 2026) left only the engine built on Restate. The [ISA-95 configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/isa-95-configuration/) has a Restate address for calling other services but no setting for publishing to a broker, and workflow runs start with a [`CreateAndRun` call in Restate](https://docs.rhize.com/latest/deploy/maintain/manage-workflow-versions/).
+- **Through a broker:** Rhize's [service diagram](https://docs.rhize.com/images/arch/rhize-service-architecture.png) shows the ISA-95 service sending rule events to a broker, and workflows taking commands from a queue on it. It doesn't say that the events are what start the workflows. The [rule tutorial](https://docs.rhize.com/latest/how-to/publish-subscribe/create-equipment-class-rule/) (written 2024, edited since) describes the `RuleTriggered` message as a sign that the rule *has been* triggered, so it's probably only a notification *(inferred)*.
 
 The ISA-95 service handles the rules, but the workflow service may do part of the check *(inferred: [4.2.0](https://docs.rhize.com/releases/4-2-0/) lists rule evaluation work under both)*.
 
@@ -115,6 +115,7 @@ The ISA-95 service handles the rules, but the workflow service may do part of th
 - Each agent serves one data source. It reads what to subscribe to from that data source's record in RhizeDB, found by `datasource.id`.
 - Publishes the value changes it sees to each configured "egress" handler: Kafka, HTTP or NATS. Small numeric changes can be filtered out first with a "deadband" (4.3.0). For Kafka, regex patterns can send different tags to different topics.
 - Also takes commands: read a tag, write a value or call a method on a device. Callers reach it through Restate. MQTT sources only accept writes, and Kafka and Azure sources accept no commands.
+- **Repeated messages: the docs disagree.** A data source topic has a [deduplication key](https://docs.rhize.com/latest/how-to/model/master-definitions/) (in the docs since 3.0.3), but the [agent configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/agent-configuration/) (added for 4.5.1, October 2026) says "nothing downstream filters repeats" when MQTT delivers a message twice. The second is newer and more specific, so repeats probably do get through *(inferred)*.
 
 Sources: [agent configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/agent-configuration/), [connect a data source](https://docs.rhize.com/latest/how-to/publish-subscribe/connect-datasource/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/), [4.3.0](https://docs.rhize.com/releases/4-3-0/)
 
@@ -122,6 +123,7 @@ Sources: [agent configuration](https://docs.rhize.com/latest/deploy/deploy-refer
 
 - Redpanda is what the install guide uses, "to buffer requests to Restate and connect to Agent".
 - NATS used to be required by the agent and became optional for it in 4.2.0. The same release moved workflow tasks that use data sources from NATS to Restate. NATS is still the default destination for RhizeDB's change events.
+- **Plain Apache Kafka: sources differ.** The [deployment wizard](https://github.com/libremfg/rhize-deployment-wizard/blob/main/src/data/deployment-config.ts) (March 2026) marks it unsupported as the platform's own broker and Redpanda as preferred. The [ISA-95 configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/isa-95-configuration/) (October 2026) has general Kafka settings, with `redpanda` as the example. Kafka probably works, but Redpanda is what Rhize supports *(inferred)*.
 
 Sources: [install services](https://docs.rhize.com/latest/deploy/install/services/), [4.2.0](https://docs.rhize.com/releases/4-2-0/), [BaaS configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/baas-configuration/)
 
@@ -138,7 +140,9 @@ Sources: [about Rhize services](https://docs.rhize.com/latest/deploy/about-rhize
 
 - Holds the logic and schema for the ISA-95 model: versioning, property inheritance, event processing and the history of equipment properties.
 - Gets value changes through Restate by default. It can also read them straight from Kafka, where the default topic is `ValueChange`.
-- Runs as a single copy: the sizing guide says it doesn't support high availability.
+- **Doesn't use a virtual object for machine readings by default.** [4.2.0](https://docs.rhize.com/releases/4-2-0/) (January 2026) moved "processing of agent data to restate service rather than virtual objects by default". A virtual object handles one call at a time per key, so the likely reason is speed *(inferred)*. This is about readings coming in. It says nothing about how jobs are given to machines.
+- **Converts values with an expression.** A binding links an equipment property to a data source topic, with an optional expression, seen in Rhize's [import tool](https://github.com/libremfg/rhize-data-collection-import/blob/main/commands/equipment.go) (October 2025). The expression is probably JSONata, as the service needs a JSONata host *(inferred)*.
+- **Number of copies: sources differ.** The [sizing guide](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/) (in the docs from 4.2.0 to 4.6.1) says one, as it doesn't support high availability. The [deployment wizard](https://github.com/libremfg/rhize-deployment-wizard/blob/main/src/data/deployment-config.ts) (March 2026) says 1–2. One is more likely: the guide gives a reason, and still said so in December 2026 *(inferred)*.
 
 Sources: [about Rhize services](https://docs.rhize.com/latest/deploy/about-rhize-services/), [ISA-95 configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/isa-95-configuration/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/)
 
@@ -192,7 +196,7 @@ Sources: [audit](https://docs.rhize.com/latest/how-to/audit/), [install services
 - **Portal:** a way in to Rhize sites and apps (4.5.1). Its Composer shows enterprises and their sites, and a canvas for how material flows through a site (4.6.0).
 - **KPI service and work calendars (both optional):** [KPIs to the ISO 22400 standard](https://docs.rhize.com/latest/how-to/kpi-service/about-kpi-service/), in a separate chart you ask Rhize for, and [shifts and their overrides](https://docs.rhize.com/latest/how-to/work-calendars/about-calendars-and-overrides/).
 - **Sign-in:** Keycloak, or another OpenID Connect provider since [4.4.0](https://docs.rhize.com/releases/4-4-0/) ([4.5.1](https://docs.rhize.com/releases/4-5-1/) for the ISA-95 service). Services sign in with their own accounts. Access can be limited [row by row](https://docs.rhize.com/latest/deploy/install/row-level-access-control/).
-- **Monitoring:** [Prometheus metrics](https://docs.rhize.com/latest/deploy/deploy-reference/observability-metrics/) from several services, with Grafana, Tempo and Loki ([cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/)).
+- **Monitoring:** [Prometheus metrics](https://docs.rhize.com/latest/deploy/deploy-reference/observability-metrics/) from several services, with Grafana, Tempo and Loki ([cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/)). Each workflow run gets its own trace, which can be followed step by step [in Tempo](https://docs.rhize.com/latest/how-to/bpmn/debug-workflows/).
 
 ## Where it runs
 
@@ -283,7 +287,7 @@ Problems this kind of system has to solve, with signs of some of them in Rhize's
 
 ## Not known
 
-- **How a matched rule starts a workflow:** through Restate or through a broker. See [above](#how-a-matched-rule-starts-a-workflow).
+- **How a matched rule starts a workflow:** almost certainly through Restate, but no page says so outright. See [above](#how-a-matched-rule-starts-a-workflow).
 - **Where audit records are kept.** See [Audit trail and Solace](#audit-trail-and-solace).
 - **Which product is the "broker" in Rhize's service diagram.** Solace would fit, but the docs also describe MQTT, AMQP, Kafka and NATS brokers.
 - **How many installations a company with several sites runs:**
@@ -291,8 +295,8 @@ Problems this kind of system has to solve, with signs of some of them in Rhize's
   - **One shared by all sites:** a script can search all production sites ([How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/)), and data from several plants can sit in one graph ([What is Rhize?](https://docs.rhize.com/about-rhize/introduction/)).
   - **A mix:** the [FAQ](https://docs.rhize.com/latest/faq/) mentions a hybrid model for multi-site deployments.
 - **How AI agents are controlled in practice.** The website and blog promise limits and human approval, but the docs don't describe either. See [Governance](#governance).
-- **How a full job is sent to a machine or its control system.** Workflows "release work to the line" ([platform page](https://rhize.com/platform/)). They can write values to a data source ([BPMN elements](https://docs.rhize.com/latest/how-to/bpmn/bpmn-elements/)) or call a method on it ([4.2.0](https://docs.rhize.com/releases/4-2-0/)), which the agent carries out. We haven't found a documented example of a full job dispatch.
-- **How an ERP order becomes batches and jobs.** Orders arrive through the API, but the pages we read (the trigger and [use case](https://docs.rhize.com/use-cases/overview/) pages, checked 23 December 2026) don't say what splits them, or whether stock is checked first. Doing both in a workflow is our choice.
+- **How a full job is sent to a machine or its control system.** Workflows "release work to the line" ([platform page](https://rhize.com/platform/)). They can write values to a data source ([BPMN elements](https://docs.rhize.com/latest/how-to/bpmn/bpmn-elements/)) or call a method on it ([4.2.0](https://docs.rhize.com/releases/4-2-0/)), which the agent carries out. We haven't found a documented example of a full job dispatch, or of what stops two jobs going to one machine. The closest is Rhize's [PackML simulator](https://github.com/libremfg/PackML-MQTT-Simulator), which takes product and parameter values and a start command as separate MQTT topics ([PackML](industry.md#packml)).
+- **How an ERP order becomes batches and jobs.** Orders arrive through the API, but the pages we read (the trigger and [use case](https://docs.rhize.com/use-cases/overview/) pages, checked 23 December 2026) don't say what splits them, or whether stock is checked first. A workflow probably does the splitting *(inferred)*: the [naming conventions](https://docs.rhize.com/latest/how-to/bpmn/naming-conventions/) use `START_MSG_InboundOrders` and `J_TRANSFORM_PO_to_JO` as examples. Checking stock there is our choice.
 
 ## Other sources
 
