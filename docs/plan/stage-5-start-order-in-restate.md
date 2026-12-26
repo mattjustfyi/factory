@@ -127,7 +127,11 @@ The hub track is the longest, so it sets the pace. If steps run in parallel:
    - Restate down. The button showed an error after about 10 seconds (two tries). No order was written, even after Restate came back.
    - Flour lowered to less than an order needs. The order was held, with no batches, and nothing was sent.
    - The same request sent twice with curl. Restate answered `Accepted`, then `PreviouslyAccepted`. One order.
-7. **On AWS.** Load the schema, pin the new images, deploy, register the hub again, and repeat step 5's check on the public page. Check the rate limit still works, that Restate and the simulators still don't answer from outside, and memory with `kubectl top`.
+7. ✅ **On AWS.** Load the schema, pin the new images, deploy, register the hub again, and repeat step 5's check on the public page. Check the rate limit still works, that Restate and the simulators still don't answer from outside, and memory with `kubectl top`. Done 2026-12-26, with images 1.0.33:
+   - Two presses gave two orders. Mixer 1 ran one order's first mix job, and the other was left waiting. No warning about an unknown job.
+   - The rate limit let 10 orders through, then answered 429. The page kept loading.
+   - A throwaway pod couldn't connect to Restate, the simulators or the hub. From outside, the firewall allows only 22, 80 and 443. Testing whether a port opens can mislead: on some VPNs every port appears to, so check what answers.
+   - The server used about 2.7 GiB: Redpanda 330 MiB, Dgraph 240 MiB, Restate 220 MiB.
 8. **Docs.** README sections and the layout table.
 
 ## What you'll try yourself
