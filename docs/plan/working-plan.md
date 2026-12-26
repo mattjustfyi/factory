@@ -80,7 +80,7 @@ The mini ISA-95 service and the workflows can live in one Go program at first. S
 
 1. You press *Order 1,000 loaves* on the web page.
 2. The web app asks Restate to run the **start order** workflow.
-3. Start order writes the order and splits it into 10 *waiting* batches, each with a mix job and a bake job, then runs **start what's next** for each line, so each free mixer starts a waiting mix job.
+3. Start order writes the order and splits it into 10 *waiting* batches, each with a mix job and a bake job, then runs **start what's next** for each mixer, so each free one starts a waiting mix job.
 
 All 20 jobs are created up front, as a real factory plans every step of an order at once, but a job being created isn't the same as it being sent to a machine. Each bake job stays *waiting* until its batch's dough lot exists and the oven on that line is free.
 
@@ -89,17 +89,17 @@ All 20 jobs are created up front, as a real factory plans every step of an order
 1. A mixer simulator gets "start job batch-3-mix", waits, then publishes "Mixer 1: state = done, job batch-3-mix" to Redpanda. The job ID is the one it was given in the start command, echoed back the way a PLC would. The batch, order, line and materials are looked up in the graph.
 2. Restate picks the message up from Redpanda and hands it to the **mini ISA-95 service**.
 3. That service updates Mixer 1's state in the graph, then checks its rule list. The rule "mixer state changed to done" matches, so it starts the **mixer done** workflow.
-4. Mixer done marks the mix job done and records what it did (its job response): the flour, water and yeast lots it used, at recipe amounts, and the dough lot it made. Then it runs **start what's next** for the line.
-5. The oven reports done the same way. The rule "oven state changed to done" starts **oven done**, which marks the bake job done (so the batch is *done*), records the job response with the dough lot used and the bread lot made, then runs **start what's next** for the line.
+4. Mixer done marks the mix job done and records what it did (its job response): the flour, water and yeast lots it used, at recipe amounts, and the dough lot it made. Then it runs **start what's next** for the mixer and for the line's oven.
+5. The oven reports done the same way. The rule "oven state changed to done" starts **oven done**, which marks the bake job done (so the batch is *done*), records the job response with the dough lot used and the bread lot made, then runs **start what's next** for the oven.
 
 The machine's message stays simple and machine-like: it says only that it's done and which job it was running. ISA-95 is how the data hub organises data, not how machines send it, so the mini ISA-95 service and the workflows build the job response from that message plus what the graph already knows: the recipe, the stock lots and the batch size. The dough and bread lot IDs come from the data hub, not the machine. Ingredients are taken off stock at recipe amounts when the mix is done, the simple method real systems call backflush.
 
-**Start what's next on this line**
+**Start what's next for this machine**
 
 One shared step, run at the end of start order, mixer done and oven done:
 
-- If the line's oven is free and a mixed batch is waiting for it, send that batch's bake job to the oven.
-- If the line's mixer is free and a batch is waiting, send its mix job to the mixer.
+- For an oven: if it's free and a mixed batch from its line is waiting, send that batch's bake job.
+- For a mixer: if it's free and a batch is waiting, send its mix job.
 
 If a machine is busy, its next job just stays *waiting*: the queue of waiting work lives in the data hub, not in the machines. The next "done" from that machine runs this step again and picks the job up. A machine refusing a job because it's busy (the simulator's 409) means "leave it waiting", not an error.
 
@@ -113,7 +113,8 @@ If a machine is busy, its next job just stays *waiting*: the queue of waiting wo
 **Safety nets**
 
 - **One update at a time per machine.** Simulators key their Redpanda messages by equipment ID. Restate’s Kafka subscription uses that key as the virtual object key, so each machine’s updates are handled in order, one at a time.
-- **One update at a time per order.** Both lines can finish batches at the same moment, so order-level updates go through a Restate virtual object keyed by order ID. Restate queues them so they never overlap. **Start what's next** also runs inside this object, so two steps can’t claim the same job.
+- **One update at a time per order.** Both lines can finish batches at the same moment, so order-level updates go through a Restate virtual object keyed by order ID. Restate queues them so they never overlap.
+- **One job picked at a time per machine.** **Start what's next** runs in a virtual object keyed by equipment ID, so two orders or messages arriving together can't both send a machine a job. It was keyed by order at first, but two orders would then have run at once ([why, and its limits](stage-6-one-line-runs-an-order.md#limits-of-the-machine-key)).
 - **Safe to run twice.** Messages can arrive more than once, so every step checks before it acts (e.g. a mix job already marked done is left alone).
 - **Stall check.** A timer workflow looks for batches stuck in one state too long and flags them on the page. With no conductor, this is how you notice something got dropped.
 
@@ -220,7 +221,7 @@ Detailed plan: [stage-6-one-line-runs-an-order.md](stage-6-one-line-runs-an-orde
 7. Activity feed on the page, showing what happens behind the scenes. Dgraph’s change tracking (CDC, free from Dgraph v25) sends every database change to a Redpanda topic. Simulators, workflows and the web app send short log messages to a separate log topic, which Restate doesn’t read. Database reads go through one shared function that logs them, skipping the page’s own refreshes. The web app streams both topics into a scrolling list on the page, filterable by batch or source. Alpha takes the CDC setting as an env var on its container (`DGRAPH_ALPHA_CDC`). Add Dgraph, the web app and anything else that sends log messages to Redpanda's network policy. The web app is the one public pod, so let it reach only the Kafka port (9092), not the admin API (9644). A network policy can't limit it to reading, though: keeping it from writing or deleting topics would need Redpanda's logins and permissions.
 8. Who can press the buttons on the public site. Until then the page and its buttons are open to anyone with the link, with no limits, since the data is throwaway. Kept out of the earlier stages so it doesn't complicate them, and kept simple, since the data hub isn't multitenant: no per-visitor orders, rate limits or caps. Ideas from the [decision log](../decisions.md): a username and password for each employer; or, once someone starts an order, everyone waits for it to finish; or only the first person on the page can press buttons, everyone else gets a read-only view until that person leaves or goes idle (client-side only is fine). Options researched in [pull request #48](https://github.com/mattjustfyi/factory/pull/48).
 9. Live factory view on the page, replacing the polling list. A drawing laid out the ISA-95 way (site → Line 1 and Line 2 → mixer and oven), with each machine’s state and current batch beside it, and waiting and finished batches next to the order. The web app reads Dgraph’s change topic from stage 7 in the background and pushes each change to the open page (SSE), which updates the drawing straight away. Later: lines tracing lots from ingredients to dough to bread.
-10. Second line switched on; virtual object per order; complete order made safe to run twice.
+10. Second line switched on, making sure two mixers can't claim the same batch or overwrite each other's stock amounts ([why](stage-6-one-line-runs-an-order.md#limits-of-the-machine-key)); virtual object per order; complete order made safe to run twice.
 11. Stall check timer workflow.
 12. Dispatch through a topic, to a control system like SCADA rather than to the machines directly. The topic is our own choice: we found no documented example of Rhize sending a full job, only of workflows writing values or calling methods through its agent, reached through Restate ([research](../research/rhize.md#not-known)). Compare the two when planning this stage. As planned now, workflows publish work directives to a Redpanda topic, and a SCADA-like simulator for each line consumes them and starts its machines. The SCADA-like simulator runs the jobs it's sent; the queue of waiting work stays in the data hub. It replaces workflows calling the machine simulators over HTTP. Add the SCADA-like simulators to Redpanda's network policy and let them reach the machine simulators, and remove the hub's access to the machine simulators once nothing calls them over HTTP.
 13. Data source bindings: machines report in their own tag names and values, and the graph says how to translate them. New graph types for data sources (a controller or server) and their tags, and a binding from each machine's reading to the tag it comes from, with an optional value conversion (codes like `3` → `running`, units, scaling). The mini ISA-95 service looks up the binding instead of trusting the incoming name. One simulator switches to raw tags (`MX2_STS = 3`) to prove it, and adding a new mixer with different tags needs only data, no code. Check first how Rhize handles value conversion, since it may expect clean values from SCADA.
