@@ -39,7 +39,7 @@ func main() {
 		w.Write([]byte("ok\n"))
 	})
 	mux.Handle("GET /api/state", hub.StateHandler(dgraph))
-	mux.Handle("POST /api/erp/orders", erp.New(restateURL).Handler())
+	mux.Handle("POST /api/erp/orders", erp.New(restateURL, dgraph).Handler())
 	mux.Handle("GET /", http.FileServerFS(static.Files))
 
 	srv := &http.Server{
