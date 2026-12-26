@@ -50,7 +50,7 @@ func (f *fakeGraph) Do(_ context.Context, query string, vars map[string]any, out
 			})
 		}
 		data["equipment"] = map[string]any{
-			"equipmentClass": map[string]any{"properties": []any{
+			"equipmentClass": map[string]any{"id": "mixer", "properties": []any{
 				map[string]any{"id": "mixer-state", "label": "state"},
 				map[string]any{"id": "mixer-jobOrder", "label": "jobOrder"},
 			}},

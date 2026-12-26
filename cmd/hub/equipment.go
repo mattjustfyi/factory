@@ -42,6 +42,10 @@ func (e *Equipment) Update(ctx restate.ObjectContext, u messages.Update) error {
 	for _, r := range changes.Readings {
 		ctx.Log().Info("reading set", "equipment", changes.Equipment, "reading", r.Name, "old", r.Old, "new", r.New)
 	}
+	// Only logged for now: the handlers a rule names don't exist yet.
+	if m := changes.Match; m != nil {
+		ctx.Log().Info("rule matched", "equipment", m.Event.Equipment, "jobOrder", m.Event.JobOrder, "handler", m.Handler)
+	}
 	return nil
 }
 
