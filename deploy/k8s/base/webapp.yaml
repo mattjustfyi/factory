@@ -39,7 +39,7 @@ spec:
           # workflow's pin job opens a PR to update both, by matching this
           # line (scripts/pin-images.sh), so keep its shape. kind swaps in a
           # locally built image (../local/kustomization.yaml).
-          image: ghcr.io/mattjustfyi/factory-webapp:1.0.33@sha256:d07824f9d0c884193ca63b2a38831ec077232183b2f680a3cf9cbe530fd64106
+          image: ghcr.io/mattjustfyi/factory-webapp:1.0.46@sha256:8c3ce49b5fc178fbd9c4972a2b4f0925134e98416f4f227eb1b2cce532c045a0
           # Never pull an image that's already on the node: kind's local image
           # isn't in any registry.
           imagePullPolicy: IfNotPresent
