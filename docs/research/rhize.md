@@ -170,6 +170,31 @@ Sources: [trigger workflows](https://docs.rhize.com/latest/how-to/bpmn/trigger-w
 
 Sources: [about Rhize services](https://docs.rhize.com/latest/deploy/about-rhize-services/), [track changes](https://docs.rhize.com/latest/how-to/publish-subscribe/track-changes/), [BaaS configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/baas-configuration/), [4.4.0](https://docs.rhize.com/releases/4-4-0/), [4.5.1](https://docs.rhize.com/releases/4-5-1/), [4.6.0](https://docs.rhize.com/releases/4-6-0/)
 
+### Event rules on the database
+
+Rhize's [service diagram](https://docs.rhize.com/images/arch/rhize-service-architecture.png) and [platform page](https://rhize.com/platform/) draw "Event Rules" twice: on the ISA-95 service, and on the graph database and its GraphQL API. The first set is the [equipment class rules](#one-event-end-to-end). **The docs don't explain the second set** (checked 27 December 2026: the docs index and its pages, release notes, website, blog and public repos). None describes how to write one, what triggers it or what it can do.
+
+**What is stated:**
+
+- **The database service has event definitions.** [4.4.0](https://docs.rhize.com/releases/4-4-0/) added `EventDefinitions` to its admin API, with no further detail. They're Rhize's own: the name isn't in [Dgraph's source](https://github.com/dgraph-io/dgraph).
+- **It can read its own changes back.** The same release added a "full CDC sink-and-source pipeline" for Solace, and an audit trail that takes change events from a Solace queue.
+- **CDC doesn't filter.** It [publishes every mutation](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/baas-configuration/) to one destination, and we found no setting to choose which.
+- **The website's description is broad.** "Event rules turn changes in the data into events." Its only example, an oven going above 240 °C, could be an ordinary equipment class rule.
+
+**What it's probably for** *(inferred)*: reacting to any change in the graph, such as a new job order or a lot put on hold, not only to a machine reading. The database publishes each change to the broker, reads it back from a queue, checks it against the event definitions and publishes a named event that a workflow can start from. The queue would let changes wait if the service is down.
+
+**Other explanations for the arrow from the queue:**
+
+- **Writes sent through a queue:** possible, and it fits the label "Commands", but we found no mention of the database taking writes this way. The [`onEvent` subscription](https://docs.rhize.com/releases/4-6-0/) (4.6.0) also reads from a broker, but passes events to API clients. The diagram draws a separate line for subscriptions.
+- **Filtering what CDC publishes:** unlikely, as the arrow goes into the rules, and CDC leaves the database on its own line.
+
+**Other ways to react to a database change now:**
+
+- **A workflow on the CDC topic.** Workflows can [start from an MQTT or AMQP message](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/workflow-configuration/), and CDC can publish to Solace, so this should work *(inferred)*. The workflow would have to ignore most messages, and CDC [doesn't include the old value](https://docs.rhize.com/latest/how-to/publish-subscribe/track-changes/).
+- **`@lambdaOnMutate`.** This [schema directive](https://github.com/libremfg/rhize-docs/blob/main/content/latest/how-to/gql/directives.md) calls a JavaScript function when a type is added, updated or deleted. The page is an unpublished draft in Rhize's docs repo, so it may not be supported *(inferred)*. The directive comes from Dgraph, where [delivery isn't guaranteed](https://github.com/dgraph-io/dgraph/blob/main/graphql/resolve/webhook.go).
+
+**Example (ours, not Rhize's):** a quality worker puts a flour lot on hold in an app. No machine reading changed, so no equipment class rule runs. A rule on the lot's status could start a workflow that holds the waiting mix jobs, whichever app, person or ERP made the change. Without it, every app that can change a lot would have to start that workflow itself.
+
 ### QuestDB
 
 - The default time-series database, holding equipment property history. The install guide says another historian can take its place, but QuestDB is the only one the ISA-95 service has documented settings for.
@@ -302,6 +327,7 @@ Problems this kind of system has to solve, with signs of some of them in Rhize's
 - **How a matched rule starts a workflow:** almost certainly through Restate, but no page says so outright. See [above](#how-a-matched-rule-starts-a-workflow).
 - **Where audit records are kept.** See [Audit trail and Solace](#audit-trail-and-solace).
 - **Which product is the "broker" in Rhize's service diagram.** Solace would fit, but the docs also describe MQTT, AMQP, Kafka and NATS brokers.
+- **What the event rules on the database do.** The diagrams show them, but no page describes them. See [above](#event-rules-on-the-database).
 - **How many installations a company with several sites runs:**
   - **One per site:** licences are sold per site, with an enterprise option ([FAQ](https://docs.rhize.com/latest/faq/)), and Rhize can deploy to multiple instances from a common configuration ([How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/)).
   - **One shared by all sites:** a script can search all production sites ([How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/)), and data from several plants can sit in one graph ([What is Rhize?](https://docs.rhize.com/about-rhize/introduction/)).
