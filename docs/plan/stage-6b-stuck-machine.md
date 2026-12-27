@@ -167,7 +167,7 @@ When running steps side by side:
 
 1. **The check.** The `problem` field, the finish time in `/status`, asking the machine, and `Check` scheduling itself again. Tests: each row of the table above, a completed job, a job that's gone, one taken off the machine because it was busy, and one that finishes while the machine is being asked. On kind, confirm that a check runs while a send to the same machine is being retried, and that a waiting check doesn't stop a deploy.
 2. **Send again.** Tests: a stuck job, one that's no longer stuck, one that's completed, and a machine that's down or busy.
-3. **The page and the button.** The three labels, the button, its address and the rate limit. Tests: each label, a mark on a completed job (ignored), a press with nothing stuck (409), and the graph being down (nothing sent).
+3. ✅ **The page and the button.** The three labels, the button, its address and the rate limit. Tests: each label, a mark on a completed job (ignored), a press with nothing stuck (409), and the graph being down (nothing sent). (The shop floor section lists each job with a problem, with its machine and batch. An address that isn't a job ID gets 400. The rate limit is a second path on the order button's ingress, so the two get the same limit; Traefik probably counts each path separately *(inferred)*, to be checked in step 5.)
 4. **Join up and break it, on kind.** Set the retry limit. Then, in the middle of an order each time:
    - **Mixer 1 restarted during a job.** It shows as *stuck*, and the button finishes the order.
    - **The *done* message lost.** The order carries on by itself, with the right end time and no second run.

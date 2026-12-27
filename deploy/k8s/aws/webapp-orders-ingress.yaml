@@ -1,8 +1,9 @@
-# A rate limit on the order button: 10 orders a minute, burst 10, for every
-# visitor together. A person pressing Order never gets near it; a script in a
-# loop can't grow the graph until the server's disk fills.
+# A rate limit on the page's buttons: 10 presses a minute, burst 10, for every
+# visitor together. A person never gets near it; a script in a loop can't grow
+# the graph until the server's disk fills, or keep sending a job again.
 #
-# Only POST /api/erp/orders is limited. This ingress claims that path; Traefik
+# Only the buttons' addresses are limited: /api/erp/orders (Order) and
+# /api/floor/ (Send job again). This ingress claims those paths; Traefik
 # prefers the longer path, so everything else, including the page's polling of
 # /api/state, still goes through the `webapp` ingress with no limit.
 #
@@ -43,7 +44,7 @@ spec:
       requestHeaderName: X-Factory-Rate-Bucket
 ---
 # The same host, certificate and HTTPS redirect as the `webapp` ingress, for
-# /api/erp/orders only, with the rate limit added. The redirect comes first, so
+# the buttons' addresses only, with the rate limit added. The redirect comes first, so
 # plain HTTP requests are redirected without using up the allowance.
 #
 # No cert-manager annotation: the `webapp` ingress already has cert-manager
@@ -67,6 +68,13 @@ spec:
       http:
         paths:
           - path: /api/erp/orders
+            pathType: Prefix
+            backend:
+              service:
+                name: webapp
+                port:
+                  name: http
+          - path: /api/floor/
             pathType: Prefix
             backend:
               service:

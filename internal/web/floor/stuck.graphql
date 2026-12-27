@@ -1,0 +1,7 @@
+# What the hub has marked wrong with one job, for the Send job again button.
+query JobProblem($job: String!) {
+  getJobOrder(id: $job) {
+    id
+    problem
+  }
+}

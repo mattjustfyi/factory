@@ -99,6 +99,86 @@ function drawHub(state) {
   );
 }
 
+// What the hub found wrong with a job, in the page's words.
+const PROBLEMS = {
+  Late: "taking longer than expected",
+  Stuck: "stuck",
+  NotResponding: "not responding",
+};
+
+const STEPS = { "mix-dough": "mix", "bake-bread": "bake" };
+
+// What the problems list shows now, so it's only redrawn when that changes: a
+// button replaced on every poll could miss a click or lose keyboard focus.
+let problemsShown;
+
+// Shop floor: the jobs the hub has found something wrong with, and a button to
+// send a stuck one again.
+function drawFloor(state) {
+  const problems = (state.order?.batches ?? []).flatMap((b) =>
+    b.jobs.filter((j) => j.problem).map((j) => ({
+      id: j.id,
+      problem: j.problem,
+      text: `${j.machine || "No machine"}, ${b.label || b.id} ${STEPS[j.workMaster] || j.workMaster} job`,
+    })),
+  );
+  const shown = JSON.stringify(problems);
+  if (shown === problemsShown) {
+    return;
+  }
+  problemsShown = shown;
+  // The last press's answer goes once there's nothing left to press for.
+  if (!problems.some((p) => p.problem === "Stuck")) {
+    setResult("", false);
+  }
+
+  const box = document.getElementById("problems");
+  if (problems.length === 0) {
+    box.replaceChildren(empty("None."));
+    return;
+  }
+  box.replaceChildren(el("ul", {}, ...problems.map((p) => {
+    const item = el("li", {},
+      el("span", { class: `badge problem-${p.problem}` }, PROBLEMS[p.problem] || p.problem), " ",
+      p.text,
+    );
+    if (p.problem === "Stuck") {
+      const button = el("button", { type: "button", class: "send-again" }, "Send job again");
+      button.addEventListener("click", () => sendAgain(p.id, button));
+      item.append(" ", button);
+    }
+    return item;
+  })));
+}
+
+function setResult(text, isError) {
+  const result = document.getElementById("send-again-result");
+  result.textContent = text;
+  result.classList.toggle("error", isError);
+}
+
+// Shop floor: the Send job again button. The hub clears the job's mark once it
+// has sent it, so a later poll takes the button away.
+async function sendAgain(id, button) {
+  button.disabled = true;
+  setResult("Sending job…", false);
+  try {
+    const res = await fetch(`/api/floor/jobs/${encodeURIComponent(id)}/send-again`, { method: "POST" });
+    if (res.status === 409) {
+      setResult("That job isn't stuck any more.", false);
+      return;
+    }
+    if (!res.ok) {
+      throw new Error(`${res.status} ${res.statusText}`);
+    }
+    setResult("Asked to send the job again.", false);
+  } catch (err) {
+    setResult(`Couldn't send the job: ${err.message}`, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function setStatus(text, isError) {
   const status = document.getElementById("status");
   status.textContent = text;
@@ -114,6 +194,7 @@ async function poll() {
     const state = await res.json();
     drawERP(state);
     drawHub(state);
+    drawFloor(state);
     setStatus(`Updated ${new Date().toLocaleTimeString()}`, false);
   } catch (err) {
     // Keep the last good data on screen and say it's stale.
