@@ -116,7 +116,7 @@ If a machine is busy, its next job just stays *waiting*: the queue of waiting wo
 - **One update at a time per order.** Both lines can finish batches at the same moment, so order-level updates go through a Restate virtual object keyed by order ID. Restate queues them so they never overlap.
 - **One job picked at a time per machine.** **Start what's next** runs in a virtual object keyed by equipment ID, so two orders or messages arriving together can't both send a machine a job. It was keyed by order at first, but two orders would then have run at once ([why, and its limits](stage-6-one-line-runs-an-order.md#limits-of-the-machine-key)).
 - **Safe to run twice.** Messages can arrive more than once, so every step checks before it acts (e.g. a mix job already marked done is left alone).
-- **Stall check.** A timer looks for jobs that have been running too long and marks the machine as *stuck* on the page, with a button to restart the job (stage 6b). With no conductor, this is how you notice something got dropped.
+- **Stall check.** A timer looks for jobs that have been running too long and asks the machine what it's doing. If the machine has lost the job, the page shows it as *stuck*, with a button to send the job again (stage 6b). With no conductor, this is how you notice something got dropped.
 
 **Direction summary**
 
@@ -222,12 +222,14 @@ Detailed plan: [stage-6b-stuck-machine.md](stage-6b-stuck-machine.md)
 
 Was stage 11. It moved here because, from stage 6, one job that never finishes stops the line, fills the queue and blocks the public button.
 
-- A timer in Restate notices when a job hasn't finished long after it was sent, such as 30 seconds for a 5-second job. It keeps checking until the job is finished, since a machine can come back and then lose the job.
-- The page marks the machine as *stuck*, with the job it was on. In a factory, workers would want to know there's a problem.
-- A *Restart job* button appears next to a stuck machine, in the shop floor section. It stands in for the workers getting the machine going again: the hub sends it the same job. Nothing restarts by itself, so a person always decides.
+- A timer in Restate notices when a job hasn't finished long after it was sent, such as 30 seconds for a 5-second job. It asks the machine what it's doing, and keeps checking until the job is finished, since a machine can come back and then lose the job.
+- The page says what the hub found: *taking longer than expected* (still running), *stuck* (the machine has lost the job) or *not responding* (no answer). In a factory, workers would want to know there's a problem.
+- A *Send job again* button appears for a stuck job, in the shop floor section. The hub sends the machine the same job. Nothing is sent again by itself, so a person always decides.
 - The button can be public. It shows only when a job is stuck, and a machine already running that job ignores the repeat. Its address gets a rate limit and does nothing unless a job is stuck, since a script can call it without the button.
-- **If only the *done* message was lost,** the simulator still remembers the job, so today it would accept the repeat and do nothing. It needs to report *done* again instead.
-- **If the machine is down,** the button can't help until it's back. The page says *not responding* instead. Neither the check nor the button can wait in that machine's own queue in Restate, or they would be stuck behind the send that's being retried.
+- **If only the *done* message was lost,** the machine says so when asked, and the hub records the job as finished. No button needed.
+- **If the machine is down,** the button can't help until it's back. Neither the check nor the button can wait in that machine's own queue in Restate, or they would be stuck behind the send that's being retried.
+- **Kept apart from the rest of the hub.** A stuck machine isn't usually the data hub's problem to solve, so this is a small add-on with its own code and its own Restate object.
+- Restate never gives up on a machine that's down. By default it pauses after about an hour, and someone has to resume it by hand.
 - The timer is a call scheduled for later, not a handler that sleeps. The check before a hub deploy already ignores scheduled calls, but a sleeping handler would block every deploy.
 - **Simplified:** the job runs again as if nothing was wasted. Real workers might have to throw away half-mixed dough, but scrap is out of scope.
 - **Done when:** restarting Mixer 1 during a job shows it as stuck on the page, and pressing the button gets the order finished, on kind and on AWS.
