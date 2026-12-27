@@ -167,7 +167,7 @@ Steps 1, 2, 5 and 6 can start together, because they touch different files. Step
    - `SKIP_RUN_CHECK=1` deploys without checking, for the *break a run* exercise below, or when the fix for a stuck run is itself a deploy.
    - Tried against a throwaway Restate, hub and Dgraph in Docker, with stand-ins for the commands that change a cluster: a run retrying with Dgraph down stopped both scripts, and both went through once it finished. Neither has run against a real cluster yet; steps 7 and 9 do that.
 7. ✅ **Join up on kind.** `Equipment/Update` sends to `Machine`. This also finishes the running rule and the mixer done and oven done items in the working plan, so mark them. Reset the graph, press the button once and watch 10 batches finish, in about a minute. Then place 4 orders, see the fifth refused, and watch the rest run in turn. Check the numbers: 1,000 loaves use 500 kg of flour, 350 kg of water and 10 kg of yeast, and make 10 dough lots and 10 bread lots. Trace one bread lot back. Done 2026-12-27: a fifth press was refused with 4 orders unfinished, and all 6 orders since the reset completed with the right totals.
-8. **Break it on purpose, on kind**, in the middle of an order each time. Afterwards the order must be complete, with every job run once and the stock right.
+8. ✅ **Break it on purpose, on kind**, in the middle of an order each time. Afterwards the order must be complete, with every job run once and the stock right.
    - Dgraph down, then back.
    - The hub deleted.
    - Restate deleted.
@@ -176,6 +176,11 @@ Steps 1, 2, 5 and 6 can start together, because they touch different files. Step
    - A *running* message lost.
    - The mixer restarted during a job. This one is expected to stop the line; restart the job by hand.
    - The hub deployed with changed steps while a run is in progress. The check should stop it.
+
+   Done 2026-12-27. Every order completed with the right totals. Notes for doing it again:
+   - **A machine down between jobs:** there are only milliseconds between jobs, so stop the hub, let the machine finish its job, stop the machine, then start the hub.
+   - **A lost *running* message:** delete Restate's subscription, place an order, move the consumer group past that message with `rpk group seek`, then create the subscription again. Done on an order's first job, not mid-order. The job got an end time and no start time, as expected.
+   - **The deploy check** stopped `hub-kind.sh` while a send to the oven was retrying. Deploying past it with an extra first step failed the run with a journal mismatch.
 9. **On AWS.** Check nothing is in progress, reset the graph, pin the images, deploy, run `restate-setup.sh`, and repeat step 7's check on the public page. Check memory with `kubectl top`.
 10. **Docs.** README sections and the layout table.
 
