@@ -1,0 +1,25 @@
+# The same trace as trace-bread-lot.graphql, using @recurse. It's in DQL,
+# Dgraph's own query language, as its GraphQL has no recursion. Send it to
+# /query, not /graphql.
+#
+# @recurse follows the listed links again and again until there are no more, so
+# the query doesn't say how many steps back a loaf goes. From a lot it follows
+# only the actual that produced it, and from a job only what it consumed.
+#
+# This picks one bread lot. To pick another, raise offset.
+{
+  var(func: eq(MaterialDefinition.id, "bread")) {
+    lots as MaterialDefinition.lots
+  }
+
+  trace(func: uid(lots), orderasc: MaterialLot.id, first: 1, offset: 0) @recurse {
+    lot: MaterialLot.id
+    madeBy: MaterialLot.materialActuals @filter(eq(MaterialActual.materialUse, "Produced"))
+    job: MaterialActual.jobResponse
+    response: JobResponse.id
+    used: JobResponse.materialActuals @filter(eq(MaterialActual.materialUse, "Consumed"))
+    quantity: MaterialActual.quantity
+    unit: MaterialActual.unitOfMeasure
+    from: MaterialActual.materialLot
+  }
+}
