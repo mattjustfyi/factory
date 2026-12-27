@@ -3,6 +3,7 @@
 package hub
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -77,6 +78,11 @@ type Job struct {
 	ID         string `json:"id"`
 	WorkMaster string `json:"workMaster"`
 	Status     string `json:"status"`
+	// Machine is the label of the machine it was sent to, if it has been.
+	Machine string `json:"machine,omitempty"`
+	// Problem is what the hub found wrong with an unfinished job: Late, Stuck
+	// or NotResponding.
+	Problem string `json:"problem,omitempty"`
 }
 
 // OrderSketch is just enough of an order to list it.
@@ -133,6 +139,11 @@ type orderData struct {
 				ID string `json:"id"`
 			} `json:"workMaster"`
 			DispatchStatus string `json:"dispatchStatus"`
+			Problem        string `json:"problem"`
+			Equipment      *struct {
+				ID    string `json:"id"`
+				Label string `json:"label"`
+			} `json:"equipment"`
 		} `json:"jobOrders"`
 	} `json:"workRequests"`
 }
@@ -143,7 +154,15 @@ func (n orderData) order() *Order {
 		batch := Batch{ID: wr.ID, Label: wr.Label, Quantity: wr.Quantity, Jobs: []Job{}}
 		var mix, bake string
 		for _, jo := range wr.JobOrders {
-			batch.Jobs = append(batch.Jobs, Job{ID: jo.ID, WorkMaster: jo.WorkMaster.ID, Status: jo.DispatchStatus})
+			job := Job{ID: jo.ID, WorkMaster: jo.WorkMaster.ID, Status: jo.DispatchStatus}
+			if jo.Equipment != nil {
+				job.Machine = cmp.Or(jo.Equipment.Label, jo.Equipment.ID)
+			}
+			// A mark left on a finished job means nothing.
+			if jo.DispatchStatus != "Completed" {
+				job.Problem = jo.Problem
+			}
+			batch.Jobs = append(batch.Jobs, job)
 			switch jo.WorkMaster.ID {
 			case mixWorkMaster:
 				mix = jo.DispatchStatus

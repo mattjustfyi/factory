@@ -149,3 +149,27 @@ func TestStateHandlerHidesErrors(t *testing.T) {
 		t.Errorf("body = %q", body)
 	}
 }
+
+// Each mark the hub leaves on a job reaches the page, with the machine's name,
+// except on a completed job.
+func TestReadStateProblems(t *testing.T) {
+	tests := []struct{ status, problem, want string }{
+		{"Running", "Late", "Late"},
+		{"Running", "Stuck", "Stuck"},
+		{"Waiting", "NotResponding", "NotResponding"},
+		{"Completed", "Stuck", ""},
+	}
+	for _, tt := range tests {
+		g := fakeGraph{data: `{"running": [{"id": "order-1", "workRequests": [{"id": "order-1-batch-01", "jobOrders": [
+			{"id": "order-1-batch-01-mix", "workMaster": {"id": "mix-dough"}, "dispatchStatus": "` + tt.status + `",
+				"problem": "` + tt.problem + `", "equipment": {"id": "mixer-1", "label": "Mixer 1"}}]}]}]}`}
+		state, err := ReadState(context.Background(), g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		job := state.Order.Batches[0].Jobs[0]
+		if job.Problem != tt.want || job.Machine != "Mixer 1" {
+			t.Errorf("%s job marked %s: got %+v", tt.status, tt.problem, job)
+		}
+	}
+}

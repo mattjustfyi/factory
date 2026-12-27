@@ -47,16 +47,16 @@ section {
   opacity: 0.6;
 }
 
-#status, #order-result {
+#status, #order-result, #send-again-result {
   font-size: 0.875rem;
 }
 
-#order-button {
+#order-button, .send-again {
   font: inherit;
   padding: 0.375rem 0.875rem;
 }
 
-#status.error, #order-result.error {
+#status.error, #order-result.error, #send-again-result.error {
   color: #c62828;
   opacity: 1;
 }
@@ -95,4 +95,17 @@ ul, ol {
 
 .progress-done {
   background: color-mix(in srgb, #43a047 30%, transparent);
+}
+
+.problem-Late {
+  background: color-mix(in srgb, #fbc02d 30%, transparent);
+}
+
+.problem-Stuck, .problem-NotResponding {
+  background: color-mix(in srgb, #c62828 30%, transparent);
+}
+
+.send-again {
+  font-size: 0.875rem;
+  padding: 0.125rem 0.625rem;
 }

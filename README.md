@@ -62,7 +62,7 @@ kind has no domain or HTTPS, so forward the page's port and open `http://localho
 kubectl -n factory port-forward svc/webapp 8081:80
 ```
 
-The page has three sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the order being made with its 10 batches, the orders waiting their turn, and finished and held orders) and the shop floor and logs (empty for now). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* sends a new order to Restate, as an outside ERP would, and the data hub adds it to the graph; nothing is ever cleared, as in a real factory. The button answers as soon as Restate has the order, so it can show up a moment later, or once the graph is back if it's down. The graph needs loading first (step 4 above), and Restate installed and set up (see [Restate and the data hub](#restate-and-the-data-hub)).
+The page has three sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the order being made with its 10 batches, the orders waiting their turn, and finished and held orders) and the shop floor and logs (any job that's late, stuck or not responding, with a *Send job again* button for a stuck one). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* sends a new order to Restate, as an outside ERP would, and the data hub adds it to the graph; nothing is ever cleared, as in a real factory. The button answers as soon as Restate has the order, so it can show up a moment later, or once the graph is back if it's down. The graph needs loading first (step 4 above), and Restate installed and set up (see [Restate and the data hub](#restate-and-the-data-hub)).
 
 The order being made is the running one, or else the oldest waiting one; with neither, the page shows the last one finished. At most 4 orders can be unfinished, one being made and 3 waiting. Past that the button answers `409`, *queue full*, and sends nothing. Held orders don't count. The web app does the counting, so an order sent to Restate directly isn't limited, and several presses in the same moment can each get in.
 
@@ -610,7 +610,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `internal/sim/` | The simulator: its state, job timer and HTTP handlers |
 | `internal/messages/` | The machine update message type |
 | `internal/graph/` | A small GraphQL client for Dgraph |
-| `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `floor/` (shop floor, empty for now) and `static/` (the page) |
+| `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `floor/` (the *Send job again* button) and `static/` (the page) |
 | `build/` | The Dockerfile shared by the web app, the simulator and the hub |
 | `.github/workflows/` | Builds and pushes the web app's, simulator's and hub's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |

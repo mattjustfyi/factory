@@ -93,6 +93,11 @@ fragment fullOrder on OperationsRequest {
         id
       }
       dispatchStatus
+      problem
+      equipment {
+        id
+        label
+      }
     }
   }
 }

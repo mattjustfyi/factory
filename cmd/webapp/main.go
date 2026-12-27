@@ -14,6 +14,7 @@ import (
 
 	"github.com/mattjustfyi/factory/internal/graph"
 	"github.com/mattjustfyi/factory/internal/web/erp"
+	"github.com/mattjustfyi/factory/internal/web/floor"
 	"github.com/mattjustfyi/factory/internal/web/hub"
 	"github.com/mattjustfyi/factory/internal/web/static"
 )
@@ -40,6 +41,7 @@ func main() {
 	})
 	mux.Handle("GET /api/state", hub.StateHandler(dgraph))
 	mux.Handle("POST /api/erp/orders", erp.New(restateURL, dgraph).Handler())
+	mux.Handle("POST /api/floor/jobs/{id}/send-again", floor.New(restateURL, dgraph).Handler())
 	mux.Handle("GET /", http.FileServerFS(static.Files))
 
 	srv := &http.Server{
