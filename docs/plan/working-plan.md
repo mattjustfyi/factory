@@ -202,7 +202,7 @@ Detailed plan: [stage-5-start-order-in-restate.md](stage-5-start-order-in-restat
 - ✅ Check nothing is lost or doubled when the graph, the hub, Restate or the mixer goes down while an order is starting.
 - **Done when:** pressing the button makes the order and its batches appear and Mixer 1 runs the first mix job with nobody using curl, on kind and on AWS, and an order placed while the graph is down appears once it's back.
 
-### Stage 6: one line runs a whole order
+### ✅ Stage 6: one line runs a whole order
 
 Detailed plan: [stage-6-one-line-runs-an-order.md](stage-6-one-line-runs-an-order.md)
 
