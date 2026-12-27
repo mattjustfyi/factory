@@ -184,7 +184,7 @@ When running steps side by side:
 
    Done 2026-12-27: all eight passed with no code changes, every order completed and the stock came out exact. The *stuck* label and *Send job again* were also checked on the page in a browser. To lose a *done* message, Redpanda was scaled to 0 until the simulator gave up publishing it, about 45 seconds. A one-batch order sent to Restate directly (`{"quantity": 100}`) kept the slower tests short.
 5. **On AWS.** Finish or clear any order in progress, post the new schema with `scripts/graph-load.sh`, pin the images, deploy, apply the new Restate setting with `scripts/restate-install.sh`, and run `scripts/restate-setup.sh`. Loading the graph puts stock back to its starting amounts, so do it only when nothing is running. Restart Mixer 1 during a job and use the button on the public page. Then stop the server partway through an order and start it again. Check the button's address is rate limited.
-6. **Docs.** The README's [stuck-job section](../../README.md#restarting-a-stuck-job) becomes "press the button", plus what to do when that doesn't work. Correct what it says about Restate pausing after an hour, and update the layout table.
+6. ✅ **Docs.** The README's [stuck-job section](../../README.md#restarting-a-stuck-job) becomes "press the button", plus what to do when that doesn't work. Correct what it says about Restate pausing after an hour, and update the layout table.
 
 ## What you'll try yourself
 

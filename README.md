@@ -4,7 +4,7 @@ A small, fake bread factory running on Kubernetes, with a mini manufacturing dat
 
 The goals, architecture and staged build plan are in [docs/plan/working-plan.md](docs/plan/working-plan.md).
 
-So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which runs the data hub's Go program. The button sends an order to Restate, and the hub checks the stock, splits the order into batches and jobs, and sends the first mix job to Line 1's mixer. Restate also hands each machine message to the hub to record in the graph, so the page shows what the machines are doing. As jobs finish, the hub records what they made and used and sends the next ones, until Line 1 has made the whole order. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda and Restate are reachable only through an SSH tunnel.
+So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which runs the data hub's Go program. The button sends an order to Restate, and the hub checks the stock, splits the order into batches and jobs, and sends the first mix job to Line 1's mixer. Restate also hands each machine message to the hub to record in the graph, so the page shows what the machines are doing. As jobs finish, the hub records what they made and used and sends the next ones, until Line 1 has made the whole order. If a job doesn't finish, the hub asks its machine what it's doing and the page says what it found, with a button to send a lost job again. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda and Restate are reachable only through an SSH tunnel.
 
 ## Running it locally
 
@@ -122,7 +122,7 @@ Then open `http://localhost:8082`.
 
 ## Restate and the data hub
 
-The hub is a Go program ([cmd/hub](cmd/hub/)) that Restate calls for two things: [a new order](#placing-an-order), and each machine update.
+The hub is a Go program ([cmd/hub](cmd/hub/)) that Restate calls for [a new order](#placing-an-order), each machine update, and [checking on a job](#restarting-a-stuck-job) that hasn't finished.
 
 Restate reads `machine-updates` and hands each message to the hub. The hub checks the machine and its readings against the graph and writes the new values there. The page reads the graph, so it changes by itself.
 
@@ -208,8 +208,9 @@ The handler then asks for the mixer's next job, by calling `Machine/mixer-1/Star
 
 1. `next`: find the first job this machine can do in the current order (the running one, or else the oldest waiting one). Stop if there's none, or if the machine already has a job that isn't completed.
 2. `claim`: set that job's machine, only if it has none, so it isn't sent twice.
-3. `send`: ask the machine to run it.
-4. `clear`: only if the machine is busy, undo the claim. The job stays waiting.
+3. It schedules a [check on the job](#restarting-a-stuck-job) for 30 seconds later.
+4. `send`: ask the machine to run it.
+5. `clear`: only if the machine is busy, undo the claim. The job stays waiting.
 
 From there each machine message moves the order on. A *running* one marks the job as running. A *done* one records the job's lots and takes ingredients off stock, then asks for the next jobs. After the last batch is baked the order is completed, and the oldest waiting one starts.
 
@@ -251,7 +252,7 @@ Press the button, or [send an order yourself](#placing-an-order). The page shows
 kubectl -n factory logs deployment/hub -f
 ```
 
-In Restate's page or from the command line, as for [an update](#following-one-update), the order's own calls (`Start` and `Complete`) are under `Order/<order ID>`, and the order ID is in the hub's `order split` line. Each machine's calls (`StartNext`, `JobRunning`, `MixerDone` or `OvenDone`) are under `Machine/<equipment ID>`:
+In Restate's page or from the command line, as for [an update](#following-one-update), the order's own calls (`Start` and `Complete`) are under `Order/<order ID>`, and the order ID is in the hub's `order split` line. Each machine's calls (`StartNext`, `JobRunning`, `MixerDone` or `OvenDone`) are under `Machine/<equipment ID>`. Each job's checks (`Check`, and `SendAgain` after a press) are under `JobCheck/<job ID>`:
 
 ```bash
 kubectl -n factory exec statefulset/restate -- restate invocations list Machine/mixer-1 --all --limit 5
@@ -271,45 +272,52 @@ curl -sS -H 'Content-Type: application/dql' --data-binary @graph/queries/trace-b
 
 ### Restarting a stuck job
 
-A machine that restarts during a job forgets it and never says it's *done*. The line stops, and nothing reports an error. Orders queue behind it until the button answers *queue full*. Stopping the AWS server partway through an order does the same.
+A machine that restarts during a job forgets it and never says it's *done*. The line stops, and orders queue behind it until the button answers *queue full*. Stopping the AWS server partway through an order does the same.
 
-1. With Dgraph forwarded, list the jobs that have a machine and aren't completed:
+The hub notices. 30 seconds after it sends a job, it asks the machine what it's doing, and asks again every 30 seconds until the job is finished. The shop floor section of the page says what it found:
 
-   ```bash
-   jq -Rs '{query: .}' graph/queries/unfinished-jobs.graphql | curl -sS -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/graphql | jq
-   ```
+| The page says | What it means | What to do |
+| --- | --- | --- |
+| *stuck* | The machine has lost the job | Press *Send job again*. The machine gets the same job, and the line carries on |
+| *not responding* | The machine didn't answer | Bring it back (`kubectl -n factory get pods` shows its pod). The line then carries on by itself, or the job shows as *stuck* |
+| *taking longer than expected* | The machine says it's still running the job, or has finished it and the hub hasn't recorded that yet | Wait |
 
-   A job that's still there after half a minute is stuck.
+Nothing is sent again by itself. If only the *done* message was lost, the check gets the answer from the machine and the hub records the job, with no button.
 
-2. Check Restate isn't still working on it. A call that's `backing-off` is retried by itself once whatever it needs is back, and a `paused` one needs `restate invocations resume <ID>`. Only carry on if neither explains it.
+#### When that doesn't work
 
-   ```bash
-   kubectl -n factory exec statefulset/restate -- restate invocations list --status backing-off,paused
-   ```
+On AWS, add `--context factory-aws` to each `kubectl`, and use port 18080 for Dgraph.
 
-3. Restart the job's machine (`mixer-1` here). A simulator that still remembers the job would accept it again and run nothing.
+- **Still *stuck* after a press:** the machine didn't take the job, because it's down or running something else, such as a job you started by hand. The hub's log says which (`job not sent again`). Press again once the machine is free.
+- **Still *taking longer than expected*:** check Restate isn't still working on it. A call that's `backing-off` is retried by itself once whatever it needs is back, and a `paused` one needs `restate invocations resume <ID>`.
 
-   ```bash
-   kubectl -n factory rollout restart deployment/mixer-1
-   ```
+  ```bash
+  kubectl -n factory exec statefulset/restate -- restate invocations list --status backing-off,paused
+  ```
 
-   ```bash
-   kubectl -n factory rollout status deployment/mixer-1
-   ```
+  If neither explains it, the machine is jammed, or the hub's work on the finished job was lost. Restart the job's machine (`mixer-1` here). The job then shows as *stuck*, and the button runs it again.
 
-4. Forward the machine's port in a separate terminal:
+  ```bash
+  kubectl -n factory rollout restart deployment/mixer-1
+  ```
 
-   ```bash
-   kubectl -n factory port-forward svc/mixer-1 8083:8080
-   ```
+- **A job sits unfinished and the page says nothing:** no check is running for it, for example because someone killed it in Restate. With Dgraph forwarded, list the jobs that have a machine and aren't completed:
 
-5. Send it the same job again, with the job's ID from step 1:
+  ```bash
+  jq -Rs '{query: .}' graph/queries/unfinished-jobs.graphql | curl -sS -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/graphql | jq
+  ```
 
-   ```bash
-   curl -sS -X POST -H 'Content-Type: application/json' -d '{"jobOrder": "<job ID>"}' http://localhost:8083/jobs
-   ```
+  Look in Restate with the command above. If that explains nothing, send the job by hand. Restart its machine first, as above, since a simulator that still remembers the job would accept it again and run nothing. Then forward the machine's port in a separate terminal:
 
-The machine reports *running* and then *done*, the hub records the job, and the line carries on. On AWS, add `--context factory-aws` to each `kubectl`, and use port 18080 for Dgraph.
+  ```bash
+  kubectl -n factory port-forward svc/mixer-1 8083:8080
+  ```
+
+  And send it the same job, with the job's ID from the list:
+
+  ```bash
+  curl -sS -X POST -H 'Content-Type: application/json' -d '{"jobOrder": "<job ID>"}' http://localhost:8083/jobs
+  ```
 
 ### Breaking it on purpose
 
@@ -341,8 +349,8 @@ kubectl -n factory exec statefulset/restate -- restate invocations list --comple
 
 ### Things to know about Restate and the hub
 
-- **Neither has a login.** Restate's admin port (9070) can register services, cancel work and read everything, and its port 8080 can call any handler. The hub runs handlers for whoever calls it. All are `ClusterIP` only, behind network policies: only the web app can reach Restate, on port 8080, and only Restate can reach the hub. A network policy can't limit the path, so the web app could call any handler; the browser never chooses which. Never put either on the ingress.
-- **Retries don't last for ever.** Restate tries for about an hour, then *pauses* the call, and everything behind it for that machine or order waits. After a long outage, look for paused calls (`restate invocations list --status paused`) and resume each with `restate invocations resume <ID>`.
+- **Neither has a login.** Restate's admin port (9070) can register services, cancel work and read everything, and its port 8080 can call any handler. The hub runs handlers for whoever calls it. All are `ClusterIP` only, behind network policies: only the web app can reach Restate, on port 8080, and only Restate can reach the hub. A network policy can't limit the path, so the web app could call any handler; the browser never chooses which. For *Send job again* it names the job, which the web app passes on only if the graph has it marked *stuck*. Never put either on the ingress.
+- **Retries never give up.** Restate retries a failing call, at most a minute apart, until it succeeds, so the line picks up by itself after a long outage. By default it would *pause* the call after about an hour; [deploy/restate/values.yaml](deploy/restate/values.yaml) turns that off. The catch is that a call that can never succeed retries until you kill it (`restate invocations kill <ID>`), and everything behind it for that machine or order waits.
 - **Don't deploy the hub while a run is in progress.** The deploy scripts check first; see [Deploying the hub](#deploying-the-hub).
 - **A stopped line looks like a quiet one.** A message that never comes causes no error. See [Restarting a stuck job](#restarting-a-stuck-job).
 - **Don't reset the graph during an order.** Restate still has messages for jobs that no longer exist. They're logged and skipped, but each machine carries on until its job ends.
@@ -357,7 +365,7 @@ Restate records each step of a run. If a new hub version has different steps and
 Our runs last moments, so usually you just try again. A run that stays in the list is stuck:
 
 - **`backing-off`:** it's being retried, often because Dgraph or a machine is down. Bring that back and let it finish.
-- **`paused`:** Restate gave up retrying. Fix the cause, then `restate invocations resume <ID>`.
+- **`paused`:** someone paused it, or Restate did before it was [set never to give up](#things-to-know-about-restate-and-the-hub). Fix the cause, then `restate invocations resume <ID>`.
 - **Failing because its steps changed:** end it with `restate invocations kill <ID>`. Whatever it had left to do doesn't happen, so start that step again by hand: for a job, see [Restarting a stuck job](#restarting-a-stuck-job).
 
 Run `restate` inside its pod, as in [Following one update](#following-one-update). To deploy without the check, set `SKIP_RUN_CHECK=1`:
@@ -470,7 +478,7 @@ The site itself isn't affected: only SSH is limited to your address.
 
 ### Deploying
 
-Install cert-manager once, with the Helm command at the top of [deploy/k8s/aws/cluster-issuer.yaml](deploy/k8s/aws/cluster-issuer.yaml). Then deploy the AWS overlay (the base, as on kind: Dgraph and the web app; plus the web app's ingress, the order button's rate limit and the Let's Encrypt issuers):
+Install cert-manager once, with the Helm command at the top of [deploy/k8s/aws/cluster-issuer.yaml](deploy/k8s/aws/cluster-issuer.yaml). Then deploy the AWS overlay (the base, as on kind: Dgraph and the web app; plus the web app's ingress, the rate limit on the page's buttons and the Let's Encrypt issuers):
 
 ```bash
 scripts/aws-deploy.sh
@@ -505,7 +513,7 @@ Renovate came first and opened the PRs for our own images too. It runs on a sche
 
 With the graph loaded (next section), the page is at `https://<your subdomain>`. Only the web app is on the ingress: `/graphql`, `/admin` and `/alter` on the subdomain reach the web app's 404, never Dgraph.
 
-The order button is rate-limited at the ingress to 10 orders a minute, burst 10, shared by everyone, so a script can't fill the server's disk. Past that, ordering gets `429` until the allowance refills (about 6 seconds per order). The page keeps refreshing, and other paths aren't limited.
+The order and *Send job again* buttons are rate-limited at the ingress to 10 presses a minute, burst 10, shared by everyone, so a script can't fill the server's disk or keep sending a job. Past that, a press gets `429` until the allowance refills (about 6 seconds per press). The page keeps refreshing, and other paths aren't limited.
 
 ### The graph on AWS
 
@@ -599,14 +607,15 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | --- | --- |
 | `deploy/kind/` | kind cluster config |
 | `deploy/aws/` | Terraform for the AWS server, the k3s install script and the example settings file |
-| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph, Redpanda, the four simulators, the web app, Restate's service account and network policy, and the hub) plus a `local/` overlay (the locally built images and Redpanda Console) and an `aws/` one (the base plus the web app's HTTPS ingress, the order button's rate limit and certificate issuers) |
+| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph, Redpanda, the four simulators, the web app, Restate's service account and network policy, and the hub) plus a `local/` overlay (the locally built images and Redpanda Console) and an `aws/` one (the base plus the web app's HTTPS ingress, the buttons' rate limit and certificate issuers) |
 | `deploy/restate/` | Settings for Restate's Helm chart |
 | `cmd/webapp/` | The web app's `main.go` |
 | `cmd/machine-sim/` | The machine simulator's `main.go` |
-| `cmd/hub/` | The data hub's Go program: the server and the `Equipment`, `Order` and `Machine` handlers Restate calls |
+| `cmd/hub/` | The data hub's Go program: the server and the `Equipment`, `Order`, `Machine` and `JobCheck` handlers Restate calls |
 | `internal/isa95/` | The mini ISA-95 service: checks a machine's update, writes it to the graph and matches it against the rules for its type of machine |
 | `internal/workflows/` | What happens to an order: the stock check and splitting into batches and jobs, picking and claiming a machine's next job, recording what a job did, and completing the order |
-| `internal/dispatch/` | Sends a job to a machine |
+| `internal/jobcheck/` | The stuck job check, an add-on to the hub: asks a job's machine what it's doing, marks what's wrong and sends a lost job again |
+| `internal/dispatch/` | Sends a job to a machine, and asks what it's doing |
 | `internal/sim/` | The simulator: its state, job timer and HTTP handlers |
 | `internal/messages/` | The machine update message type |
 | `internal/graph/` | A small GraphQL client for Dgraph |
