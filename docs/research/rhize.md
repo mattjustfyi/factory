@@ -178,6 +178,15 @@ Sources: [about Rhize services](https://docs.rhize.com/latest/deploy/about-rhize
 
 Sources: [install services](https://docs.rhize.com/latest/deploy/install/services/), [ISA-95 configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/isa-95-configuration/), [4.4.0](https://docs.rhize.com/releases/4-4-0/)
 
+### External historians
+
+A historian is the system many plants already use to store years of readings, such as AVEVA PI ([industry.md](industry.md)). Rhize says data can come in from one, but we found no description of how (checked 27 December 2026: the pages in the docs index and the website's sitemap, searched for "historian").
+
+- **In from a historian:** the [home page](https://rhize.com/) says Rhize "takes in your data from ERP, MES and historian sources", and its diagram links a historian to the platform. An analyst's [write-up](https://tech-clarity.com/manufacturing-data-hub/22349) also lists historians among the systems that can connect.
+- **No connector:** none is named for PI or any other historian. The agent's [documented sources](#rhize-agent) are general ones, so a historian would have to publish through one of those, or something would have to write to the API *(inferred)*.
+- **Out to a historian:** an example in the [agent configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/agent-configuration/) has an HTTP egress handler named `historian`, so the agent can probably send readings to one *(inferred)*.
+- **Beside or instead:** Rhize's [post on historians](https://rhize.com/blog/industrial-historians-and-time-series-databases-an-honest-discussion/) (September 2024) recommends an open-source time-series database, but says some customers use a historian, or both. An older [use cases page](https://docs.rhize.com/use-cases/overview/) says Rhize can replace a historian or complement it.
+
 ### Audit trail and Solace
 
 - The audit trail is an optional record of database changes: who, when, what and the new value. Rhize calls it tamper-proof. It's fed by CDC, so it has the limits listed under RhizeDB.
