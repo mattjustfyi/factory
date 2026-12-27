@@ -53,6 +53,12 @@ env:
     value: 128Mi
   - name: RESTATE_WORKER__INVOKER__MEMORY_LIMIT
     value: 256Mi
+  # Keep retrying a call for as long as it takes. By default Restate pauses it
+  # after about an hour, and a machine that had been down would then get no more
+  # jobs until someone resumed it by hand. It covers every call, so one that can
+  # never succeed retries for ever too, until someone kills it.
+  - name: RESTATE_DEFAULT_RETRY_POLICY__MAX_ATTEMPTS
+    value: unlimited
   # Restate sends usage data to its makers unless told not to.
   - name: RESTATE_DISABLE_TELEMETRY
     value: "true"
