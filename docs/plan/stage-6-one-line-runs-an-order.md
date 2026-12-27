@@ -181,7 +181,7 @@ Steps 1, 2, 5 and 6 can start together, because they touch different files. Step
    - **A machine down between jobs:** there are only milliseconds between jobs, so stop the hub, let the machine finish its job, stop the machine, then start the hub.
    - **A lost *running* message:** delete Restate's subscription, place an order, move the consumer group past that message with `rpk group seek`, then create the subscription again. Done on an order's first job, not mid-order. The job got an end time and no start time, as expected.
    - **The deploy check** stopped `hub-kind.sh` while a send to the oven was retrying. Deploying past it with an extra first step failed the run with a journal mismatch.
-9. **On AWS.** Check nothing is in progress, reset the graph, pin the images, deploy, run `restate-setup.sh`, and repeat step 7's check on the public page. Check memory with `kubectl top`.
+9. ✅ **On AWS.** Check nothing is in progress, reset the graph, pin the images, deploy, run `restate-setup.sh`, and repeat step 7's check on the public page. Check memory with `kubectl top`. Done 2026-12-27 with images 1.0.50: all 5 orders completed, a sixth press was refused with 4 unfinished, the stock added up (100 jobs, 50 bread lots), and the server used 3.0 GB of its 8 GB.
 10. **Docs.** README sections and the layout table.
 
 ## What you'll try yourself
