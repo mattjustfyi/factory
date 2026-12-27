@@ -1,7 +1,9 @@
-# Whether a job is still unfinished, and on which machine.
+# Whether a job is still unfinished, on which machine, and what's marked wrong
+# with it.
 query CheckedJobOrder($jobOrder: String!) {
   getJobOrder(id: $jobOrder) {
     dispatchStatus
+    problem
     equipment {
       id
     }

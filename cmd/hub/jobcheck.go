@@ -47,6 +47,23 @@ func (c *JobCheck) Check(ctx restate.ObjectContext) error {
 	return nil
 }
 
+// SendAgain sends a stuck job to its machine again, for a person who pressed
+// the button. Several presses are handled one at a time, so once the machine
+// has taken the job the later ones find nothing to do. The job's checks are
+// already scheduled, so it needs no new ones.
+func (c *JobCheck) SendAgain(ctx restate.ObjectContext) error {
+	job := restate.Key(ctx)
+	sent, err := restate.Run(ctx, func(rc restate.RunContext) (bool, error) {
+		return c.service.SendAgain(rc, job)
+	}, restate.WithName("send"))
+	if err != nil || !sent {
+		return err
+	}
+	return restate.RunVoid(ctx, func(rc restate.RunContext) error {
+		return c.service.Unmark(rc, job)
+	}, restate.WithName("unmark"))
+}
+
 // scheduleCheck asks for a job to be checked later. It's a delayed call, not a
 // sleep, so no run is in progress while it waits and the hub can be deployed.
 func scheduleCheck(ctx restate.ObjectContext, job string) {
