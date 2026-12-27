@@ -2,7 +2,7 @@
 
 How factories work in general, limited to what helps us understand Rhize and build this demo. Rhize itself is in [rhize.md](rhize.md), and the ISA-95 data model is in [isa-95.md](isa-95.md).
 
-Checked 22 December 2026, [Governance](#governance) on 23 December and [PackML](#packml) on 26 December. *(inferred)* marks our own reading. *(vendor)* marks a claim from a company selling something related. The eCFR pages block automated checks, so their text was read through eCFR's API instead.
+Checked 22 December 2026, [Governance](#governance) on 23 December, [PackML](#packml) on 26 December, and silent machines on 27 December. *(inferred)* marks our own reading. *(vendor)* marks a claim from a company selling something related. The eCFR pages block automated checks, so their text was read through eCFR's API instead.
 
 ## In short
 
@@ -105,6 +105,7 @@ In general, governance is about **who may decide what, and how you check they di
 
 - **A short signal can be missed.** Many connections sample a value at intervals, so a "done" that flicks on and off [between samples](https://reference.opcfoundation.org/specs/OPC-10000-4/5.13.1.2) is never seen. One common fix is a [handshake](https://tallrain.blogspot.com/2023/02/mes-plc-handshaking-methods-mes-in.html): each side holds its signal until the other confirms.
 - **A reading is more than a number.** OPC UA sends a quality status and timestamps with each value, and says to [check the status](https://reference.opcfoundation.org/specs/OPC-10000-4/7.11) before using it. A broken sensor isn't a zero.
+- **A silent machine and a slow job are different problems.** A [heartbeat](https://industrialmonitordirect.com/blogs/knowledgebase/watchdog-timer-wdt-technical-reference-plc-scan-process-monitoring-and-communication-heartbeats) *(vendor)* shows the connection is alive. A separate timer on the job catches one that takes too long. The same guide suggests 20–30% over the normal time. In MQTT Sparkplug, a common way to publish plant data, the broker [announces when a connection drops](https://www.hivemq.com/blog/decoding-operational-behavior-mqtt-sparkplug-iiot/) *(vendor)*. We found no general rule for what an MES does when a job's *done* never comes (checked 27 December 2026).
 
 **Records and reality**
 
