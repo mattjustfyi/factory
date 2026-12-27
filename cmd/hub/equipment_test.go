@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -60,5 +61,15 @@ func TestReadErrors(t *testing.T) {
 				t.Errorf("terminal = %v, want %v (err = %v)", got, tt.terminal, err)
 			}
 		})
+	}
+}
+
+// A rule names its handler as text, so a wrong name would only show up once a
+// send to it failed.
+func TestRuleHandlersExist(t *testing.T) {
+	for _, name := range []string{isa95.HandlerJobRunning, isa95.HandlerMixerDone, isa95.HandlerOvenDone} {
+		if _, ok := reflect.TypeFor[*Machine]().MethodByName(name); !ok {
+			t.Errorf("Machine has no handler %q", name)
+		}
 	}
 }

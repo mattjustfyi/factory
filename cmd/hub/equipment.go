@@ -25,6 +25,7 @@ type Equipment struct {
 
 // Update records one machine's update. Reading and writing the graph are each
 // a recorded step, so a write that is tried again still has the old values.
+// A rule the update sets off starts its handler on Machine.
 func (e *Equipment) Update(ctx restate.ObjectContext, u messages.Update) error {
 	key := restate.Key(ctx)
 	changes, err := restate.Run(ctx, func(rc restate.RunContext) (isa95.Changes, error) {
@@ -42,9 +43,10 @@ func (e *Equipment) Update(ctx restate.ObjectContext, u messages.Update) error {
 	for _, r := range changes.Readings {
 		ctx.Log().Info("reading set", "equipment", changes.Equipment, "reading", r.Name, "old", r.Old, "new", r.New)
 	}
-	// Only logged for now: the handlers a rule names don't exist yet.
+	// A one-way send, so the machine's next update doesn't wait for the handler.
 	if m := changes.Match; m != nil {
 		ctx.Log().Info("rule matched", "equipment", m.Event.Equipment, "jobOrder", m.Event.JobOrder, "handler", m.Handler)
+		restate.ObjectSend(ctx, "Machine", m.Event.Equipment, m.Handler).Send(m.Event)
 	}
 	return nil
 }
