@@ -1,4 +1,4 @@
-# Stage 6: one line runs a whole order
+# ✅ Stage 6: one line runs a whole order
 
 Dec 26, 2026 · detailed plan for stage 6 of the [working plan](working-plan.md)
 
@@ -124,7 +124,7 @@ The rules and the machine handlers are built separately against this, so agree i
 | `internal/web/hub/`, `internal/web/static/` | The order being made, and the waiting orders |
 | `internal/web/erp/` | "Queue full" |
 | `scripts/` | The check before deploying the hub |
-| `graph/queries/` | An example query tracing a bread lot to its ingredients |
+| `graph/queries/` | Example queries tracing a bread lot to its ingredients and finding stuck jobs |
 | `README.md` | Following an order, restarting a stuck job, deploying the hub safely |
 
 The schema already has everything this needs.
@@ -182,7 +182,7 @@ Steps 1, 2, 5 and 6 can start together, because they touch different files. Step
    - **A lost *running* message:** delete Restate's subscription, place an order, move the consumer group past that message with `rpk group seek`, then create the subscription again. Done on an order's first job, not mid-order. The job got an end time and no start time, as expected.
    - **The deploy check** stopped `hub-kind.sh` while a send to the oven was retrying. Deploying past it with an extra first step failed the run with a journal mismatch.
 9. ✅ **On AWS.** Check nothing is in progress, reset the graph, pin the images, deploy, run `restate-setup.sh`, and repeat step 7's check on the public page. Check memory with `kubectl top`. Done 2026-12-27 with images 1.0.50: all 5 orders completed, a sixth press was refused with 4 unfinished, the stock added up (100 jobs, 50 bread lots), and the server used 3.0 GB of its 8 GB.
-10. **Docs.** README sections and the layout table.
+10. ✅ **Docs.** README sections and the layout table. Done 2026-12-27. The stuck-job steps were tried on kind: Mixer 1 restarted mid-order, the job was sent again, and the order completed.
 
 ## What you'll try yourself
 

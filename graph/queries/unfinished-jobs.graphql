@@ -1,0 +1,9 @@
+# Jobs that have a machine and aren't completed. While the line is working each
+# machine has at most one, and it's gone within seconds. One that stays is stuck.
+query UnfinishedJobs {
+  queryJobOrder(filter: {dispatchStatus: {in: [Waiting, Running]}, has: equipment}) {
+    id
+    dispatchStatus
+    equipment { id }
+  }
+}
