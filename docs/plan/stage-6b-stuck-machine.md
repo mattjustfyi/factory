@@ -96,6 +96,7 @@ These are built separately, so agree them first.
 - **In the graph:** a job order gets an optional `problem`: `Late`, `Stuck` or `NotResponding`. The page ignores it on a completed job.
 - **From the page to the web app:** `POST /api/floor/jobs/<job ID>/send-again`, with no body. It answers 202 (sent), or 409 if the graph doesn't have that job marked `Stuck`.
 - **From the web app to Restate:** `JobCheck/<job ID>/SendAgain`, with no input. The job ID used is the one the graph returned.
+- **The job ID in the address comes from the public**, so the web app refuses one that doesn't look like a job ID, and passes it to the graph as a query variable, never as part of the query text.
 
 ## Smaller choices (made here; easy to change)
 
