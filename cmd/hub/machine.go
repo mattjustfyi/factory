@@ -47,6 +47,8 @@ func (m *Machine) StartNext(ctx restate.ObjectContext) error {
 		ctx.Log().Warn("job taken or gone, nothing sent", "job", job.ID, "equipment", equipment)
 		return nil
 	}
+	// Before the send, which doesn't finish while the machine is down.
+	scheduleCheck(ctx, job.ID)
 	taken, err := restate.Run(ctx, func(rc restate.RunContext) (bool, error) {
 		return m.send(rc, job)
 	}, restate.WithName("send"))

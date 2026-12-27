@@ -131,6 +131,7 @@ These differences are simplifications, compared with [the schema](../../graph/sc
 | A batch's progress is worked out from its jobs | Work requests have a request state |
 | A lot has one status: Available or Consumed | Status and disposition are separate, and neither value is an ISA-95 disposition. The closest are UnRestricted and Closed |
 | Nothing is versioned | Equipment, materials and work masters have versions |
+| A job order has a problem field of our own (late, stuck or not responding) | The closest is the `Held` dispatch status, which would replace waiting or running |
 
 ## Left out on purpose
 

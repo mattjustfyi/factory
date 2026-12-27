@@ -165,7 +165,8 @@ When running steps side by side:
 - **Don't deploy the page before step 1's schema is loaded.** It asks the graph for `problem`, and without that field the whole page fails to load. So leave the image pin PR until step 5.
 - **Both sessions mark a ✅ in this file.** If the second PR conflicts there, keep both marks. Whichever of steps 5 and 6 finishes last marks the stage as done.
 
-1. **The check.** The `problem` field, the finish time in `/status`, asking the machine, and `Check` scheduling itself again. Tests: each row of the table above, a completed job, a job that's gone, one taken off the machine because it was busy, and one that finishes while the machine is being asked. On kind, confirm that a check runs while a send to the same machine is being retried, and that a waiting check doesn't stop a deploy.
+1. ✅ **The check.** The `problem` field, the finish time in `/status`, asking the machine, and `Check` scheduling itself again. Tests: each row of the table above, a completed job, a job that's gone, one taken off the machine because it was busy, and one that finishes while the machine is being asked. On kind, confirm that a check runs while a send to the same machine is being retried, and that a waiting check doesn't stop a deploy. Done 2026-12-27: both confirmed on kind, and an order with no machine messages at all was completed by its checks.
+   - Reading the job, asking the machine and reading the job again are one function, `Look`, so Restate records them as one step and Go tests cover the whole table.
 2. **Send again.** Tests: a stuck job, one that's no longer stuck, one that's completed, and a machine that's down or busy.
 3. **The page and the button.** The three labels, the button, its address and the rate limit. Tests: each label, a mark on a completed job (ignored), a press with nothing stuck (409), and the graph being down (nothing sent).
 4. **Join up and break it, on kind.** Set the retry limit. Then, in the middle of an order each time:
@@ -200,6 +201,7 @@ Small, hands-on parts, each about 10 minutes:
 - **A job sent again keeps its first start time** if its *running* message was recorded, so its record covers both tries.
 - **Never use a sleep for the wait.** It would keep a run in progress and block every hub deploy.
 - **Each check is a separate run in Restate**, kept [for a day by default](https://docs.restate.dev/services/configuration). A job left stuck overnight adds about a thousand small ones.
+- **A job can end up with two sets of checks**, if its machine was busy and it's claimed again before the first check. Both end when the job does, and doing a check twice is harmless.
 - **Stage 12 has to move the question too.** Once jobs go through a control system, the check should ask that, not the machine.
 
 ## Out of scope for this stage
