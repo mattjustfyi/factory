@@ -170,7 +170,7 @@ When running steps side by side:
 2. ✅ **Send again.** Tests: a stuck job, one that's no longer stuck, one that's completed, and a machine that's down or busy. Done 2026-12-27: on kind, Mixer 1 was restarted during a job, the job showed as *stuck*, one press of the button got the order completed, and further presses got 409.
    - Reading the job and sending it are one recorded step, and clearing the mark is a second. A machine that doesn't take the job keeps its mark until the next check.
 3. ✅ **The page and the button.** The three labels, the button, its address and the rate limit. Tests: each label, a mark on a completed job (ignored), a press with nothing stuck (409), and the graph being down (nothing sent). (The shop floor section lists each job with a problem, with its machine and batch. An address that isn't a job ID gets 400. The rate limit is a second path on the order button's ingress, so the two get the same limit; Traefik probably counts each path separately *(inferred)*, to be checked in step 5.)
-4. **Join up and break it, on kind.** Set the retry limit. Then, in the middle of an order each time:
+4. ✅ **Join up and break it, on kind.** Set the retry limit. Then, in the middle of an order each time:
    - **Mixer 1 restarted during a job.** It shows as *stuck*, and the button finishes the order.
    - **The *done* message lost.** The order carries on by itself, with the right end time and no second run.
    - **A slow job.** Give the mixer a 60-second job time. It shows as *taking longer than expected*, with no button, then finishes.
@@ -181,6 +181,8 @@ When running steps side by side:
    - **The hub deployed while a check is scheduled.** The deploy goes through.
 
    Afterwards every order is complete and the stock is right, as in stage 6.
+
+   Done 2026-12-27: all eight passed with no code changes, every order completed and the stock came out exact. The *stuck* label and *Send job again* were also checked on the page in a browser. To lose a *done* message, Redpanda was scaled to 0 until the simulator gave up publishing it, about 45 seconds. A one-batch order sent to Restate directly (`{"quantity": 100}`) kept the slower tests short.
 5. **On AWS.** Finish or clear any order in progress, post the new schema with `scripts/graph-load.sh`, pin the images, deploy, apply the new Restate setting with `scripts/restate-install.sh`, and run `scripts/restate-setup.sh`. Loading the graph puts stock back to its starting amounts, so do it only when nothing is running. Restart Mixer 1 during a job and use the button on the public page. Then stop the server partway through an order and start it again. Check the button's address is rate limited.
 6. **Docs.** The README's [stuck-job section](../../README.md#restarting-a-stuck-job) becomes "press the button", plus what to do when that doesn't work. Correct what it says about Restate pausing after an hour, and update the layout table.
 

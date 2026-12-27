@@ -229,7 +229,7 @@ Was stage 11. It moved here because, from stage 6, one job that never finishes s
 - ✅ **If only the *done* message was lost,** the machine says so when asked, and the hub records the job as finished. No button needed.
 - ✅ **If the machine is down,** the button can't help until it's back. Neither the check nor the button can wait in that machine's own queue in Restate, or they would be stuck behind the send that's being retried.
 - ✅ **Kept apart from the rest of the hub.** A stuck machine isn't usually the data hub's problem to solve, so this is a small add-on with its own code and its own Restate object.
-- Restate never gives up on a machine that's down. By default it pauses after about an hour, and someone has to resume it by hand.
+- ✅ Restate never gives up on a machine that's down. By default it would pause the call after about an hour, and someone would have to resume it by hand.
 - ✅ The timer is a call scheduled for later, not a handler that sleeps. The check before a hub deploy already ignores scheduled calls, but a sleeping handler would block every deploy.
 - ✅ **Simplified:** the job runs again as if nothing was wasted. Real workers might have to throw away half-mixed dough, but scrap is out of scope.
 - **Done when:** restarting Mixer 1 during a job shows it as stuck on the page, and pressing the button gets the order finished, on kind and on AWS.
