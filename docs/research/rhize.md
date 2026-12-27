@@ -21,6 +21,8 @@ Solid lines are documented. The dashed line is inferred, and the docs don't sett
 
 Rhize's own [service diagram](https://docs.rhize.com/images/arch/rhize-service-architecture.png) (November 2026) leaves out Kafka and sends the agent's readings straight to Restate. The diagram here follows the [install guide](https://docs.rhize.com/latest/deploy/install/services/), which puts Redpanda in front of Restate as a buffer.
 
+The [platform page](https://rhize.com/platform/) has a newer, animated version of the service diagram (checked 27 December 2026). It shows nearly the same flows, and also leaves out the buffer. Its large "Broker" box is most likely the event broker below, not that buffer *(inferred)*: the agent's readings don't pass through it. One line differs: change data capture runs from the custom frontend to the broker, not from Rhize. The docs only describe CDC as coming from the database, so this may be a drawing slip *(inferred)*.
+
 ```mermaid
 flowchart TB
     subgraph L4["Level 4: business systems"]
@@ -326,7 +328,7 @@ Problems this kind of system has to solve, with signs of some of them in Rhize's
 
 - **How a matched rule starts a workflow:** almost certainly through Restate, but no page says so outright. See [above](#how-a-matched-rule-starts-a-workflow).
 - **Where audit records are kept.** See [Audit trail and Solace](#audit-trail-and-solace).
-- **Which product is the "broker" in Rhize's service diagram.** Solace would fit, but the docs also describe MQTT, AMQP, Kafka and NATS brokers.
+- **Which product is the "broker" in Rhize's service diagrams.** Solace would fit best *(inferred)*: it has queues and topics, and [4.4.0](https://docs.rhize.com/releases/4-4-0/) sends CDC to it and reads the audit trail from a Solace queue. But the docs also describe MQTT, AMQP, Kafka and NATS brokers.
 - **What the event rules on the database do.** The diagrams show them, but no page describes them. See [above](#event-rules-on-the-database).
 - **How many installations a company with several sites runs:**
   - **One per site:** licences are sold per site, with an enterprise option ([FAQ](https://docs.rhize.com/latest/faq/)), and Rhize can deploy to multiple instances from a common configuration ([How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/)).
