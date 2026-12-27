@@ -513,7 +513,7 @@ Renovate came first and opened the PRs for our own images too. It runs on a sche
 
 With the graph loaded (next section), the page is at `https://<your subdomain>`. Only the web app is on the ingress: `/graphql`, `/admin` and `/alter` on the subdomain reach the web app's 404, never Dgraph.
 
-The order and *Send job again* buttons are rate-limited at the ingress to 10 presses a minute, burst 10, shared by everyone, so a script can't fill the server's disk or keep sending a job. Past that, a press gets `429` until the allowance refills (about 6 seconds per press). The page keeps refreshing, and other paths aren't limited.
+The order and *Send job again* buttons are each rate-limited at the ingress to 10 presses a minute, burst 10, with each button's allowance shared by everyone, so a script can't fill the server's disk or keep sending a job. Past that, a press gets `429` until the allowance refills (about 6 seconds per press). The page keeps refreshing, and other paths aren't limited.
 
 ### The graph on AWS
 
