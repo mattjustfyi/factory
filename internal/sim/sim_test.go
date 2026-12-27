@@ -95,6 +95,16 @@ func TestJobRunsThenDone(t *testing.T) {
 	if got := s.Status(); got.State != messages.StateDone || got.JobOrder != "order-1-batch-03-mix" {
 		t.Errorf("stays done with its job: %+v", got)
 	}
+	// The status gives the same finish time as the message did.
+	if got := s.Status().Finished; !got.Equal(done.Time) {
+		t.Errorf("finished = %v, want %v", got, done.Time)
+	}
+
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/status", nil))
+	if !strings.Contains(rec.Body.String(), `"finished":"`) {
+		t.Errorf("status when done: %s", rec.Body)
+	}
 
 	// Done accepts the next job.
 	if rec := post(s, `{"jobOrder":"next"}`); rec.Code != http.StatusAccepted {

@@ -38,6 +38,18 @@ enum DispatchStatus {
   Completed
 }
 
+# What's wrong with a job that hasn't finished, as last found by asking its
+# machine. Our own, not ISA-95's: its Held status would replace Waiting or
+# Running, and the job isn't on hold.
+enum JobProblem {
+  # The machine says it's running the job, or has done it.
+  Late
+  # The machine has lost the job and will never finish it.
+  Stuck
+  # The machine didn't answer.
+  NotResponding
+}
+
 # A subset of ISA-95's request state values.
 enum RequestState {
   Waiting
@@ -167,6 +179,8 @@ type JobOrder {
   equipment: Equipment
   quantity: Int!
   dispatchStatus: DispatchStatus! @search
+  # Set by the stuck job check. It means nothing once the job is completed.
+  problem: JobProblem
   jobResponse: JobResponse @hasInverse(field: jobOrder)
 }
 

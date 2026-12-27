@@ -55,9 +55,10 @@ type Sim struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	mu    sync.Mutex
-	state string
-	job   string
+	mu       sync.Mutex
+	state    string
+	job      string
+	finished time.Time // when the latest job was done
 }
 
 // New returns an idle machine.
@@ -84,13 +85,19 @@ type Status struct {
 	Equipment string `json:"equipment"`
 	State     string `json:"state"`
 	JobOrder  string `json:"jobOrder,omitempty"`
+	// Finished is when the job was done, set only while the state is done.
+	Finished time.Time `json:"finished,omitzero"`
 }
 
 // Status returns the current state and job.
 func (s *Sim) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return Status{s.cfg.Equipment, s.state, s.job}
+	status := Status{Equipment: s.cfg.Equipment, State: s.state, JobOrder: s.job}
+	if s.state == messages.StateDone {
+		status.Finished = s.finished
+	}
+	return status
 }
 
 // ErrBusy is returned by Start while a job is running.
@@ -129,10 +136,11 @@ func (s *Sim) Start(jobOrder string) error {
 			return
 		}
 
+		finished := time.Now().UTC()
 		s.mu.Lock()
-		s.state = messages.StateDone
+		s.state, s.finished = messages.StateDone, finished
 		s.mu.Unlock()
-		s.publish(time.Now(), messages.StateDone, jobOrder)
+		s.publish(finished, messages.StateDone, jobOrder)
 	}()
 	return nil
 }

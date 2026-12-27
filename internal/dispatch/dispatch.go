@@ -1,5 +1,6 @@
-// Package dispatch sends a job to a machine. All sending goes through here, so
-// that how a job reaches a machine can change in one place.
+// Package dispatch sends a job to a machine, and asks a machine what it's
+// doing. Both go through here, so that how the hub reaches a machine can change
+// in one place.
 package dispatch
 
 import (
