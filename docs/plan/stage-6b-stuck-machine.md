@@ -133,18 +133,36 @@ These are built separately, so agree them first.
 
 ```mermaid
 flowchart LR
-    D["Names<br/>agreed"]
-    subgraph H["Check track"]
+    D["Plan merged"]
+    subgraph A["Session A: the check"]
         S1["1. The check"] --> S2["2. Send again"]
     end
-    subgraph W["Page track"]
+    subgraph B["Session B: the page"]
         S3["3. Page<br/>and button"]
     end
     D --> S1 & S3
-    S2 & S3 --> S4["4. Join up and<br/>break it on kind"] --> S5["5. AWS"] --> S6["6. Docs"]
+    S2 & S3 --> S4["4. Join up and<br/>break it on kind"]
+    S4 --> S5["5. AWS"]
+    S4 --> S6["6. Docs"]
 ```
 
-Steps 1 and 3 touch different files, so they can run at the same time, each in its own session, branch and PR. The schema change goes in step 1; step 3 uses the agreed name and is checked with Go tests.
+**Two places to run sessions side by side:** A and B at the start, then steps 5 and 6 at the end. Step 2 changes the same files as step 1, so it waits for it. Step 4 needs everything before it merged.
+
+| Step | Can run alongside | Files it changes | Uses the kind cluster |
+| --- | --- | --- | --- |
+| 1. The check | 3 | `graph/schema.graphql`, `internal/jobcheck/`, `internal/dispatch/`, `internal/sim/`, `cmd/hub/` | Yes |
+| 2. Send again | 3 | `internal/jobcheck/`, `cmd/hub/jobcheck.go` | Yes |
+| 3. Page and button | 1 and 2 | `internal/web/`, `cmd/webapp/main.go`, `deploy/k8s/aws/` (new rate limit only) | No, Go tests only |
+| 4. Join up on kind | Nothing | `deploy/restate/values.yaml`, and any fixes | Yes |
+| 5. AWS | 6 | The image pins in `deploy/k8s/base/` | No |
+| 6. Docs | 5 | `README.md` | No |
+
+When running steps side by side:
+
+- **Give each its own session, branch and PR, and name the step**, such as `/next-step stage 6b step 3`. On its own, `/next-step` picks the first step without a ✅, so both sessions would do the same one.
+- **Stick to the [agreed names](#agreed-between-the-hub-and-the-page).** If one has to change, change it here first and tell the other session.
+- **Don't deploy the page before step 1's schema is loaded.** It asks the graph for `problem`, and without that field the whole page fails to load. So leave the image pin PR until step 5.
+- **Both sessions mark a ✅ in this file.** If the second PR conflicts there, keep both marks. Whichever of steps 5 and 6 finishes last marks the stage as done.
 
 1. **The check.** The `problem` field, the finish time in `/status`, asking the machine, and `Check` scheduling itself again. Tests: each row of the table above, a completed job, a job that's gone, one taken off the machine because it was busy, and one that finishes while the machine is being asked. On kind, confirm that a check runs while a send to the same machine is being retried, and that a waiting check doesn't stop a deploy.
 2. **Send again.** Tests: a stuck job, one that's no longer stuck, one that's completed, and a machine that's down or busy.
