@@ -17,9 +17,11 @@ import (
 type fakeJob struct{ status, machine string }
 
 type fakeGraph struct {
-	job    *fakeJob
-	marked []map[string]any
-	err    error
+	job      *fakeJob
+	problem  Problem
+	marked   []map[string]any
+	unmarked []map[string]any
+	err      error
 }
 
 func (f *fakeGraph) Do(_ context.Context, query string, vars map[string]any, out any) error {
@@ -31,6 +33,9 @@ func (f *fakeGraph) Do(_ context.Context, query string, vars map[string]any, out
 		var found any
 		if f.job != nil {
 			job := map[string]any{"dispatchStatus": f.job.status}
+			if f.problem != "" {
+				job["problem"] = f.problem
+			}
 			if f.job.machine != "" {
 				job["equipment"] = map[string]any{"id": f.job.machine}
 			}
@@ -44,16 +49,27 @@ func (f *fakeGraph) Do(_ context.Context, query string, vars map[string]any, out
 	case markMutation:
 		f.marked = append(f.marked, vars)
 		return nil
+	case unmarkMutation:
+		f.unmarked = append(f.unmarked, vars)
+		return nil
 	}
 	return fmt.Errorf("unexpected query: %s", query)
 }
 
 // fakeMachine gives one answer. meanwhile, if set, runs while it's being asked.
+// sendErr is what a send returns.
 type fakeMachine struct {
 	status    dispatch.Status
 	err       error
 	meanwhile func()
 	asked     []string
+	sendErr   error
+	sent      []string
+}
+
+func (f *fakeMachine) Send(_ context.Context, machine, job string) error {
+	f.sent = append(f.sent, machine+" "+job)
+	return f.sendErr
 }
 
 func (f *fakeMachine) Status(_ context.Context, machine string) (dispatch.Status, error) {
@@ -185,5 +201,57 @@ func TestMark(t *testing.T) {
 	}
 	if len(g.marked) != 1 || g.marked[0]["jobOrder"] != "job-1" || g.marked[0]["problem"] != Stuck {
 		t.Errorf("marked %v", g.marked)
+	}
+}
+
+func TestSendAgain(t *testing.T) {
+	cases := map[string]struct {
+		job     *fakeJob
+		problem Problem
+		sendErr error
+		sends   bool // the machine is sent the job
+		taken   bool
+	}{
+		"stuck":           {job: &fakeJob{"Running", "mixer-1"}, problem: Stuck, sends: true, taken: true},
+		"never started":   {job: &fakeJob{"Waiting", "mixer-1"}, problem: Stuck, sends: true, taken: true},
+		"machine down":    {job: &fakeJob{"Running", "mixer-1"}, problem: Stuck, sendErr: errors.New("down"), sends: true},
+		"machine busy":    {job: &fakeJob{"Running", "mixer-1"}, problem: Stuck, sendErr: dispatch.ErrBusy, sends: true},
+		"no longer stuck": {job: &fakeJob{"Running", "mixer-1"}},
+		"late":            {job: &fakeJob{"Running", "mixer-1"}, problem: Late},
+		"not responding":  {job: &fakeJob{"Running", "mixer-1"}, problem: NotResponding},
+		"completed":       {job: &fakeJob{"Completed", "mixer-1"}, problem: Stuck},
+		"gone":            {},
+		"on no machine":   {job: &fakeJob{"Waiting", ""}, problem: Stuck},
+	}
+	for name, c := range cases {
+		m := &fakeMachine{sendErr: c.sendErr}
+		taken, err := New(&fakeGraph{job: c.job, problem: c.problem}, m).SendAgain(context.Background(), "job-1")
+		if err != nil || taken != c.taken {
+			t.Errorf("%s: taken %v, err %v", name, taken, err)
+		}
+		if c.sends != (len(m.sent) == 1) || (c.sends && m.sent[0] != "mixer-1 job-1") {
+			t.Errorf("%s: sent %v", name, m.sent)
+		}
+	}
+}
+
+func TestSendAgainGraphDown(t *testing.T) {
+	m := &fakeMachine{}
+	s := New(&fakeGraph{err: errors.New("down")}, m)
+	if _, err := s.SendAgain(context.Background(), "job-1"); err == nil || len(m.sent) != 0 {
+		t.Errorf("err %v, sent %v", err, m.sent)
+	}
+	if err := s.Unmark(context.Background(), "job-1"); err == nil {
+		t.Error("Unmark: no error")
+	}
+}
+
+func TestUnmark(t *testing.T) {
+	g := &fakeGraph{}
+	if err := New(g, nil).Unmark(context.Background(), "job-1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.unmarked) != 1 || g.unmarked[0]["jobOrder"] != "job-1" {
+		t.Errorf("unmarked %v", g.unmarked)
 	}
 }
