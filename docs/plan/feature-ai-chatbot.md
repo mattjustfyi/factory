@@ -128,9 +128,9 @@ sequenceDiagram
 
 ### Before building
 
-Only Matt can do these. 2 and 3 were done on 2026-12-28:
+Only Matt can do these. All done 2026-12-28:
 
-1. Create an API key in the [Claude Console](https://platform.claude.com), in its own workspace, with some credit. The key works, but the API says its credit balance is too low.
+1. ✅ Create an API key in the [Claude Console](https://platform.claude.com), in its own workspace, with some credit.
 2. ✅ Set a [monthly spend limit](https://platform.claude.com/docs/en/manage-claude/workspaces#setting-workspace-limits) on that workspace ($20). It caps the worst case while the page is public.
 3. ✅ Put the key in `~/.config/factory/settings.env`, as `CLAUDE_CHATBOT_KEY`.
 
@@ -138,10 +138,11 @@ Only Matt can do these. 2 and 3 were done on 2026-12-28:
 
 Built in one go, then tested as a whole.
 
-1. **The chat, without the page.** The package, tool, prompt and key. Go tests use a fake Claude API and a fake graph: a normal answer, a failed query that's retried, a follow-up question, no key, and an unknown chat. Then ask real questions on kind with curl.
-   - Built and tested with a fake Claude. The real questions are still to do: on 2026-12-28 the API refused the key because its account had no credit.
+1. ✅ **The chat, without the page.** The package, tool, prompt and key. Go tests use a fake Claude API and a fake graph: a normal answer, a failed query that's retried, a follow-up question, no key, and an unknown chat. Then ask real questions on kind with curl.
 2. ✅ **The panel.** Asking, streaming, showing queries, *New chat*, and errors.
-3. **Try every question above on kind.** Check the answers against the graph, and improve the prompt where they're wrong. Move any it can't answer to [future questions](#future-questions).
+3. ✅ **Try every question above on kind.** Check the answers against the graph, and improve the prompt where they're wrong. Move any it can't answer to [future questions](#future-questions).
+   - Opus 5.6 answered them all, mostly in 3 to 10 seconds, and its figures matched a separate count. Nothing had to move.
+   - Haiku 5.5 got the main figures right, but wrote messier answers (sometimes with Markdown), took up to 38 seconds on the averages, and got one local time wrong by an hour.
 4. **On AWS.** Add the secret, pin the images and deploy.
 5. ✅ **Docs.** The README.
 
@@ -161,7 +162,7 @@ With a few finished orders in the graph, and one running:
 - **It can delete or change anything in the graph.** That's accepted for now. The same reset fixes it.
 - **The public address isn't secret, even if nobody has the link.** Let's Encrypt publishes every certificate it issues, so bots can find the subdomain. Until there are limits, the spend limit is what protects the bill, and stopping the server when it's not in use helps.
 - **It can sound sure and be wrong**, most likely with arithmetic over many rows. Showing the queries helps you check.
-- **A very large result ends the question.** The graph client stops at 8 MB, which is more than Claude can read at once. The chat then carries on without that question.
+- **A result over 1 MB goes back to Claude as an error**, so it asks for less. Links go both ways, so one careless query can fetch the whole graph: on kind, Haiku asked for 4 MB (2 million tokens, and Claude can read 1 million).
 - **Rough cost:** about 10 cents a question on Opus 5.6 and under 1 cent on Haiku 5.5, assuming 20,000 tokens in and 1,000 out, without caching.
 
 ## Future questions

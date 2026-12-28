@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -28,6 +29,11 @@ const idleLimit = 30 * time.Minute
 // maxTokens caps one reply from Claude, thinking included. Answers are short,
 // so it's only there to stop a runaway one.
 const maxTokens = 32_000
+
+// maxResult is the largest query result, in bytes, to give Claude: about half
+// the 1 million tokens it can read. A larger one would end the question, so
+// Claude gets an error instead and can ask for less.
+const maxResult = 1_000_000
 
 // maxBody is the most the page can send for one question.
 const maxBody = 1 << 20
@@ -251,6 +257,7 @@ func (c *Chats) answer(ctx context.Context, log *slog.Logger, chat *conversation
 		DisableThread: true,
 	})
 
+	var logged *anthropic.BetaMessage
 	wrote := false // some text has been sent, so the next block needs a gap
 	for events, err := range runner.AllStreaming(ctx) {
 		if err != nil {
@@ -268,7 +275,9 @@ func (c *Chats) answer(ctx context.Context, log *slog.Logger, chat *conversation
 				wrote = true
 			}
 		}
-		if m := runner.LastMessage(); m != nil {
+		// The runner's last round only finds there's nothing left to do.
+		if m := runner.LastMessage(); m != logged {
+			logged = m
 			log.Info("chat tokens", "model", string(m.Model), "in", m.Usage.InputTokens, "cacheRead", m.Usage.CacheReadInputTokens,
 				"cacheWrite", m.Usage.CacheCreationInputTokens, "out", m.Usage.OutputTokens)
 		}
@@ -304,7 +313,11 @@ func (c *Chats) queryTool(log *slog.Logger, send func(event)) (anthropic.BetaToo
 			log.Info("chat query", "n", n, "query", in.Query, "variables", string(vars))
 			send(event{Type: "query", N: n, Query: in.Query, Variables: in.Variables})
 			var data json.RawMessage
-			if err := c.graph.Do(ctx, in.Query, in.Variables, &data); err != nil {
+			err := c.graph.Do(ctx, in.Query, in.Variables, &data)
+			if err == nil && len(data) > maxResult {
+				err = fmt.Errorf("the query ran, but its result is too big to read (%d bytes). Ask for fewer fields or rows, or use aggregates", len(data))
+			}
+			if err != nil {
 				log.Warn("chat query failed", "n", n, "err", err)
 				send(event{Type: "result", N: n, Error: err.Error()})
 				return anthropic.BetaToolResultBlockParamContentUnion{}, err

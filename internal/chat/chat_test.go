@@ -100,13 +100,17 @@ func (f *fakeClaude) lastContent(n int) []map[string]any {
 	return messages[len(messages)-1].Content
 }
 
-// fakeGraph fails any query containing "bad", and answers the rest.
+// fakeGraph fails any query containing "bad", gives far too much for one
+// containing "huge", and answers the rest.
 type fakeGraph struct{ queries []string }
 
 func (f *fakeGraph) Do(_ context.Context, query string, _ map[string]any, out any) error {
 	f.queries = append(f.queries, query)
 	if strings.Contains(query, "bad") {
 		return errors.New("graphql: no such field")
+	}
+	if strings.Contains(query, "huge") {
+		return json.Unmarshal([]byte(`"`+strings.Repeat("x", maxResult)+`"`), out)
 	}
 	return json.Unmarshal([]byte(`{"flour":500}`), out)
 }
@@ -207,6 +211,17 @@ func TestFailedQueryIsRetried(t *testing.T) {
 	result := claude.lastContent(1)[0]
 	if result["is_error"] != true || !strings.Contains(fmt.Sprint(result), "no such field") {
 		t.Errorf("Claude was sent %v, want Dgraph's error", result)
+	}
+}
+
+func TestHugeResultIsAnError(t *testing.T) {
+	claude := newFakeClaude(t, reply{query: "{ huge }"}, reply{text: "Smaller."})
+	_, events := ask(t, newChats(claude, &fakeGraph{}), "", "Everything?")
+	if types(events) != "chat query result text done" || events[2].Error == "" {
+		t.Errorf("events = %+v", events)
+	}
+	if got := fmt.Sprint(claude.lastContent(1)); len(got) > 1000 || !strings.Contains(got, "too big") {
+		t.Errorf("Claude was sent %d characters", len(got))
 	}
 }
 
