@@ -575,7 +575,7 @@ Dgraph, the hub and the web app wait for their [passwords](#who-can-do-what-in-t
 scripts/graph-secrets.sh aws
 ```
 
-If its graph is already loaded, then add the users with `scripts/graph-users.sh aws`, not by loading it again, which would put the stock back to its starting amounts. The factory stops until that's done, so do it with no order running. It needs [the graph forwarded](#the-graph-on-aws).
+If its graph is already loaded, then add the users with `scripts/graph-users.sh aws`, not by loading it again, which would put the stock back to its starting amounts. The factory stops until that's done, so do it with no order running. On a new server, [load the graph](#the-graph-on-aws) straight after the deploy instead. Either way, don't leave it for later: until then, Dgraph's admin still has its default password, which any pod in the namespace could use. It needs [the graph forwarded](#the-graph-on-aws).
 
 The deploy fills in your subdomain and email from the settings file. On a new setup, deploy with `--staging` first: the certificate comes from Let's Encrypt's staging server, which browsers don't trust but which has loose rate limits. Once `kubectl -n factory get certificate` shows it ready, deploy again without the flag for the real one.
 
