@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # Forward Dgraph on the factory server to 127.0.0.1:18080 on your Mac, through
-# the tunnel. Dgraph has no login and its admin API can drop everything, so it
-# is never public: this port-forward is the only way in.
+# the tunnel. Dgraph is never public: this port-forward is the only way in.
 #
 # Port 18080, not 8080, so the kind cluster's Dgraph can be forwarded to 8080
-# at the same time. Point the graph scripts at AWS with
-#   DGRAPH_URL=http://localhost:18080 scripts/graph-load.sh
+# at the same time. The graph scripts use it when told aws, such as
+#   scripts/graph-load.sh aws
 #
 # Needs scripts/aws-kubeconfig.sh run once and scripts/aws-tunnel.sh open.
 #

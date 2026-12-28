@@ -17,7 +17,7 @@ import (
 
 // sent is one request the fake Restate got.
 type sent struct {
-	method, path, key, contentType, body string
+	method, path, key, source, contentType, body string
 }
 
 // fakeGraph says there are this many unfinished orders, up to the limit it's
@@ -51,7 +51,7 @@ func fakeRestate(t *testing.T, statuses ...int) (*Orders, func() []sent) {
 		body, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		defer mu.Unlock()
-		got = append(got, sent{r.Method, r.URL.Path, r.Header.Get("Idempotency-Key"), r.Header.Get("Content-Type"), string(body)})
+		got = append(got, sent{r.Method, r.URL.Path, r.Header.Get("Idempotency-Key"), r.Header.Get("Factory-Source"), r.Header.Get("Content-Type"), string(body)})
 		if len(statuses) == 0 {
 			t.Error("one request too many")
 			return
@@ -123,7 +123,7 @@ func TestHandlerAccepted(t *testing.T) {
 	if rec.Code != http.StatusAccepted || strings.TrimSpace(rec.Body.String()) != `{"id":"`+id+`"}` {
 		t.Errorf("got %d %s", rec.Code, rec.Body)
 	}
-	want := sent{http.MethodPost, "/restate/send/Order/" + id + "/Start", id, "application/json", `{"quantity":1000}`}
+	want := sent{http.MethodPost, "/restate/send/Order/" + id + "/Start", id, "page-erp", "application/json", `{"quantity":1000}`}
 	if len(got()) != 1 || got()[0] != want {
 		t.Errorf("Restate got %+v, want %+v", got(), want)
 	}

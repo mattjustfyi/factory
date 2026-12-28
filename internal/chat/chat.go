@@ -18,6 +18,8 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/anthropics/anthropic-sdk-go/v2/toolrunner"
+
+	"github.com/mattjustfyi/factory/internal/graph"
 )
 
 // DefaultModel answers questions unless CHAT_MODEL says otherwise.
@@ -44,6 +46,7 @@ const (
 	msgEnded    = "This chat has ended, because it wasn't used for 30 minutes or the web app restarted. Ask again to start a new one."
 	msgBusy     = "This chat is still answering the last question."
 	msgEmpty    = "Ask a question first."
+	msgNoRole   = "Pick Viewer or Supervisor first."
 	msgFailed   = "Something went wrong while answering. Try asking again."
 	msgKey      = "Claude didn't accept the web app's API key."
 	msgLimit    = "Claude is busy or the chat has reached its usage limit. Try again in a minute."
@@ -63,15 +66,17 @@ const toolSchema = `{
   "required": ["query"]
 }`
 
-// Querier runs a GraphQL query or mutation. *graph.Client is one.
+// Querier runs a GraphQL query or mutation as one of Dgraph's users.
+// *graph.Client is one.
 type Querier interface {
+	User() string
 	Do(ctx context.Context, query string, vars map[string]any, out any) error
 }
 
 // Chats holds the chats people are having. They're only in memory, so
 // restarting the web app ends them all.
 type Chats struct {
-	graph  Querier
+	roles  map[string]Querier
 	claude anthropic.Client
 	model  string
 	ready  bool // there's an API key
@@ -93,14 +98,16 @@ type conversation struct {
 	lastUsed time.Time
 }
 
-// New returns Chats that ask model, using apiKey, and run queries on graph.
+// New returns Chats that ask model, using apiKey. roles are the roles a person
+// can pick, each with the graph as the Dgraph user that role's queries run as.
+// What a role can do is up to Dgraph, not the chat.
 // With no key every question is answered with 503. opts are for tests.
-func New(graph Querier, apiKey, model string, opts ...option.RequestOption) *Chats {
+func New(roles map[string]Querier, apiKey, model string, opts ...option.RequestOption) *Chats {
 	if model == "" {
 		model = DefaultModel
 	}
 	return &Chats{
-		graph:  graph,
+		roles:  roles,
 		claude: anthropic.NewClient(append([]option.RequestOption{option.WithAPIKey(apiKey)}, opts...)...),
 		model:  model,
 		ready:  apiKey != "",
@@ -137,6 +144,8 @@ type question struct {
 	// Chat is the chat's ID, from the first answer. Empty starts a new one.
 	Chat     string `json:"chat"`
 	Question string `json:"question"`
+	// Role is who's asking, which can change during a chat.
+	Role     string `json:"role"`
 	TimeZone string `json:"timeZone"`
 }
 
@@ -146,7 +155,8 @@ type event struct {
 	//   chat   the chat's ID, always first
 	//   text   the next piece of the answer
 	//   query  Claude is running a query
-	//   result that query finished, with Error if it failed
+	//   result that query finished, with Error if it failed, and Refused if
+	//          that's because the role isn't allowed to do it
 	//   done   the answer is complete, always last if nothing went wrong
 	//   error  it failed, and Text says why, always last
 	Type      string         `json:"type"`
@@ -156,6 +166,7 @@ type event struct {
 	Query     string         `json:"query,omitempty"`
 	Variables map[string]any `json:"variables,omitempty"`
 	Error     string         `json:"error,omitempty"`
+	Refused   bool           `json:"refused,omitempty"`
 }
 
 // Handler serves POST /api/chat: one question, answered as a stream of events.
@@ -176,6 +187,11 @@ func (c *Chats) Handler() http.Handler {
 			http.Error(w, msgEmpty, http.StatusBadRequest)
 			return
 		}
+		role, ok := c.roles[q.Role]
+		if !ok {
+			http.Error(w, msgNoRole, http.StatusBadRequest)
+			return
+		}
 		id, chat := c.find(q.Chat)
 		if chat == nil {
 			http.Error(w, msgEnded, http.StatusNotFound)
@@ -192,10 +208,12 @@ func (c *Chats) Handler() http.Handler {
 		send := sender(w)
 		send(event{Type: "chat", Chat: id})
 
-		log := slog.With("chat", id[:min(8, len(id))])
+		// Enough of the ID to tell chats apart, but not to join one.
+		name := id[:min(8, len(id))]
+		log := slog.With("chat", name, "role", q.Role, "user", role.User())
 		log.Info("chat question", "question", q.Question)
 		start := c.now()
-		if err := c.answer(r.Context(), log, chat, q, send); err != nil {
+		if err := c.answer(r.Context(), log, name, chat, role, q, send); err != nil {
 			log.Error("chat answer failed", "err", err)
 			send(event{Type: "error", Text: pageMessage(err)})
 			return
@@ -228,16 +246,16 @@ func (e stopError) Error() string { return "stopped early: " + string(e) }
 // answer asks Claude the question, running the queries it asks for until it
 // has an answer. The chat remembers the question only if that works, so one
 // that fails can be asked again.
-func (c *Chats) answer(ctx context.Context, log *slog.Logger, chat *conversation, q question, send func(event)) error {
-	tool, err := c.queryTool(log, send)
+func (c *Chats) answer(ctx context.Context, log *slog.Logger, name string, chat *conversation, role Querier, q question, send func(event)) error {
+	tool, err := queryTool(log, name, role, send)
 	if err != nil {
 		return err
 	}
-	// The time goes with the question, not in the system prompt, where it
-	// would stop caching from working.
+	// The role and the time go with the question, not in the system prompt,
+	// where they would stop caching from working.
 	asked := anthropic.NewBetaUserMessage(
 		anthropic.NewBetaTextBlock(q.Question),
-		anthropic.NewBetaTextBlock("("+timeNote(c.now(), q.TimeZone)+")"),
+		anthropic.NewBetaTextBlock("(Asked as "+q.Role+". "+timeNote(c.now(), q.TimeZone)+")"),
 	)
 	runner := c.claude.Beta.Messages.NewToolRunnerStreaming([]anthropic.BetaTool{tool}, anthropic.BetaToolRunnerParams{
 		BetaMessageNewParams: anthropic.BetaMessageNewParams{
@@ -294,8 +312,9 @@ func (c *Chats) answer(ctx context.Context, log *slog.Logger, chat *conversation
 }
 
 // queryTool is query_graph, Claude's one tool. A failed query goes back to
-// Claude as an error, so it can fix the query and try again.
-func (c *Chats) queryTool(log *slog.Logger, send func(event)) (anthropic.BetaTool, error) {
+// Claude as an error, so it can fix the query and try again. Each is labelled
+// with the chat's name and the query's number, for Dgraph's audit log.
+func queryTool(log *slog.Logger, name string, role Querier, send func(event)) (anthropic.BetaTool, error) {
 	type input struct {
 		Query     string         `json:"query"`
 		Variables map[string]any `json:"variables"`
@@ -313,13 +332,14 @@ func (c *Chats) queryTool(log *slog.Logger, send func(event)) (anthropic.BetaToo
 			log.Info("chat query", "n", n, "query", in.Query, "variables", string(vars))
 			send(event{Type: "query", N: n, Query: in.Query, Variables: in.Variables})
 			var data json.RawMessage
-			err := c.graph.Do(ctx, in.Query, in.Variables, &data)
+			err := role.Do(graph.WithSource(ctx, fmt.Sprintf("chat/%s/query-%d", name, n)), in.Query, in.Variables, &data)
 			if err == nil && len(data) > maxResult {
 				err = fmt.Errorf("the query ran, but its result is too big to read (%d bytes). Ask for fewer fields or rows, or use aggregates", len(data))
 			}
 			if err != nil {
-				log.Warn("chat query failed", "n", n, "err", err)
-				send(event{Type: "result", N: n, Error: err.Error()})
+				refused := graph.Refused(err)
+				log.Warn("chat query failed", "n", n, "refused", refused, "err", err)
+				send(event{Type: "result", N: n, Error: err.Error(), Refused: refused})
 				return anthropic.BetaToolResultBlockParamContentUnion{}, err
 			}
 			send(event{Type: "result", N: n})

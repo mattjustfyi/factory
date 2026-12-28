@@ -71,7 +71,7 @@ func main() {
 	port := env("PORT", "9080")
 	dgraphURL := env("DGRAPH_URL", "http://dgraph:8080")
 
-	srv, err := newServer(":"+port, graph.New(dgraphURL))
+	srv, err := newServer(":"+port, graph.New(dgraphURL, "hub", os.Getenv("DGRAPH_PASSWORD")))
 	if err != nil {
 		fatal("restate", "err", err)
 	}

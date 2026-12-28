@@ -49,6 +49,33 @@ spec:
           env:
             - name: DGRAPH_URL
               value: http://dgraph:8080
+            # Each part of the page signs in to Dgraph as its own user
+            # (scripts/graph-users.sh).
+            - name: PAGE_STATE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dgraph-users
+                  key: page-state
+            - name: PAGE_ERP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dgraph-users
+                  key: page-erp
+            - name: PAGE_FLOOR_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dgraph-users
+                  key: page-floor
+            - name: CHAT_VIEWER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dgraph-users
+                  key: chat-viewer
+            - name: CHAT_SUPERVISOR_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dgraph-users
+                  key: chat-supervisor
             - name: RESTATE_URL
               value: http://restate:8080
             # The Claude model the chatbot uses.

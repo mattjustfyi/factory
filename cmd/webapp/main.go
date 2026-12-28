@@ -29,7 +29,10 @@ func main() {
 	if dgraphURL == "" {
 		dgraphURL = "http://dgraph:8080"
 	}
-	dgraph := graph.New(dgraphURL)
+	// Each part of the page is its own Dgraph user (scripts/graph-users.sh).
+	dgraph := func(user, passwordEnv string) *graph.Client {
+		return graph.New(dgraphURL, user, os.Getenv(passwordEnv))
+	}
 	restateURL := os.Getenv("RESTATE_URL")
 	if restateURL == "" {
 		restateURL = "http://restate:8080"
@@ -40,10 +43,13 @@ func main() {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("ok\n"))
 	})
-	mux.Handle("GET /api/state", hub.StateHandler(dgraph))
-	mux.Handle("POST /api/erp/orders", erp.New(restateURL, dgraph).Handler())
-	mux.Handle("POST /api/floor/jobs/{id}/send-again", floor.New(restateURL, dgraph).Handler())
-	mux.Handle("POST /api/chat", chat.New(dgraph, os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("CHAT_MODEL")).Handler())
+	mux.Handle("GET /api/state", hub.StateHandler(dgraph("page-state", "PAGE_STATE_PASSWORD")))
+	mux.Handle("POST /api/erp/orders", erp.New(restateURL, dgraph("page-erp", "PAGE_ERP_PASSWORD")).Handler())
+	mux.Handle("POST /api/floor/jobs/{id}/send-again", floor.New(restateURL, dgraph("page-floor", "PAGE_FLOOR_PASSWORD")).Handler())
+	mux.Handle("POST /api/chat", chat.New(map[string]chat.Querier{
+		"Viewer":     dgraph("chat-viewer", "CHAT_VIEWER_PASSWORD"),
+		"Supervisor": dgraph("chat-supervisor", "CHAT_SUPERVISOR_PASSWORD"),
+	}, os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("CHAT_MODEL")).Handler())
 	mux.Handle("GET /", tabs.Handler())
 
 	srv := &http.Server{

@@ -46,6 +46,12 @@ spec:
           env:
             - name: DGRAPH_URL
               value: http://dgraph:8080
+            # The hub signs in to Dgraph as the user hub (scripts/graph-users.sh).
+            - name: DGRAPH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dgraph-users
+                  key: hub
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

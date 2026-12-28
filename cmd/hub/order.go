@@ -5,10 +5,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	restate "github.com/restatedev/sdk-go"
 
+	"github.com/mattjustfyi/factory/internal/graph"
 	"github.com/mattjustfyi/factory/internal/workflows"
 )
 
@@ -22,6 +24,12 @@ type Order struct {
 // StartRequest is what the ERP sends: how much to make, not how.
 type StartRequest struct {
 	Quantity int `json:"quantity"`
+}
+
+// labelled is a step's context, with the label the call came with, if any, on
+// the step's requests to the graph.
+func labelled(rc restate.RunContext) context.Context {
+	return graph.WithSource(rc, rc.Request().Headers.Get(strings.ToLower(graph.SourceHeader)))
 }
 
 // Start checks there's enough stock for a new order, writes it to the graph,
@@ -38,7 +46,7 @@ func (o *Order) Start(ctx restate.ObjectContext, req StartRequest) error {
 		return err
 	}
 	order, err := restate.Run(ctx, func(rc restate.RunContext) (workflows.Order, error) {
-		return o.read(rc, id, req)
+		return o.read(labelled(rc), id, req)
 	}, restate.WithName("read"))
 	if err != nil {
 		return err
@@ -49,7 +57,7 @@ func (o *Order) Start(ctx restate.ObjectContext, req StartRequest) error {
 	}
 	order.ReceivedAt = received
 	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
-		return o.service.Write(rc, order)
+		return o.service.Write(labelled(rc), order)
 	}, restate.WithName("write"))
 	if err != nil {
 		return err

@@ -16,6 +16,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/mattjustfyi/factory/internal/graph"
 )
 
 // An order is 1,000 loaves.
@@ -39,6 +41,9 @@ type Querier interface {
 
 // tailChars are the characters of an order ID's random tail.
 const tailChars = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+// source labels the order, so Dgraph's audit log shows it came from here.
+const source = "page-erp"
 
 // sendTimeout is how long one try waits for Restate to answer.
 const sendTimeout = 5 * time.Second
@@ -119,6 +124,7 @@ func (o *Orders) send(ctx context.Context, id string) (*http.Response, error) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", id)
+	req.Header.Set(graph.SourceHeader, source)
 	return o.client.Do(req)
 }
 

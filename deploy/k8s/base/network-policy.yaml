@@ -2,7 +2,8 @@
 # (8080) and gRPC (9080) ports. Everything else is refused, including Alpha's
 # internal 7080 and any pod in another namespace.
 #
-# Coarse on purpose: every factory pod gets full admin rights on Dgraph.
+# Coarse on purpose: any factory pod can connect, but Dgraph then asks it to
+# sign in, and its user decides what it can do (scripts/graph-users.sh).
 # Narrowing it by pod label, a default-deny for the rest of the namespace and
 # egress rules come later, once there are more pods.
 #
