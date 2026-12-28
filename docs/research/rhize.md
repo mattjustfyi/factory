@@ -218,13 +218,17 @@ A historian is the system many plants already use to store years of readings, su
 
 ### Audit trail and Solace
 
-- The audit trail is an optional record of database changes: who, when, what and the new value. Rhize calls it tamper-proof. It's fed by CDC, so it has the limits listed under RhizeDB.
+- The audit trail is an optional record of database changes. Rhize calls it tamper-proof. It's fed by CDC, so it has the limits listed under RhizeDB. This section was checked again on 28 December 2026.
+- **What a record holds:** time, user, GraphQL operation, internal ID, attribute and [new value](https://docs.rhize.com/latest/how-to/audit/). The Admin UI filters by user and time, and there's a GraphQL query for it. We found no reason for the change and no old value.
+- **How the user gets in isn't explained.** The [CDC events shown in the docs](https://docs.rhize.com/latest/how-to/publish-subscribe/track-changes/) have only a commit number, and open source Dgraph's [have no user or time either](https://github.com/dgraph-io/dgraph/blob/v25.5.2/worker/cdc.go). Rhize's version of the database probably adds them *(inferred)*.
+- **It isn't the historian.** Readings from equipment go to [QuestDB](#questdb), or a plant's own [historian](#external-historians). The two are compared in [industry.md](industry.md#audit-trail-or-historian).
 - **Where the records are kept is unclear.** Rhize's pages disagree:
   - **An object store:** [about Rhize services](https://docs.rhize.com/latest/deploy/about-rhize-services/) and the [platform page](https://rhize.com/platform/). [4.4.0](https://docs.rhize.com/releases/4-4-0/) added a route from RhizeDB to a Solace queue and on to an append-only Apache Iceberg table, which fits. This is probably the current design *(inferred: it's the newest)*.
   - **PostgreSQL:** the [install guide](https://docs.rhize.com/latest/deploy/install/services/), with changes arriving over NATS, and the [backup guide](https://docs.rhize.com/latest/deploy/backup/audit/).
   - **QuestDB:** the [archive guide](https://docs.rhize.com/latest/deploy/maintain/audit/).
   - **InfluxDB or PostgreSQL:** the [audit configuration](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/audit-configuration/).
-- Solace is an enterprise message broker. The install guide lists it as an optional event broker to use alongside the agent, and says any other could replace it. It's also one of the CDC destinations.
+- Solace is an enterprise message broker. The install guide lists it as an optional event broker to use alongside the agent, and says any other could replace it. It's also one of the CDC destinations, which open source Dgraph [doesn't have](https://github.com/dgraph-io/dgraph/blob/v25.5.2/worker/sink_handler.go): that sends only to Kafka or a file.
+- **So is the audit trail built from Solace messages?** In the 4.4.0 design, yes: from the database's change events, in a Solace queue. We found nothing saying that other messages on Solace, such as readings from machines, go into it.
 - Support for Solace is unclear too: Rhize's [deployment wizard](https://github.com/libremfg/rhize-deployment-wizard/blob/main/src/data/deployment-config.ts) (March 2026) marks it as unsupported, and the sizing guide doesn't list it.
 
 Sources: [audit](https://docs.rhize.com/latest/how-to/audit/), [install services](https://docs.rhize.com/latest/deploy/install/services/), [track changes](https://docs.rhize.com/latest/how-to/publish-subscribe/track-changes/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/)
