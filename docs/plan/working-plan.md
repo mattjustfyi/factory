@@ -225,7 +225,7 @@ Was stage 11. It moved here because, from stage 6, one job that never finishes s
 - ✅ A timer in Restate notices when a job hasn't finished long after it was sent, such as 30 seconds for a 5-second job. It asks the machine what it's doing, and keeps checking until the job is finished, since a machine can come back and then lose the job.
 - ✅ The page says what the hub found: *taking longer than expected* (still running), *stuck* (the machine has lost the job) or *not responding* (no answer). In a factory, workers would want to know there's a problem.
 - ✅ A *Send job again* button appears for a stuck job, in the shop floor section. The hub sends the machine the same job. Nothing is sent again by itself, so a person always decides.
-- The button can be public. It shows only when a job is stuck, and a machine already running that job ignores the repeat. Its address gets a rate limit and does nothing unless a job is stuck, since a script can call it without the button.
+- ✅ The button can be public. It shows only when a job is stuck, and a machine already running that job ignores the repeat. Its address gets a rate limit and does nothing unless a job is stuck, since a script can call it without the button.
 - ✅ **If only the *done* message was lost,** the machine says so when asked, and the hub records the job as finished. No button needed.
 - ✅ **If the machine is down,** the button can't help until it's back. Neither the check nor the button can wait in that machine's own queue in Restate, or they would be stuck behind the send that's being retried.
 - ✅ **Kept apart from the rest of the hub.** A stuck machine isn't usually the data hub's problem to solve, so this is a small add-on with its own code and its own Restate object.

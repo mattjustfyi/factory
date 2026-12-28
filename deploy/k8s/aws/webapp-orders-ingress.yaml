@@ -1,6 +1,7 @@
 # A rate limit on the page's buttons: 10 presses a minute, burst 10, for every
-# visitor together. A person never gets near it; a script in a loop can't grow
-# the graph until the server's disk fills, or keep sending a job again.
+# visitor together, counted separately for each button. A person never gets
+# near it; a script in a loop can't grow the graph until the server's disk
+# fills, or keep sending a job again.
 #
 # Only the buttons' addresses are limited: /api/erp/orders (Order) and
 # /api/floor/ (Send job again). This ingress claims those paths; Traefik
@@ -9,7 +10,7 @@
 #
 # AWS only: kind has no Traefik, and there the page is reached by port-forward.
 
-# Puts every order request in the same bucket. Traefik's rate limit keys on a
+# Puts every visitor's requests in the same bucket. Traefik's rate limit keys on a
 # source; its `requestHost` option would use the Host header as sent, while the
 # ingress matches the host whatever its case or port, so `FACTORY.example.com`
 # or `factory.example.com:443` would each get an allowance of their own. This
