@@ -259,11 +259,12 @@ On 2026-12-28, in throwaway containers of our Dgraph version (25.5.2), with our 
 - **A refused query is labelled *Refused*** in the chat, apart from ordinary query errors.
 - **The graph client signs in.** It takes a username and password, sends Dgraph's token with each request, and signs in again when the token is refused or about to expire (they last 6 hours). It keeps trying if Dgraph isn't ready.
 - **Refusals are recorded in the web app's log**, which already has each chat query and its error. This stage adds the role and Dgraph user.
-- **The audit log is kept for 3 days**, on Dgraph's volume. The page's refresh is most of it: very roughly 100 MB a day for each open page *(estimated from the size of its query)*.
+- **The audit log is kept for 3 days**, on Dgraph's volume. The page's refresh is most of it: very roughly 100 MB a day for each open page *(estimated from the size of its query)*. The volume is 5 GB, so check the log's real size on kind.
+- **The audit log stays inside the cluster.** It's a file, read with `kubectl`, and no address serves it. It holds the queries Claude writes, including any values in them, such as a lot's name and quantity. The questions people type only go to the web app's log.
 - **One script sets up the users:** `scripts/graph-users.sh`. It sets `groot`'s password (Dgraph's default is `password`), then creates the groups and users. `graph-load.sh` runs it after posting the schema, so a reset puts them back.
 - **The groups' fields are read from Dgraph** after the schema is posted, so a new field in the schema is covered by loading the graph again.
 - **Supervisors can't write a lot's `materialActuals`**, as that's the record of which job made or used it.
-- **Passwords are random and made by a script**, `scripts/graph-secrets.sh kind|aws`. It puts them, and the key Dgraph signs tokens with, into Kubernetes secrets, and never prints them. Each pod gets only the passwords it uses. If the secrets are already there, it leaves them alone.
+- **Passwords are random and made by a script**, `scripts/graph-secrets.sh kind|aws`. It puts them, and the key Dgraph signs tokens with, into Kubernetes secrets, and never prints them. Each pod gets only the passwords it uses: only the web app gets the two chat ones, and they never go to the browser. If the secrets are already there, it leaves them alone.
 - **The load and reset scripts read `groot`'s password from the cluster**, so they now need to know which cluster: `kind` or `aws`. That also makes it harder to reset AWS by mistake.
 
 ### Files
