@@ -1,5 +1,45 @@
-{{define "head"}}{{end}}
+{{define "head"}}
+  <link rel="stylesheet" href="/factory-view/style.css">
+  <script src="/factory-view/machines.js" defer></script>
+  <script src="/factory-view/app.js" defer></script>
+{{end}}
 
 {{define "content"}}
-<p>The factory view is being built. It will be a live drawing of the factory, with batches moving through the machines.</p>
+    <div id="top">
+      <div>
+        <h2 id="order-name">Loading…</h2>
+        <p id="order-progress"></p>
+      </div>
+      <div id="order-controls">
+        <button id="order-button" type="button">Order 1,000 loaves</button>
+        <p id="result" role="status"></p>
+      </div>
+    </div>
+    <p id="stale" role="status" hidden></p>
+    <p id="held" hidden></p>
+
+    <section id="floor" aria-label="The factory">
+      <div class="tray">
+        <h3>Waiting</h3>
+        <div class="slot" id="slot-waiting"></div>
+        <h4>Next orders</h4>
+        <ul id="behind"></ul>
+      </div>
+      <div id="lines"></div>
+      <div class="tray">
+        <h3>Finished</h3>
+        <div class="slot" id="slot-finished"></div>
+        <p id="loaves"></p>
+      </div>
+    </section>
+
+    <section id="trace" class="panel" aria-labelledby="trace-heading">
+      <h3 id="trace-heading">What a batch was made from</h3>
+      <div id="trace-body"><p class="soft">Pick a numbered batch above to see its bread, dough and ingredients.</p></div>
+    </section>
+
+    <section class="panel" aria-labelledby="ingredients-heading">
+      <h3 id="ingredients-heading">Ingredients left</h3>
+      <dl id="ingredients"></dl>
+    </section>
 {{end}}

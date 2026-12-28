@@ -15,6 +15,7 @@ import (
 	"github.com/mattjustfyi/factory/internal/chat"
 	"github.com/mattjustfyi/factory/internal/graph"
 	"github.com/mattjustfyi/factory/internal/web/erp"
+	"github.com/mattjustfyi/factory/internal/web/factoryview"
 	"github.com/mattjustfyi/factory/internal/web/floor"
 	"github.com/mattjustfyi/factory/internal/web/hub"
 	"github.com/mattjustfyi/factory/internal/web/tabs"
@@ -44,6 +45,8 @@ func main() {
 	mux.Handle("POST /api/erp/orders", erp.New(restateURL, dgraph).Handler())
 	mux.Handle("POST /api/floor/jobs/{id}/send-again", floor.New(restateURL, dgraph).Handler())
 	mux.Handle("POST /api/chat", chat.New(dgraph, os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("CHAT_MODEL")).Handler())
+	mux.Handle("GET /api/factory-view/state", factoryview.StateHandler(dgraph))
+	mux.Handle("GET /api/factory-view/batches/{id}/trace", factoryview.TraceHandler(dgraph))
 	mux.Handle("GET /", tabs.Handler())
 
 	srv := &http.Server{

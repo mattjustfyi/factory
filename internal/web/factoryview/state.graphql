@@ -1,0 +1,98 @@
+# What the factory view draws: the lines with their machines, the order being
+# made with its batches and their jobs, the orders behind it, and the
+# ingredients left.
+#
+# The order being made is the running one, or else the oldest waiting one. With
+# neither, it's the last one finished.
+query FactoryView($lines: [String!]!, $mix: String!) {
+  lines: queryEquipment(filter: { id: { in: $lines } }, order: { asc: id }) {
+    id
+    label
+    children {
+      id
+      label
+      equipmentClass {
+        id
+      }
+      properties {
+        classProperty {
+          label
+        }
+        value
+      }
+    }
+  }
+
+  running: queryOperationsRequest(
+    filter: { requestState: { eq: Running } }
+    order: { asc: receivedAt, then: { asc: id } }
+    first: 1
+  ) {
+    ...fullOrder
+  }
+
+  # The queue limit keeps this short; 20 leaves room to spare.
+  waiting: queryOperationsRequest(
+    filter: { requestState: { eq: Waiting } }
+    order: { asc: receivedAt, then: { asc: id } }
+    first: 20
+  ) {
+    ...fullOrder
+  }
+
+  finished: queryOperationsRequest(
+    filter: { requestState: { eq: Completed } }
+    order: { desc: receivedAt, then: { desc: id } }
+    first: 1
+  ) {
+    ...fullOrder
+  }
+
+  # Only to say so if the order placed last is held for lack of materials.
+  newest: queryOperationsRequest(order: { desc: receivedAt, then: { desc: id } }, first: 1) {
+    id
+    requestState
+  }
+
+  # The ingredients are what the mix step uses.
+  mix: getWorkMaster(id: $mix) {
+    materialSpecifications(filter: { materialUse: { eq: Consumed } }) {
+      quantity
+      unitOfMeasure
+      materialDefinition {
+        id
+        label
+        lots(filter: { status: { eq: Available } }) {
+          quantity
+        }
+      }
+    }
+  }
+}
+
+fragment fullOrder on OperationsRequest {
+  id
+  quantity
+  requestState
+  workRequests {
+    id
+    quantity
+    jobOrders {
+      id
+      dispatchStatus
+      problem
+      workMaster {
+        id
+      }
+      equipment {
+        id
+        parent {
+          id
+        }
+      }
+      jobResponse {
+        startTime
+      }
+    }
+  }
+}

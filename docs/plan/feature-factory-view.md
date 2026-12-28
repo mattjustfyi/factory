@@ -61,7 +61,7 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 ### What it shows
 
 - **The line:** waiting batches → mixer → dough → oven → finished. Numbered batches move along it, changing from ticket to dough to loaves.
-- **Each machine:** its state, its batch and how far through the job it is. A job past its time shows as *overdue*, before the hub's check at 30 seconds.
+- **Each machine:** its state, its batch and how far through the job it is. A job past its time shows as *overdue*, before the hub's check at 30 seconds. It counts from when the job first started, so a job that's sent again shows as *overdue* until it's done.
 - **Stuck machines**, with the *Send job again* button.
 - **An *Order 1,000 loaves* button** of its own, so you can start an order and watch it without leaving the tab.
 - **The order:** loaves finished out of 1,000, and the orders waiting behind it.
@@ -74,16 +74,19 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 - **The buttons call the addresses that exist today**, so the queue and rate limits still apply.
 - **It checks for updates every second**, where the *Data hub* tab checks every two. It pauses while the browser tab is in the background. Jobs take 5 seconds, so animating between checks looks live enough without SSE or the change feed.
 - **A batch slides to wherever it is now.** A check can miss a step, so the drawing can't assume it sees every one.
-- **Lines come from the data**, with a setting for which to show. Switching on Line 2 then means changing the setting, not the drawing.
-- **The server sends its own time with each update**, so *overdue* isn't wrong on a device whose clock is off.
+- **Lines come from the data**, with a list in `factoryview.go` of which to show. Switching on Line 2 then means adding it to the list, not changing the drawing.
+- **The server works out how long each job has been running**, so *overdue* isn't wrong on a device whose clock is off.
+- **Orders go by the last 4 characters of their ID**, such as *K3F9*, as the full one is too long to read out.
+- **Its tab comes first in the row**, as it's the one that opens first.
 - **The machines are simple side-on drawings**, like a control room screen: an industrial spiral mixer and a deck oven, in greys, keeping strong colours for problems.
 
 ### Steps
 
-1. **Redraw the machines** in the prototype, and show Matt before building the rest.
-2. **The data:** the view's query and the tracing address, with Go tests.
-3. **The view**, on its tab, which becomes the one that opens first.
-4. **On AWS**, then the README.
+1. ✅ **Redraw the machines** in the prototype, and show Matt before building the rest.
+2. ✅ **The data:** the view's query and the tracing address, with Go tests.
+3. ✅ **The view**, on its tab, which becomes the one that opens first.
+4. ✅ **The README.**
+5. **On AWS**, once it's merged.
 
 ### What Matt will test
 
