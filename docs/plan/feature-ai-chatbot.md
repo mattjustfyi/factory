@@ -4,7 +4,7 @@ Dec 28, 2026 · detailed plan for the AI chatbot in the [working plan](working-p
 
 Ask the factory questions in plain English, on the page. Claude answers by querying the graph.
 
-- **[Stage 1](#stage-1-ask-the-factory-anything)** gets it working. It's the only stage planned so far.
+- **[Stage 1](#-stage-1-ask-the-factory-anything)** ✅ gets it working. It's the only stage planned so far.
 - **[Future questions](#future-questions)** are ones the factory can't answer yet, and what each would need.
 - **[Additional ideas](#additional-ideas)** is everything else we've discussed, in no fixed order.
 
@@ -17,7 +17,7 @@ These apply to every stage (Matt, 2026-12-28):
 - **Working first, guardrails later.** Get something working that can be shown, then refine it. If time runs out, something with flaws beats something very secure that doesn't work.
 - **Let people run into limits, rather than hiding options.** When limits come, people can still ask for anything, and see the factory refuse what isn't allowed and why. That shows the limits are there, which a missing option doesn't.
 
-## Stage 1: ask the factory anything
+## ✅ Stage 1: ask the factory anything
 
 ### Goal
 
@@ -143,7 +143,7 @@ Built in one go, then tested as a whole.
 3. ✅ **Try every question above on kind.** Check the answers against the graph, and improve the prompt where they're wrong. Move any it can't answer to [future questions](#future-questions).
    - Opus 5.6 answered them all, mostly in 3 to 10 seconds, and its figures matched a separate count. Nothing had to move.
    - Haiku 5.5 got the main figures right, but wrote messier answers (sometimes with Markdown), took up to 38 seconds on the averages, and gave local times an hour out in two chats.
-4. **On AWS.** Add the secret, pin the images and deploy.
+4. ✅ **On AWS.** Add the secret, pin the images and deploy. Done 2026-12-28 with images 1.0.59. Most of the questions were asked through the public page, and the main figures matched a separate count. It also added a flour lot. Still untried there: a stuck job, and Haiku.
 5. ✅ **Docs.** The README.
 
 ### What Matt will test
