@@ -85,7 +85,7 @@ kubectl --context kind-factory -n factory exec dgraph-0 -c alpha -- sh -c 'cat /
 - A line can take several seconds to appear.
 - **It doesn't show refusals.** A refused change is logged as `OK`. The web app's log has those, with `refused=true`.
 - A long request is cut off at 4,096 characters. Passwords are hidden.
-- It's kept for 3 days on Dgraph's volume. Each open page adds about 120 MB a day, as it refreshes every 2 seconds.
+- It's kept for 3 days on Dgraph's volume. Each open page adds about 120 MB a day, as it refreshes every 2 seconds, so each file is compressed once it reaches 100 MB, to about 1 MB. The command above reads only the newest file. For the older ones, use `zcat /dgraph/audit/*.gz` in place of `cat /dgraph/audit/*.log`.
 
 ## The web app
 

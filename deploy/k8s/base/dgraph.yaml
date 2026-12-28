@@ -118,9 +118,11 @@ spec:
             - name: DGRAPH_ALPHA_ACL
               value: secret-file=/dgraph-acl/hmac-secret
             # A line for each request: when, which user and the whole query.
-            # Kept for 3 days, on the data volume.
+            # Kept for 3 days, on the data volume. There's no cap on the total, but
+            # each file is compressed once it reaches 100 MB, to about 1 MB, as
+            # most lines are the page's refresh, over and over.
             - name: DGRAPH_ALPHA_AUDIT
-              value: output=/dgraph/audit;days=3
+              value: output=/dgraph/audit;days=3;size=100;compress=true
             # Keep the cache well inside the container's memory limit.
             - name: DGRAPH_ALPHA_CACHE
               value: size-mb=512
