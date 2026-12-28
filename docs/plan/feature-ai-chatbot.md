@@ -1,0 +1,230 @@
+# Feature: AI chatbot
+
+Dec 28, 2026 · detailed plan for the AI chatbot in the [working plan](working-plan.md#features)
+
+Ask the factory questions in plain English, on the page. Claude answers by querying the graph.
+
+- **[Stage 1](#stage-1-ask-the-factory-anything)** gets it working. It's the only stage planned so far.
+- **[Future questions](#future-questions)** are ones the factory can't answer yet, and what each would need.
+- **[Additional ideas](#additional-ideas)** is everything else we've discussed, in no fixed order.
+
+**Why:** Rhize promotes its data hub as a base for AI agents ([research](../research/rhize.md#governance)). This shows why: one connected ISA-95 graph lets an agent answer questions that would otherwise mean looking in several systems.
+
+## Principles
+
+These apply to every stage (Matt, 2026-12-28):
+
+- **Working first, guardrails later.** Get something working that can be shown, then refine it. If time runs out, something with flaws beats something very secure that doesn't work.
+- **Let people run into limits, rather than hiding options.** When limits come, people can still ask for anything, and see the factory refuse what isn't allowed and why. That shows the limits are there, which a missing option doesn't.
+
+## Stage 1: ask the factory anything
+
+### Goal
+
+A chat panel on the page. You ask a question, Claude writes and runs its own GraphQL queries, and the answer appears with the queries it ran. It can change the graph too.
+
+There are no permissions, no limits on size or use, and no special tools for calculations. Those are [later ideas](#additional-ideas).
+
+**Done when:** the questions below get right answers on the page, on kind and on AWS.
+
+### Questions it should answer
+
+All of these can be answered from what's in the graph today.
+
+| Ask | What the answer uses |
+| --- | --- |
+| **What's happening now** | |
+| What's each machine doing right now? | Machine readings |
+| How far along is the current order? | Its batches and jobs |
+| Are any machines having problems? | Jobs marked late, stuck or not responding. Current problems only |
+| When will this order finish? | Jobs left and recent job times. A one-off estimate |
+| **Stock and planning** | |
+| How much flour is left, and how many orders will it cover? | Stock lots and the recipe |
+| Could we make another 3,000 loaves in the next hour? | Stock, waiting orders and recent pace |
+| **Looking back** | |
+| How many loaves have we made today? | Finished bake jobs |
+| What's the average time to complete an order? And the 95th percentile? | Time received, and the end of the order's last job |
+| Which order took longest, and where did the time go? | Queueing, and gaps between jobs. It can see *where* time went, but often not *why* |
+| Which machines are hardly used? How could we make more bread? | Job times. It should spot that Line 2 never runs |
+| **Tracing** | |
+| What went into this loaf? | Bread lot → dough lot → flour, water and yeast lots |
+| This loaf is bad. Which others came from the same dough? | The same path, then forward again |
+| This flour is contaminated. Which bread is affected? | Flour lot → dough lots → bread lots. Today that's all bread, as every order uses the same flour lot, unless you add a second lot first (below) |
+| **Changing things** | |
+| Add a new 10,000 kg flour lot, and mark the old one as used up. | A mutation. Later mixes use the new lot, so the flour question above gets a more interesting answer |
+
+### Decisions
+
+Decided (Matt, 2026-12-28):
+
+- **One general tool that runs any GraphQL**, not a set of fixed queries.
+- **It can change data as well as read it.** Later, [permissions](#identity-permissions-and-an-audit-log) decide what's refused, not a missing tool.
+- **No size or usage limits yet**, but use prompt caching.
+- **Claude does the maths itself.** Add a tool only if it gets things wrong.
+- **Chats aren't saved.** Refreshing the page starts a new one.
+
+### How it fits together
+
+```mermaid
+sequenceDiagram
+    participant P as Page
+    participant W as Web app
+    participant C as Claude API
+    participant D as Dgraph
+    P->>W: question
+    W->>C: the chat so far + question
+    loop until Claude can answer
+        C->>W: run this GraphQL
+        W->>D: the query
+        D-->>W: result or error
+        W->>C: result or error
+        W-->>P: the query it ran
+    end
+    C-->>W: answer
+    W-->>P: answer, as it's written
+```
+
+- **Claude never reaches Dgraph itself.** The web app runs each query, so Dgraph stays private and the API key stays on the server.
+- **A failed query isn't the end.** Claude gets Dgraph's error message and tries again.
+
+### Smaller choices (made here; easy to change)
+
+- **Go, in the web app's pod.** A new package, `internal/chat/`. No new pod.
+- **Anthropic's official Go SDK** (v2.27.0, checked 2026-12-28), using its tool runner, which handles the loop above.
+- **Claude Opus 5.6**, set by a `CHAT_MODEL` environment variable, so trying Haiku 5.5 needs no code change. Haiku costs far less ($0.10 per million input tokens against $4). Opus 5.6 needs 30-day data retention, which is fine for made-up data.
+- **One tool, `query_graph`**, taking a query and optional variables. It uses the existing graph client, which only calls `/graphql`, so it can change data but can't drop the schema.
+- **The prompt** holds the graph schema, the example queries in `graph/queries/`, and short notes:
+  - What the factory is, and its words (a batch is a `WorkRequest`).
+  - What the graph doesn't say itself, such as how a batch's progress is worked out from its two jobs.
+  - Dgraph adds the query, add, update and delete operations to the schema.
+  - Query again for anything live, instead of reusing an earlier answer.
+  - Ask only for the fields and rows it needs, and say how many orders or jobs a calculation covers.
+  - Orders start through the *Order* button, not by adding one to the graph ([why](#things-to-know)).
+- **The current time goes with each question**, not in the main prompt, where it would stop caching from working.
+- **Prompt caching is on**, so the schema and earlier messages cost less each time.
+- **A chat lives in the web app's memory**, under a random ID the page keeps. It's dropped after 30 minutes unused. Restarting the web app ends every chat, and the page says so.
+- **A *New chat* button.**
+- **The answer streams in**, with each query shown as it runs, folded up so it can be opened. Without this, a question needing several queries looks frozen.
+- **Answers go on the page as text, not HTML**, like the rest of the page. The prompt asks for short plain text, so there's no Markdown to handle.
+- **Questions and queries go to the web app's log**, for fixing problems and collecting test questions.
+- **The API key is a Kubernetes secret**, never in the repo. `scripts/chat-key.sh` reads `CLAUDE_CHATBOT_KEY` from the settings file, and the pod gets it as `ANTHROPIC_API_KEY`, the name the SDK looks for. Without it the page still works, and the chat says it isn't set up.
+
+### Files
+
+| File | What it is |
+| --- | --- |
+| `internal/chat/` | The chat: address, prompt, tool, chats in memory (new) |
+| `graph/embed.go` | Makes the schema and example queries available to the web app (new) |
+| `cmd/webapp/main.go` | Adds `POST /api/chat` |
+| `internal/web/static/` | The chat panel |
+| `deploy/k8s/base/webapp.yaml` | The key, from the secret, and the model |
+| `scripts/chat-key.sh` | Puts the key from your settings file into the cluster as a secret (new) |
+| `deploy/aws/settings.env.example` | Where the key goes, with a placeholder |
+| `build/go-service.Dockerfile`, `.dockerignore`, `.github/workflows/images.yml` | Include `graph/` in the build. Today only `cmd/` and `internal/` are |
+| `README.md` | Setting up the key, and what to ask |
+
+### Before building
+
+Only Matt can do these. All done 2026-12-28:
+
+1. ✅ Create an API key in the [Claude Console](https://platform.claude.com), in its own workspace, with some credit.
+2. ✅ Set a [monthly spend limit](https://platform.claude.com/docs/en/manage-claude/workspaces#setting-workspace-limits) on that workspace ($20). It caps the worst case while the page is public.
+3. ✅ Put the key in `~/.config/factory/settings.env`, as `CLAUDE_CHATBOT_KEY`.
+
+### Steps
+
+Built in one go, then tested as a whole.
+
+1. **The chat, without the page.** The package, tool, prompt and key. Go tests use a fake Claude API and a fake graph: a normal answer, a failed query that's retried, a follow-up question, no key, and an unknown chat. Then ask real questions on kind with curl.
+2. **The panel.** Asking, streaming, showing queries, *New chat*, and errors.
+3. **Try every question above on kind.** Check the answers against the graph, and improve the prompt where they're wrong. Move any it can't answer to [future questions](#future-questions).
+4. **On AWS.** Add the secret, pin the images and deploy.
+5. **Docs.** The README.
+
+### What Matt will test
+
+With a few finished orders in the graph, and one running:
+
+- **Ask the questions above**, and open the queries to see how it got there.
+- **Ask a follow-up**, such as "and the one before that?"
+- **Get a job stuck** (restart Mixer 1 during a job), then ask if anything is wrong.
+- **Change something:** add the second flour lot, make an order, then ask which bread came from each flour lot.
+- **Switch to Haiku**, and see whether the answers are still good enough.
+
+### Things to know
+
+- **An order added straight to the graph can block the line.** It has no batches, because only the hub makes those, so the hub can pick it as the next order and find nothing to do. The prompt steers Claude away from it, but nothing prevents it. `scripts/graph-reset.sh` puts things right, and clears all history.
+- **It can delete or change anything in the graph.** That's accepted for now. The same reset fixes it.
+- **The public address isn't secret, even if nobody has the link.** Let's Encrypt publishes every certificate it issues, so bots can find the subdomain. Until there are limits, the spend limit is what protects the bill, and stopping the server when it's not in use helps.
+- **It can sound sure and be wrong**, most likely with arithmetic over many rows. Showing the queries helps you check.
+- **A very large result can end a chat.** The graph client stops at 8 MB, which is more than Claude can read at once. *New chat* gets out of it.
+- **Rough cost:** about 10 cents a question on Opus 5.6 and under 1 cent on Haiku 5.5, assuming 20,000 tokens in and 1,000 out, without caching.
+
+## Future questions
+
+Ones the factory can't answer properly yet.
+
+| Ask | What's missing |
+| --- | --- |
+| Why did this order take longer? | A record of problems. Today a job's problem is wiped when it's sent again |
+| Why was Mixer 1 slow yesterday? | The same record, and machines that aren't always the same speed |
+| How has Mixer 1 been doing lately? Is it getting slower? | Its job times are kept, but every job takes 5 seconds, so there's no trend to find |
+| Which machine breaks down most? | The record of problems |
+| Which bread came from the contaminated flour? (without adding a lot by hand) | Several flour lots in use, such as regular deliveries |
+| When will this order finish? (updating as it goes) | [Live answers](#live-answers) |
+| Tell me if a machine gets stuck, or looks like it might | [Live answers](#live-answers) |
+| Make 1,000 loaves. Send that stuck job again | [Actions](#actions) that go through Restate |
+| How should we run the factory better? (beyond unused machines) | More to optimise: varied job times, breakdowns, and Line 2 switched on |
+
+## Additional ideas
+
+### Better history
+
+- **Order start and finish times.** The hub sets both on the order. Today the finish has to be worked out from the order's 20 jobs. Finished orders can be filled in from their job times. "Completion time" can mean from received (including the queue) or from started, so answers should say which.
+- **A record of each job problem:** what went wrong, on which machine, when it was noticed and when the job was sent again. This is what turns "where did the time go" into "why".
+- **Machine state history.** Less useful while machines are only idle, running or done, as job times already show most of it. Rhize keeps this [outside the graph, in QuestDB](../research/rhize.md#everything-else). At about 40 messages an order, the graph would cope here.
+
+### A more interesting factory
+
+- **Job times that vary**, by machine and by job, perhaps drifting slowly as a machine wears.
+- **Buttons that cause trouble:** slow a machine down, break it, lose a message, contaminate a flour lot. Whoever is watching can cause a problem, then ask the chatbot what happened.
+- **Several flour lots**, or a delivery button, so tracing contaminated flour picks out some loaves and not others.
+- **Line 2 switched on** (see the [working plan](working-plan.md#additional-ideas)), perhaps after the chatbot points out that it's unused.
+
+### Live answers
+
+- **A live order card in the chat**, with progress and an estimated finish that updates as jobs complete. Ordinary code updates it. Claude only comments at key moments, as asking it about every change would be slow and expensive.
+- **Alerts.** The hub already notices late, stuck and silent machines, so the chat could say so without being asked. Warning *before* a machine sticks needs job times that vary.
+- **How to get the updates.** The page already asks for the latest state every 2 seconds, which is enough to start with. Dgraph has [GraphQL subscriptions](https://docs.dgraph.io/graphql/subscriptions), but [forum posts](https://discuss.dgraph.io/t/graphql-subscriptions-not-triggering-accordingly/18380) say it re-runs the query about once a second, so the gain is small. The change feed in the [activity feed idea](working-plan.md#additional-ideas) is the fuller answer.
+
+### Actions
+
+- **Tools for *place order* and *send job again*.** Named tools, not graph mutations, because both have to go through Restate for the stock check, the batches and the sending.
+- **Claude proposes, a person confirms** with a button in the chat.
+- **Keep the order button's queue limit.** It's checked in the button's own address, not in the code that sends the order, so a tool has to check it too.
+
+### Identity, permissions and an audit log
+
+This is where people [run into limits](#principles). The chatbot keeps its one general tool and tries what it's asked. Dgraph does the refusing, not the prompt.
+
+- **The chatbot gets its own identity in Dgraph**, which can query but not change anything, and sees only factory data, not Dgraph's internal data. A refused mutation comes back as an error, and Claude explains it. To check first: whether Dgraph's own users and groups work with its GraphQL API and are free in v25, or whether it needs rules in the schema.
+- **The rest of the factory needs identities too.** Today every pod has full admin rights on Dgraph, so the chatbot's limits mean little until anonymous access is off.
+- **Roles to switch between on the page**, such as viewer and supervisor: ask the same thing as each, and only one is allowed.
+- **No API key on AWS.** The web app can sign in to Claude with a short-lived token from Kubernetes instead ([Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/wif-providers/kubernetes), which supports k3s). No code change: the SDK picks it up from environment variables, once `ANTHROPIC_API_KEY` is gone. Keep the key on kind, as each new kind cluster would have to be registered again. The organisation and rule IDs stay out of the repo, like the domain. Check that restarting the web app's container still works: each token can only be used once by default.
+- **An audit log on the page:** who asked, what the chatbot ran, and whether it was allowed.
+- Rhize's website promises agents [an identity, limited permissions, human approval and an audit log](../research/rhize.md#governance), but its docs don't describe any of it for agents.
+
+### Limits and cost
+
+- **Before sharing the link:** a rate limit on the chat's address, like the order button's, and a daily limit on questions.
+- **Limits on each question:** its length, the number of queries, how deep they go, how long they run and how much they return. The hub uses the same Dgraph, so a heavy query could slow the factory.
+- **Long chats.** Context isn't the first problem: Opus 5.6 and Haiku 5.5 both take 1 million tokens, and 30 questions might use 90,000–150,000. Cost is, as the whole chat is sent each time, and Haiku's price is five times higher for prompts over 100,000 tokens. So end a chat at about 100,000 tokens, or let the API summarise older messages (compaction, in beta). Don't delete old messages ourselves: Opus 5.6 can refuse a chat whose history has been edited.
+- **A limit on how many chats are kept in memory**, as the web app's pod has only 128 MiB.
+
+### Better answers
+
+- **A set of about 20 test questions with known answers**, run again whenever the prompt, schema or model changes.
+- **Let Claude calculate with code.** Its [code execution tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool) can run Python over query results. Dgraph's GraphQL gives [only the lowest and highest for dates](https://discuss.dgraph.io/t/aggregate-queries-graphql/11948), and we found no percentiles.
+- **Fixed tools for common questions**, if it keeps getting the same one wrong.
+- **Charts in answers.**
+- **An MCP server**, so other AI apps, such as Claude Desktop, can query the factory. Dgraph v25 [has one built in](https://docs.hypermode.com/dgraph/v25-preview), with a read-only version. Rhize has a [demo using Apollo's](https://rhize.com/blog/is-your-data-ready-for-ai-why-rhize-is-the-key).
