@@ -106,7 +106,8 @@ sequenceDiagram
 - **A *New chat* button.**
 - **The answer streams in**, with each query shown as it runs, folded up so it can be opened. Without this, a question needing several queries looks frozen.
 - **Answers go on the page as text, not HTML**, like the rest of the page. The prompt asks for short plain text, so there's no Markdown to handle.
-- **Questions and queries go to the web app's log**, for fixing problems and collecting test questions.
+- **Questions and queries go to the web app's log**, for fixing problems and collecting test questions. They're logged as quoted values, since visitors can type anything, and the API key and request headers are never logged.
+- **The panel says where questions go:** one line saying they're sent to Anthropic and logged.
 - **The API key is a Kubernetes secret**, never in the repo. `scripts/chat-key.sh` reads `CLAUDE_CHATBOT_KEY` from the settings file, and the pod gets it as `ANTHROPIC_API_KEY`, the name the SDK looks for. Without it the page still works, and the chat says it isn't set up.
 
 ### Files
