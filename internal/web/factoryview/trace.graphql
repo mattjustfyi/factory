@@ -1,0 +1,35 @@
+# What one batch was made from: each of its jobs, with the machine, the times
+# and the lots it used and made. The bake job used the dough lot that the mix
+# job made, and the mix job used the ingredient lots.
+query TraceBatch($batch: String!) {
+  batch: getWorkRequest(id: $batch) {
+    id
+    operationsRequest {
+      id
+    }
+    jobOrders {
+      workMaster {
+        id
+      }
+      jobResponse {
+        startTime
+        endTime
+        equipment {
+          label
+        }
+        materialActuals {
+          materialUse
+          quantity
+          unitOfMeasure
+          materialLot {
+            id
+            materialDefinition {
+              id
+              label
+            }
+          }
+        }
+      }
+    }
+  }
+}
