@@ -28,8 +28,10 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 - **Change:** the machines should look like factory equipment, but still be recognisable.
 - **Leave out:** the 60-second timeline, and *Behind the scenes*.
 - **Leave out Line 2** until it's switched on.
-- **Tabs are isolated, in the page and in the code.** Nothing is shared above them, so any *Order* button sits inside a tab. This can change later.
-- **Today's page stays unchanged**, as the *Data hub* tab.
+- **Tabs are isolated, in the page and in the code.** They share only the title and the row of tabs, so any *Order* button sits inside a tab. This can change later.
+- **Each tab does its own refreshing, and only while it's open**, for performance.
+- **Each tab is its own page**, for the first version. Leaving a page stops its refreshing, with no code to do it.
+- **Today's page stays unchanged** below the row of tabs, as the *Data hub* tab.
 - **The factory view opens first**, once it exists. Until then, *Data hub* does.
 - **Tracing only goes backwards for now**, from bread to dough to ingredients.
 
@@ -39,15 +41,14 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 
 - The title stays at the top, then a row of tabs, then the open tab's content.
 - Two tabs to start with: *Data hub* (today's page) and *Factory view* (a line saying it's being built).
-- **Each tab has its own folder** of HTML, CSS and JavaScript, and its styles apply only inside it. The shared code is just the title, the row of tabs and the switching.
-- The open tab is in the address (`/#factory-view`), so it can be linked to and survives a refresh.
-- Switching only hides and shows content. Nothing reloads, so a chat carries on in the background.
-- Tabs work with a keyboard, and scroll sideways on a phone.
-- Plain HTML, CSS and JavaScript, as now.
+- **Each tab is its own page**, at `/data-hub` and `/factory-view`, and the tabs are ordinary links. `/` goes to the default tab.
+- **Each has its own folder** of HTML, CSS and JavaScript. The title and row of tabs come from one shared template, which the web app adds to every page.
+- The row of tabs scrolls sideways on a phone.
+- Plain HTML, CSS and JavaScript, as now. A framework isn't needed for this, and one tab could use one later without affecting the others.
 
-**The chatbot:** its [open pull request](https://github.com/mattjustfyi/factory/pull/137) adds a panel to today's page, in the same HTML and CSS files. Once tabs are merged, it needs updating to put that panel in its own tab and folder. Its script also borrows a helper from today's page, so it needs its own copy. No change to its chat code in Go.
+**The chatbot:** its [open pull request](https://github.com/mattjustfyi/factory/pull/137) adds a panel to today's page, in the same HTML and CSS files. Once tabs are merged, it needs updating to put that panel in its own tab and folder. Its script also borrows a helper from today's page, so it needs its own copy. No change to its chat code in Go. Switching tabs will lose the conversation, and cut off an answer still being written, as the chat is only kept in the page ([idea](#additional-ideas)).
 
-**Matt tests:** switch tabs, refresh, use the back button, and try it on a phone.
+**Matt tests:** switch tabs, refresh, use the back button, and try it on a phone. In the browser's network panel, check that the *Data hub* requests stop when you leave its tab.
 
 ## Stage 2: the factory view
 
@@ -67,7 +68,7 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 
 - **Almost all the data is in the graph already.** The view gets its own Go package, query and address, rather than adding to the *Data hub* tab's. It reads the same things plus each machine's line, job start times and stock. Tracing has a second address, called when a batch is picked.
 - **The buttons call the addresses that exist today**, so the queue and rate limits still apply.
-- **It checks for updates every second**, where the *Data hub* tab checks every two. Jobs take 5 seconds, so animating between checks looks live enough without SSE or the change feed.
+- **It checks for updates every second**, where the *Data hub* tab checks every two. It pauses while the browser tab is in the background. Jobs take 5 seconds, so animating between checks looks live enough without SSE or the change feed.
 - **A batch slides to wherever it is now.** A check can miss a step, so the drawing can't assume it sees every one.
 - **Lines come from the data**, with a setting for which to show. Switching on Line 2 then means changing the setting, not the drawing.
 - **The server sends its own time with each update**, so *overdue* isn't wrong on a device whose clock is off.
@@ -93,4 +94,5 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 - **A services tab:** messages moving through Redpanda, Restate, the hub and Dgraph. Needs the [activity feed](working-plan.md#additional-ideas).
 - **Line 2**, once it's [switched on](working-plan.md#additional-ideas).
 - **Tracing forwards**, for a recall, once there are several flour lots.
+- **Keep the chat when switching tabs.** The web app already holds each chat for 30 minutes, so the page could load it again. Or switch tabs with JavaScript instead, with each tab starting and stopping its own refreshing.
 - **Instant updates:** the web app reads Dgraph's change topic, from the activity feed, and pushes changes to the page (SSE).
