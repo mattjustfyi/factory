@@ -16,7 +16,7 @@ These need to be kept separate, so this feature also adds tabs to the page. The 
 
 ## Stages
 
-- **[Stage 1](#stage-1-tabs)** adds the tabs. It merges first, on its own, so other features can use them.
+- ✅ **[Stage 1](#-stage-1-tabs)** adds the tabs. It merged first, on its own, so other features can use them.
 - **[Stage 2](#stage-2-the-factory-view)** builds the factory view in its tab.
 
 ## Decisions
@@ -35,7 +35,7 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 - **The factory view opens first**, once it exists. Until then, *Data hub* does.
 - **Tracing only goes backwards for now**, from bread to dough to ingredients.
 
-## Stage 1: tabs
+## ✅ Stage 1: tabs
 
 **Done when:** the page has working tabs, on kind and on AWS, and a new tab can be added without touching the others' code.
 
@@ -45,12 +45,11 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 - ✅ **Each has its own folder** of HTML, CSS and JavaScript, in `internal/web/tabs/`. The title and row of tabs come from one shared template, which the web app adds to every page. A new tab is a new folder and a line in `tabs.go`.
 - ✅ The row of tabs scrolls sideways on a phone, once there are too many to fit.
 - ✅ Plain HTML, CSS and JavaScript, as now. A framework isn't needed for this, and one tab could use one later without affecting the others.
-- **On AWS**, once this is merged: merge the PR that pins the new image, then deploy.
+- ✅ **On AWS**, deployed 2026-12-28 (images 1.0.61).
 
 **Things to know:**
 
 - Switching tabs loses the chat's conversation, and cuts off an answer still being written, as the page doesn't keep the chat ([idea](#additional-ideas)).
-- The chat isn't on AWS yet, so deploying the tabs puts it on the public site too. It has [no limits yet](feature-ai-chatbot.md#limits-and-cost). Until its key is added there, it only says it isn't set up.
 
 **Matt tests:** switch tabs, refresh, use the back button, ask the chat a question, and try it on a phone. In the browser's network panel, check that the *Data hub* requests stop when you leave its tab.
 

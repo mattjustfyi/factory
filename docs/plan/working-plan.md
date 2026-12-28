@@ -262,7 +262,7 @@ Detailed plan: [feature-factory-view.md](feature-factory-view.md)
 
 Shows how a custom frontend can be built on top of Rhize, for viewing and managing factory operations: a live drawing of the factory (was stage 9).
 
-- **Stage 1: tabs.** Additional work, to keep the app's different purposes separate. ✅ The existing content, including the chatbot, goes in one tab and the factory view in a second. Merged first, so other features can use them. Still to do: AWS. **Done when:** the page has working tabs, on kind and on AWS.
+- ✅ **Stage 1: tabs.** Additional work, to keep the app's different purposes separate. The existing content, including the chatbot, goes in one tab and the factory view in a second. Merged first, so other features can use them. **Done when:** the page has working tabs, on kind and on AWS.
 - **Stage 2: the factory view.** Batches moving through the line, machine problems, ingredients left and tracing. **Done when:** you can follow an order from waiting to finished on the drawing, and trace any of its batches, on kind and on AWS.
 
 ## Additional ideas
