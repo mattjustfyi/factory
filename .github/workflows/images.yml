@@ -17,8 +17,8 @@ name: Images
 # README's "How a Go change reaches the server" covers the whole path.
 #
 # All the images come from build/go-service.Dockerfile, which takes the program in
-# cmd/ as a build argument. Only changes to the Go code, the Dockerfile, the Go module files or
-# this workflow start a build. Doc-only pushes build nothing.
+# cmd/ as a build argument. Only changes to the Go code, the graph files the web app
+# embeds, the Dockerfile, the Go module files or this workflow start a build. Doc-only pushes build nothing.
 #
 # No QEMU: build/go-service.Dockerfile cross-compiles on the runner's own platform,
 # and its final stage only copies files, so nothing runs as arm64.
@@ -29,6 +29,7 @@ on:
     paths: &paths
       - cmd/**
       - internal/**
+      - graph/**
       - go.mod
       - go.sum
       - build/go-service.Dockerfile

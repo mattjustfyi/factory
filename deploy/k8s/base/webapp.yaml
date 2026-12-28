@@ -51,6 +51,18 @@ spec:
               value: http://dgraph:8080
             - name: RESTATE_URL
               value: http://restate:8080
+            # The Claude model the chatbot uses.
+            - name: CHAT_MODEL
+              value: claude-opus-5-6
+            # The chatbot's API key, which scripts/chat-key.sh puts in the
+            # cluster. Without it the page works, and the chat says it isn't
+            # set up.
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: claude-api-key
+                  key: key
+                  optional: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

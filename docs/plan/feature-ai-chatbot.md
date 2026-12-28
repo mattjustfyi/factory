@@ -91,6 +91,8 @@ sequenceDiagram
 
 - **Go, in the web app's pod.** A new package, `internal/chat/`. No new pod.
 - **Anthropic's official Go SDK** (v2.27.0, checked 2026-12-28), using its tool runner, which handles the loop above.
+- **The whole chat is sent with each request**, with the SDK's message threads switched off. The web app keeps the history itself, so there's nothing for the API to keep.
+- **A question that fails is forgotten.** The chat goes back to how it was before it, so it can be asked again.
 - **Claude Opus 5.6**, set by a `CHAT_MODEL` environment variable, so trying Haiku 5.5 needs no code change. Haiku costs far less ($0.10 per million input tokens against $4). Opus 5.6 needs 30-day data retention, which is fine for made-up data.
 - **One tool, `query_graph`**, taking a query and optional variables. It uses the existing graph client, which only calls `/graphql`, so it can change data but can't drop the schema.
 - **The prompt** holds the graph schema, the example queries in `graph/queries/`, and short notes:
@@ -100,7 +102,7 @@ sequenceDiagram
   - Query again for anything live, instead of reusing an earlier answer.
   - Ask only for the fields and rows it needs, and say how many orders or jobs a calculation covers.
   - Orders start through the *Order* button, not by adding one to the graph ([why](#things-to-know)).
-- **The current time goes with each question**, not in the main prompt, where it would stop caching from working.
+- **The current time goes with each question**, in the visitor's time zone so that "today" is right, not in the main prompt, where it would stop caching from working.
 - **Prompt caching is on**, so the schema and earlier messages cost less each time.
 - **A chat lives in the web app's memory**, under a random ID the page keeps. It's dropped after 30 minutes unused. Restarting the web app ends every chat, and the page says so.
 - **A *New chat* button.**
@@ -126,9 +128,9 @@ sequenceDiagram
 
 ### Before building
 
-Only Matt can do these. All done 2026-12-28:
+Only Matt can do these. 2 and 3 were done on 2026-12-28:
 
-1. ✅ Create an API key in the [Claude Console](https://platform.claude.com), in its own workspace, with some credit.
+1. Create an API key in the [Claude Console](https://platform.claude.com), in its own workspace, with some credit. The key works, but the API says its credit balance is too low.
 2. ✅ Set a [monthly spend limit](https://platform.claude.com/docs/en/manage-claude/workspaces#setting-workspace-limits) on that workspace ($20). It caps the worst case while the page is public.
 3. ✅ Put the key in `~/.config/factory/settings.env`, as `CLAUDE_CHATBOT_KEY`.
 
@@ -137,10 +139,11 @@ Only Matt can do these. All done 2026-12-28:
 Built in one go, then tested as a whole.
 
 1. **The chat, without the page.** The package, tool, prompt and key. Go tests use a fake Claude API and a fake graph: a normal answer, a failed query that's retried, a follow-up question, no key, and an unknown chat. Then ask real questions on kind with curl.
-2. **The panel.** Asking, streaming, showing queries, *New chat*, and errors.
+   - Built and tested with a fake Claude. The real questions are still to do: on 2026-12-28 the API refused the key because its account had no credit.
+2. ✅ **The panel.** Asking, streaming, showing queries, *New chat*, and errors.
 3. **Try every question above on kind.** Check the answers against the graph, and improve the prompt where they're wrong. Move any it can't answer to [future questions](#future-questions).
 4. **On AWS.** Add the secret, pin the images and deploy.
-5. **Docs.** The README.
+5. ✅ **Docs.** The README.
 
 ### What Matt will test
 
@@ -158,7 +161,7 @@ With a few finished orders in the graph, and one running:
 - **It can delete or change anything in the graph.** That's accepted for now. The same reset fixes it.
 - **The public address isn't secret, even if nobody has the link.** Let's Encrypt publishes every certificate it issues, so bots can find the subdomain. Until there are limits, the spend limit is what protects the bill, and stopping the server when it's not in use helps.
 - **It can sound sure and be wrong**, most likely with arithmetic over many rows. Showing the queries helps you check.
-- **A very large result can end a chat.** The graph client stops at 8 MB, which is more than Claude can read at once. *New chat* gets out of it.
+- **A very large result ends the question.** The graph client stops at 8 MB, which is more than Claude can read at once. The chat then carries on without that question.
 - **Rough cost:** about 10 cents a question on Opus 5.6 and under 1 cent on Haiku 5.5, assuming 20,000 tokens in and 1,000 out, without caching.
 
 ## Future questions
@@ -211,7 +214,7 @@ This is where people [run into limits](#principles). The chatbot keeps its one g
 - **The chatbot gets its own identity in Dgraph**, which can query but not change anything, and sees only factory data, not Dgraph's internal data. A refused mutation comes back as an error, and Claude explains it. To check first: whether Dgraph's own users and groups work with its GraphQL API and are free in v25, or whether it needs rules in the schema.
 - **The rest of the factory needs identities too.** Today every pod has full admin rights on Dgraph, so the chatbot's limits mean little until anonymous access is off.
 - **Roles to switch between on the page**, such as viewer and supervisor: ask the same thing as each, and only one is allowed.
-- **No API key on AWS.** The web app can sign in to Claude with a short-lived token from Kubernetes instead ([Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/wif-providers/kubernetes), which supports k3s). No code change: the SDK picks it up from environment variables, once `ANTHROPIC_API_KEY` is gone. Keep the key on kind, as each new kind cluster would have to be registered again. The organisation and rule IDs stay out of the repo, like the domain. Check that restarting the web app's container still works: each token can only be used once by default.
+- **No API key on AWS.** The web app can sign in to Claude with a short-lived token from Kubernetes instead ([Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/wif-providers/kubernetes), which supports k3s). The SDK picks it up from environment variables, once `ANTHROPIC_API_KEY` is gone. The one code change is in `internal/chat`, which passes the SDK the key and says the chat isn't set up without one. Keep the key on kind, as each new kind cluster would have to be registered again. The organisation and rule IDs stay out of the repo, like the domain. Check that restarting the web app's container still works: each token can only be used once by default.
 - **An audit log on the page:** who asked, what the chatbot ran, and whether it was allowed.
 - Rhize's website promises agents [an identity, limited permissions, human approval and an audit log](../research/rhize.md#governance), but its docs don't describe any of it for agents.
 

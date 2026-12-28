@@ -6,6 +6,7 @@
   <title>Factory</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
+  <script src="/chat.js" defer></script>
 </head>
 <body>
   <header>
@@ -41,6 +42,18 @@
       <h3>Problems</h3>
       <div id="problems"><p class="empty">Loading…</p></div>
       <p id="send-again-result" role="status"></p>
+    </section>
+
+    <section id="chat" aria-labelledby="chat-heading">
+      <h2 id="chat-heading">Ask the factory</h2>
+      <p class="detail">Claude answers by querying the data hub's graph, and can change it too. Questions are sent to Anthropic and logged.</p>
+      <div id="chat-log" role="log" aria-label="Chat" tabindex="0"></div>
+      <p id="chat-status" role="status"></p>
+      <form id="chat-form">
+        <textarea id="chat-input" rows="2" aria-label="Your question" placeholder="How much flour is left, and how many orders will it cover?"></textarea>
+        <button id="chat-send" type="submit">Ask</button>
+        <button id="chat-new" type="button">New chat</button>
+      </form>
     </section>
   </main>
 </body>

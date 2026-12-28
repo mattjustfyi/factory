@@ -15,25 +15,29 @@ header p {
   opacity: 0.7;
 }
 
-/* ERP across the top, the data hub in the centre, the shop floor beside it.
-   On narrow screens the three stack. */
+/* ERP across the top, the data hub in the centre, the shop floor and the chat
+   beside it. On narrow screens they stack. */
 main {
   display: grid;
   gap: 1rem;
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-rows: auto auto 1fr;
   grid-template-areas:
     "erp   erp"
-    "hub   floor";
+    "hub   floor"
+    "hub   chat";
 }
 
 #erp   { grid-area: erp; }
 #hub   { grid-area: hub; }
 #floor { grid-area: floor; }
+#chat  { grid-area: chat; align-self: start; }
 
 @media (max-width: 48rem) {
   main {
-    grid-template-columns: 1fr;
-    grid-template-areas: "erp" "hub" "floor";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "erp" "chat" "hub" "floor";
   }
 }
 
@@ -47,16 +51,16 @@ section {
   opacity: 0.6;
 }
 
-#status, #order-result, #send-again-result {
+#status, #order-result, #send-again-result, #chat-status {
   font-size: 0.875rem;
 }
 
-#order-button, .send-again {
+#order-button, .send-again, #chat-form button {
   font: inherit;
   padding: 0.375rem 0.875rem;
 }
 
-#status.error, #order-result.error, #send-again-result.error {
+#status.error, #order-result.error, #send-again-result.error, #chat-status.error, .chat-query .error {
   color: #c62828;
   opacity: 1;
 }
@@ -108,4 +112,66 @@ ul, ol {
 .send-again {
   font-size: 0.875rem;
   padding: 0.125rem 0.625rem;
+}
+
+#chat-log {
+  max-height: 28rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+#chat-log:empty, #chat-status:empty {
+  display: none;
+}
+
+.chat-question {
+  background: color-mix(in srgb, #1e88e5 15%, transparent);
+  border-radius: 0.5rem;
+  margin: 0.75rem 0 0.5rem 2rem;
+  padding: 0.375rem 0.75rem;
+}
+
+/* Answers are plain text, so their line breaks are kept. */
+.chat-question, .chat-answer p {
+  white-space: pre-wrap;
+}
+
+.chat-answer p {
+  margin: 0.5rem 0;
+}
+
+.chat-query {
+  font-size: 0.8125rem;
+  opacity: 0.8;
+}
+
+.chat-query summary {
+  cursor: pointer;
+}
+
+.chat-query pre {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-radius: 0.25rem;
+  margin: 0.25rem 0;
+  max-height: 16rem;
+  overflow: auto;
+  padding: 0.5rem;
+}
+
+.chat-query pre.error {
+  white-space: pre-wrap;
+}
+
+#chat-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+#chat-input {
+  box-sizing: border-box;
+  flex: 1 0 100%;
+  font: inherit;
+  padding: 0.375rem 0.5rem;
+  resize: vertical;
 }

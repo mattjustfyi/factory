@@ -4,7 +4,7 @@ A small, fake bread factory running on Kubernetes, with a mini manufacturing dat
 
 The goals, architecture and staged build plan are in [docs/plan/working-plan.md](docs/plan/working-plan.md).
 
-So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which runs the data hub's Go program. The button sends an order to Restate, and the hub checks the stock, splits the order into batches and jobs, and sends the first mix job to Line 1's mixer. Restate also hands each machine message to the hub to record in the graph, so the page shows what the machines are doing. As jobs finish, the hub records what they made and used and sends the next ones, until Line 1 has made the whole order. If a job doesn't finish, the hub asks its machine what it's doing and the page says what it found, with a button to send a lost job again. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda and Restate are reachable only through an SSH tunnel.
+So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which runs the data hub's Go program. The button sends an order to Restate, and the hub checks the stock, splits the order into batches and jobs, and sends the first mix job to Line 1's mixer. Restate also hands each machine message to the hub to record in the graph, so the page shows what the machines are doing. As jobs finish, the hub records what they made and used and sends the next ones, until Line 1 has made the whole order. If a job doesn't finish, the hub asks its machine what it's doing and the page says what it found, with a button to send a lost job again. A chat panel on the page [answers questions about the factory](#asking-the-factory), with Claude querying the graph. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda and Restate are reachable only through an SSH tunnel.
 
 ## Running it locally
 
@@ -62,11 +62,52 @@ kind has no domain or HTTPS, so forward the page's port and open `http://localho
 kubectl -n factory port-forward svc/webapp 8081:80
 ```
 
-The page has three sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the order being made with its 10 batches, the orders waiting their turn, and finished and held orders) and the shop floor and logs (any job that's late, stuck or not responding, with a *Send job again* button for a stuck one). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* sends a new order to Restate, as an outside ERP would, and the data hub adds it to the graph; nothing is ever cleared, as in a real factory. The button answers as soon as Restate has the order, so it can show up a moment later, or once the graph is back if it's down. The graph needs loading first (step 4 above), and Restate installed and set up (see [Restate and the data hub](#restate-and-the-data-hub)).
+The page has four sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the order being made with its 10 batches, the orders waiting their turn, and finished and held orders) and the shop floor and logs (any job that's late, stuck or not responding, with a *Send job again* button for a stuck one) and [the chat](#asking-the-factory). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* sends a new order to Restate, as an outside ERP would, and the data hub adds it to the graph; nothing is ever cleared, as in a real factory. The button answers as soon as Restate has the order, so it can show up a moment later, or once the graph is back if it's down. The graph needs loading first (step 4 above), and Restate installed and set up (see [Restate and the data hub](#restate-and-the-data-hub)).
 
 The order being made is the running one, or else the oldest waiting one; with neither, the page shows the last one finished. At most 4 orders can be unfinished, one being made and 3 waiting. Past that the button answers `409`, *queue full*, and sends nothing. Held orders don't count. The web app does the counting, so an order sent to Restate directly isn't limited, and several presses in the same moment can each get in.
 
-The web app reads `DGRAPH_URL` and `RESTATE_URL` (the Dgraph and Restate services inside the cluster) and `PORT`. Its container is distroless: no shell, so `kubectl exec` into it fails by design. Run the Go tests with `go test -race ./...`.
+The web app reads `DGRAPH_URL` and `RESTATE_URL` (the Dgraph and Restate services inside the cluster), `PORT`, and `ANTHROPIC_API_KEY` and `CHAT_MODEL` for the chat. Its container is distroless: no shell, so `kubectl exec` into it fails by design. Run the Go tests with `go test -race ./...`.
+
+## Asking the factory
+
+The *Ask the factory* panel on the page takes questions in plain English. Claude writes its own GraphQL queries, the web app runs them on Dgraph, and the answer appears as it's written. Each query it ran is listed above the answer: click one to see it. It can change the graph too, if you ask it to.
+
+It needs a Claude API key from the [Claude Console](https://platform.claude.com), on an account with some credit. Make it in a workspace of its own with a monthly spend limit. Put it in [the settings file](#the-settings-file) as `CLAUDE_CHATBOT_KEY`, then put it in the cluster and restart the web app:
+
+```bash
+scripts/chat-key.sh kind
+```
+
+Without a key the rest of the page still works, and the chat says it isn't set up. Some things to ask:
+
+- What's each machine doing right now?
+- How much flour is left, and how many orders will it cover?
+- What's the average time to complete an order? And the 95th percentile?
+- Which machines are hardly used? How could we make more bread?
+- What went into the last loaf we baked? Which others came from the same dough?
+- Add a new 10,000 kg flour lot, and mark the old one as used up.
+
+The model is Claude Opus 5.6. To try another on kind, such as Haiku 5.5, which costs far less:
+
+```bash
+kubectl --context kind-factory -n factory set env deployment/webapp CHAT_MODEL=claude-haiku-5-5
+```
+
+The next `kubectl apply` puts it back. To change it for good, edit `CHAT_MODEL` in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml).
+
+To see the questions, the queries and how many tokens each step used:
+
+```bash
+kubectl --context kind-factory -n factory logs deployment/webapp
+```
+
+Things to know:
+
+- **There are no limits yet.** Anyone who can open the page can ask anything, and change or delete anything in the graph. The workspace's spend limit is what protects the bill. If the graph gets into a mess, `scripts/graph-reset.sh` puts it back to the start, which also clears all orders.
+- **It can sound sure and be wrong**, most likely with sums over many rows. The queries show how it got there.
+- **Questions go to Anthropic**, along with what the queries return, and are written to the web app's log.
+- **Chats aren't saved.** Refreshing the page starts a new one. So does restarting the web app, or leaving a chat for 30 minutes.
+- **It can't start orders.** Only the data hub can, so use the button.
 
 ## Machines and Redpanda
 
@@ -401,7 +442,7 @@ You need the AWS CLI, Terraform, kubectl, Helm, jq and an SSH key just for this 
 
 ### The settings file
 
-Nothing specific to you is in the repo: no subdomain, region, IPs, account ID or email. They live in one settings file outside it, which every checkout and worktree shares:
+Nothing specific to you is in the repo: no subdomain, region, IPs, account ID, email or API key. They live in one settings file outside it, which every checkout and worktree shares:
 
 ```bash
 mkdir -p ~/.config/factory && cp deploy/aws/settings.env.example ~/.config/factory/settings.env
@@ -486,9 +527,15 @@ scripts/aws-deploy.sh
 
 It fills in your subdomain and email from the settings file. On a new setup, deploy with `--staging` first: the certificate comes from Let's Encrypt's staging server, which browsers don't trust but which has loose rate limits. Once `kubectl -n factory get certificate` shows it ready, deploy again without the flag for the real one.
 
+For [the chat](#asking-the-factory), put its API key on the server once, with the tunnel open, and again whenever the key changes:
+
+```bash
+scripts/chat-key.sh aws
+```
+
 ### The web app on AWS
 
-The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml), as the simulator's is in [deploy/k8s/base/machine-sim/template/machine-sim.yaml](deploy/k8s/base/machine-sim/template/machine-sim.yaml). [The build workflow](.github/workflows/images.yml) builds it, the machine simulator's and the hub's, for arm64 and amd64 and pushes them when anything under `cmd/` or `internal/` changes on `main`; the package is public, so the server pulls it without a login. Each image is tagged with a version, `1.0.<run number>`, and its commit. After new images are pushed, the same workflow opens a PR pinning all three; see below. The hub's pin is in [deploy/k8s/base/hub.yaml](deploy/k8s/base/hub.yaml).
+The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml), as the simulator's is in [deploy/k8s/base/machine-sim/template/machine-sim.yaml](deploy/k8s/base/machine-sim/template/machine-sim.yaml). [The build workflow](.github/workflows/images.yml) builds it, the machine simulator's and the hub's, for arm64 and amd64 and pushes them when anything under `cmd/`, `internal/` or `graph/` changes on `main`; the package is public, so the server pulls it without a login. Each image is tagged with a version, `1.0.<run number>`, and its commit. After new images are pushed, the same workflow opens a PR pinning all three; see below. The hub's pin is in [deploy/k8s/base/hub.yaml](deploy/k8s/base/hub.yaml).
 
 #### How a Go change reaches the server
 
@@ -619,10 +666,11 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `internal/sim/` | The simulator: its state, job timer and HTTP handlers |
 | `internal/messages/` | The machine update message type |
 | `internal/graph/` | A small GraphQL client for Dgraph |
+| `internal/chat/` | The chat: Claude's instructions (`prompt.md`), its query tool and the chats in memory |
 | `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `floor/` (the *Send job again* button) and `static/` (the page) |
 | `build/` | The Dockerfile shared by the web app, the simulator and the hub |
 | `.github/workflows/` | Builds and pushes the web app's, simulator's and hub's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |
-| `scripts/` | Load and reset scripts for the graph, `webapp-kind.sh`, `machine-sim-kind.sh` and `hub-kind.sh` for the images on kind, `redpanda-topics.sh` to create the topic, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, and the `aws-*` scripts for the server and for forwarding its graph |
+| `scripts/` | Load and reset scripts for the graph, `webapp-kind.sh`, `machine-sim-kind.sh` and `hub-kind.sh` for the images on kind, `chat-key.sh` to put the chat's API key in the cluster, `redpanda-topics.sh` to create the topic, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, and the `aws-*` scripts for the server and for forwarding its graph |
 | `docs/plan/` | Working plan and detailed stage plans |
 | `docs/decisions.md` | Decision log |
