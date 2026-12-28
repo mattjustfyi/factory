@@ -247,14 +247,13 @@ Detailed plan: [feature-ai-chatbot.md](feature-ai-chatbot.md)
 - No limits or permissions yet: get it working first.
 - **Done when:** the example questions in the plan get right answers on the page, on kind and on AWS.
 
-### AI chatbot, stage 2: permissions
+### ✅ AI chatbot, stage 2: permissions
 
-Detailed plan: [feature-ai-chatbot.md](feature-ai-chatbot.md#stage-2-permissions)
+Detailed plan: [feature-ai-chatbot.md](feature-ai-chatbot.md#-stage-2-permissions)
 
 - ✅ Switch between Viewer and Supervisor in the chat. Viewers can't change anything, and supervisors can change stock lots only.
 - ✅ Dgraph does the refusing, using its own users and groups, so the hub and web app sign in to it too.
 - ✅ Dgraph records which user made each request, and where it came from, ready for an audit log later.
-- Still to do: AWS.
 - **Done when:** the same request is refused for a viewer and works for a supervisor, and an order still runs from start to finish, on kind and on AWS.
 
 ### Factory view
@@ -288,7 +287,7 @@ Some were once numbered stages. Older plans still use those numbers, so they're 
   - **Oven:** a stop that leaves mixed dough waiting until it over-rises; a failed heating element or bad sensor that gives raw or burnt loaves while the oven still reports *done*; a stop mid-bake, where the batch can't simply run again.
   - **Materials:** a supplier recalls a flour lot, and every loaf made from it has to be found (stage 7b); spills and over-pouring mean the graph shows more stock than there is; yeast spoils if kept warm, and old lots should be used first or thrown out; stock runs out partway through an order, where today the job still makes a full lot.
 - **Count stock that's already promised.** When start order checks for enough stock, subtract what unfinished orders still need, instead of only counting what's in the lots now (stage 5's choice). This is more realistic: otherwise two orders can both count the same flour, and the second runs short partway through. It would rarely matter while the starting stock covers 1,000 orders. Fits after stage 6, once finished mixes take ingredients off stock.
-- **Let the flour run out, and hint that the chat can add more.** Start with much less flour, so it runs out after a few orders instead of 1,000. The page then hints that you can ask the chatbot for more, which helps people discover the chat. Only a supervisor can add stock, so it shows off the [Viewer and Supervisor switch](feature-ai-chatbot.md#stage-2-permissions) too. An order that's *waiting for materials* stays that way for now, even once there's more flour, so either adding stock has to release it, or the hint should say to order again.
+- **Let the flour run out, and hint that the chat can add more.** Start with much less flour, so it runs out after a few orders instead of 1,000. The page then hints that you can ask the chatbot for more, which helps people discover the chat. Only a supervisor can add stock, so it shows off the [Viewer and Supervisor switch](feature-ai-chatbot.md#-stage-2-permissions) too. An order that's *waiting for materials* stays that way for now, even once there's more flour, so either adding stock has to release it, or the hint should say to order again.
 - **Send orders through the GraphQL API.** For now we take a shortcut: the web app reads from Dgraph's GraphQL API but sends new orders straight to Restate over HTTP (stage 5's choice). In Rhize's [architecture diagram](https://rhize.com/platform/) a custom frontend talks only to the GraphQL API, and an app starts a workflow with a [GraphQL call](../research/rhize.md#workflow-service) such as `createAndRunBpmn`. To match that, the web app would send a GraphQL mutation, and the API would pass the order to Restate. Dgraph can probably do this with a custom mutation that makes an HTTP call (not checked). Apps would then have one way in, and the web app would no longer need access to Restate. The same goes for any later button that calls Restate, such as stage 6b's *Send job again*. The catch is that orders can currently be placed while the graph is down, because Restate keeps them until it's back. Through Dgraph's API they would fail instead.
 - **Narrow who can reach Dgraph.** Any pod in the factory's namespace can connect to it, and its admin address accepts any source. Dgraph now asks for a sign-in, so this is a second layer. Let in only the hub and the web app, and limit the admin address too. Check first that signing in still works, as our services sign in through that address.
 - **HSTS on the ingress.** A Traefik `headers` middleware with `stsSeconds`, next to `redirect-https`, so browsers refuse plain HTTP for the subdomain. Left out while the setup still changes a lot: once a browser has seen HSTS it gives no way past a certificate warning, so a `--staging` certificate or a failed renewal would lock you out of the site until the browser's HSTS entry is cleared or expires. It protects little for now, since HTTP already redirects to HTTPS and the site has no logins or cookies. When added, start with a short `stsSeconds` and leave out `includeSubDomains`.
