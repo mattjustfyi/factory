@@ -251,6 +251,14 @@ Sources: [audit](https://docs.rhize.com/latest/how-to/audit/), [install services
 
 Sources: [How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/), [install overview](https://docs.rhize.com/latest/deploy/install/overview/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/), [4.2.0](https://docs.rhize.com/releases/4-2-0/), [4.6.0](https://docs.rhize.com/releases/4-6-0/)
 
+## Speed and scale
+
+From the "Latency and scale" card on the [platform page](https://rhize.com/platform/#ops) (checked 28 December 2026):
+
+- **Separate paths** for streaming machine readings, durable business transactions such as ERP orders, and quick request-and-reply calls from operator screens, so that a bulk load doesn't hold up a screen. The card doesn't name the services on each. They're probably Redpanda and Restate for readings, workflows for business work, and the GraphQL API for screens. All of them end up using RhizeDB, so the separation is likely only partial *(inferred)*.
+- **Customer figures:** telemetry feeds of about 37,000 messages a second, and one customer capturing 12,000 tags sampled every 35 milliseconds. The second works out at about 343,000 samples a second. If both describe one feed, most samples aren't sent as separate messages *(inferred)*. The card gives no hardware, or how much of the data is checked against rules or saved.
+- **Scaling** is by adding replicas. The [ISA-95 service](#isa-95-service), which processes the readings, is probably an exception, as the sizing guide says to run one copy *(inferred)*.
+
 ## Governance
 
 Rhize's new website (checked 23 December 2026) leads with governance: speed for the people and AI agents building apps, with [control for the people who own the platform](https://rhize.com/). The main pages never define the word, and one blog post defines only data governance, loosely, as the [management and visibility of a data system](https://rhize.com/blog/the-key-to-systems-integration-after-ma-in-manufacturing). Its use of the word falls into three parts *(our grouping)*:
