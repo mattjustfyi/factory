@@ -119,7 +119,7 @@ So the order and job IDs are what join it all up. A machine's message has its jo
 
 ### Steps
 
-1. **The telemetry pod, on kind.** Check it passes the restricted pod security level, set how long data is kept, and measure its memory. If it needs more than 2 GiB, talk to Matt about the other choices.
+1. **The telemetry pod and its network policy, on kind.** The policy lets the hub, web app and Restate send telemetry, and lets no pod open Grafana or the stores behind it. Check that from a pod with the web app's label. Also check the telemetry pod passes the restricted pod security level, set how long data is kept, and measure its memory. If it needs more than 2 GiB, talk to Matt about the other choices.
 2. **Restate's traces.** Add the setting to `deploy/restate/values.yaml`.
 3. **The hub and web app:** the package, the step helper, and spans and logs with order and job IDs. Go tests for the helper, and for nothing being sent when no address is set.
 4. **The *Order* dashboard**, as a file in `deploy/`.
@@ -137,7 +137,7 @@ So the order and job IDs are what join it all up. A machine's message has its jo
 ### Things to know
 
 - **Memory on AWS.** The server uses about 2.7 of its 7.6 GiB with everything running, so 2 GiB more should fit. The limits of all pods together would then be more than the server has. That only matters if several reach their limit at once.
-- **This image's Grafana has no login by default, and makes everyone an admin.** A network policy should let the factory's pods send telemetry to it, but not open Grafana.
+- **This image's Grafana has no login by default, and makes everyone an admin.** The network policy in step 1 keeps other pods out, and `kubectl port-forward` still gets Matt in. A login waits for [stage 3](#stage-3-let-others-see-it), when other people can reach it.
 - **Deploying it** means replacing the hub, so check that no run is in progress first, as usual. Step names and their order must stay the same.
 
 ## Stage 2: dashboards and alerts
