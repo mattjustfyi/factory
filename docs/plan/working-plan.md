@@ -239,7 +239,7 @@ Was stage 11. It moved here because, from stage 6, one job that never finishes s
 
 From here on there's no fixed order. Matt decides what to build next as he goes, and each feature gets its own plan.
 
-### AI chatbot, stage 1: ask the factory anything
+### ✅ AI chatbot, stage 1: ask the factory anything
 
 Detailed plan: [feature-ai-chatbot.md](feature-ai-chatbot.md)
 
