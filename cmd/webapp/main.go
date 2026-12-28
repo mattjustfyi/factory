@@ -15,6 +15,7 @@ import (
 	"github.com/mattjustfyi/factory/internal/chat"
 	"github.com/mattjustfyi/factory/internal/graph"
 	"github.com/mattjustfyi/factory/internal/web/erp"
+	"github.com/mattjustfyi/factory/internal/web/factoryview"
 	"github.com/mattjustfyi/factory/internal/web/floor"
 	"github.com/mattjustfyi/factory/internal/web/hub"
 	"github.com/mattjustfyi/factory/internal/web/tabs"
@@ -43,7 +44,11 @@ func main() {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("ok\n"))
 	})
-	mux.Handle("GET /api/state", hub.StateHandler(dgraph("page-state", "PAGE_STATE_PASSWORD")))
+	// Both tabs' refreshes only read, so they share a user.
+	pageState := dgraph("page-state", "PAGE_STATE_PASSWORD")
+	mux.Handle("GET /api/state", hub.StateHandler(pageState))
+	mux.Handle("GET /api/factory-view/state", factoryview.StateHandler(pageState))
+	mux.Handle("GET /api/factory-view/batches/{id}/trace", factoryview.TraceHandler(pageState))
 	mux.Handle("POST /api/erp/orders", erp.New(restateURL, dgraph("page-erp", "PAGE_ERP_PASSWORD")).Handler())
 	mux.Handle("POST /api/floor/jobs/{id}/send-again", floor.New(restateURL, dgraph("page-floor", "PAGE_FLOOR_PASSWORD")).Handler())
 	mux.Handle("POST /api/chat", chat.New(map[string]chat.Querier{

@@ -68,7 +68,7 @@ Dgraph has a user for each part of the factory, and refuses what that user's gro
 | --- | --- | --- |
 | `chat-viewer` | [The chat](#asking-the-factory), as Viewer | Read everything |
 | `chat-supervisor` | The chat, as Supervisor | Read everything, and add or change stock lots |
-| `page-state`, `page-erp`, `page-floor` | The page's refresh, the order button and *Send job again* | Read everything |
+| `page-state`, `page-erp`, `page-floor` | The refreshes on both tabs and tracing, the order button, and *Send job again* | Read everything |
 | `hub` | The data hub | Read and write everything |
 | `groot` | The scripts, and you | Everything, including dropping the data. It's Dgraph's built-in admin |
 
@@ -85,7 +85,7 @@ kubectl --context kind-factory -n factory exec dgraph-0 -c alpha -- sh -c 'cat /
 - A line can take several seconds to appear.
 - **It doesn't show refusals.** A refused change is logged as `OK`. The web app's log has those, with `refused=true`.
 - A long request is cut off at 4,096 characters. Passwords are hidden.
-- It's kept for 3 days on Dgraph's volume. Each open page adds about 120 MB a day, as it refreshes every 2 seconds, so each file is compressed once it reaches 100 MB, to about 1 MB. The command above reads only the newest file. For the older ones, use `zcat /dgraph/audit/*.gz` in place of `cat /dgraph/audit/*.log`.
+- It's kept for 3 days on Dgraph's volume. Each open page adds about 120 MB a day on the *Data hub* tab, which refreshes every 2 seconds, or 220 MB on the *Factory view* tab, which refreshes every second, so each file is compressed once it reaches 100 MB, to about 1 MB. The command above reads only the newest file. For the older ones, use `zcat /dgraph/audit/*.gz` in place of `cat /dgraph/audit/*.log`.
 
 ## The web app
 
@@ -101,7 +101,20 @@ kind has no domain or HTTPS, so forward the page's port and open `http://localho
 kubectl -n factory port-forward svc/webapp 8081:80
 ```
 
-The page has two tabs, each a page of its own: *Data hub* (`/data-hub`), which opens first, and *Factory view* (`/factory-view`), which is still being built.
+The page has two tabs, each a page of its own: *Factory view* (`/factory-view`), which opens first, and *Data hub* (`/data-hub`).
+
+### The factory view
+
+A live drawing of the factory, for the people working there. It's an example of a custom frontend built on the data hub.
+
+- **Batches** move from waiting, through the mixer and the oven, to finished. Orders go by the last 4 characters of their ID.
+- **Machines** show their batch and how far through the job they are. A job more than 2 seconds past its time shows as *overdue*. Once the hub finds that the machine has lost it, it's *stuck*, with a *Send job again* button ([try it](#restarting-a-stuck-job)). A job sent again still counts from its first start, so it shows as *overdue* until it's done.
+- **Tracing:** pick a batch to see its bread lot, the dough it was baked from and the ingredient lots in that, with the machines and times.
+- **Ingredients left**, and how many more orders each would cover.
+
+It checks for updates every second, and stops while the browser tab is in the background. It reads two addresses of its own, `/api/factory-view/state` and `/api/factory-view/batches/<batch ID>/trace`, and its buttons use the same ones as the *Data hub* tab. To show another line, add it to `shownLines` in [internal/web/factoryview/factoryview.go](internal/web/factoryview/factoryview.go).
+
+### The data hub tab
 
 *Data hub* has four sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the order being made with its 10 batches, the orders waiting their turn, and finished and held orders) and the shop floor and logs (any job that's late, stuck or not responding, with a *Send job again* button for a stuck one) and [the chat](#asking-the-factory). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* sends a new order to Restate, as an outside ERP would, and the data hub adds it to the graph; nothing is ever cleared, as in a real factory. The button answers as soon as Restate has the order, so it can show up a moment later, or once the graph is back if it's down. The graph needs loading first (step 4 above), and Restate installed and set up (see [Restate and the data hub](#restate-and-the-data-hub)).
 
@@ -359,7 +372,7 @@ curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/dql' --
 
 A machine that restarts during a job forgets it and never says it's *done*. The line stops, and orders queue behind it until the button answers *queue full*. Stopping the AWS server partway through an order does the same.
 
-The hub notices. 30 seconds after it sends a job, it asks the machine what it's doing, and asks again every 30 seconds until the job is finished. The shop floor section of the page says what it found:
+The hub notices. 30 seconds after it sends a job, it asks the machine what it's doing, and asks again every 30 seconds until the job is finished. The *Data hub* tab's shop floor section says what it found, and the *Factory view* tab shows it on the machine, with *overdue* for *taking longer than expected*:
 
 | The page says | What it means | What to do |
 | --- | --- | --- |
@@ -719,7 +732,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `internal/messages/` | The machine update message type |
 | `internal/graph/` | A small GraphQL client for Dgraph, which signs in and labels requests |
 | `internal/chat/` | The chat: Claude's instructions (`prompt.md`), its query tool and the chats in memory |
-| `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `floor/` (the *Send job again* button) and `tabs/` (the pages, with a folder for each tab) |
+| `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `factoryview/` (the factory view's state and tracing), `floor/` (the *Send job again* button) and `tabs/` (the pages, with a folder for each tab) |
 | `build/` | The Dockerfile shared by the web app, the simulator and the hub |
 | `.github/workflows/` | Builds and pushes the web app's, simulator's and hub's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |

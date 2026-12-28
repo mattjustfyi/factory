@@ -25,12 +25,12 @@ type tab struct {
 
 // all is the tabs in the order they're shown.
 var all = []tab{
-	{"data-hub", "Data hub"},
 	{"factory-view", "Factory view"},
+	{"data-hub", "Data hub"},
 }
 
 // defaultTab is the one that opens first.
-const defaultTab = "data-hub"
+const defaultTab = "factory-view"
 
 // Handler serves every tab's page and files. / goes to the default tab.
 func Handler() http.Handler {
