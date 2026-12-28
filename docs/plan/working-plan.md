@@ -251,9 +251,10 @@ Detailed plan: [feature-ai-chatbot.md](feature-ai-chatbot.md)
 
 Detailed plan: [feature-ai-chatbot.md](feature-ai-chatbot.md#stage-2-permissions)
 
-- Switch between Viewer and Supervisor in the chat. Viewers can't change anything, and supervisors can change stock lots only.
-- Dgraph does the refusing, using its own users and groups, so the hub and web app sign in to it too.
-- Dgraph records which user made each request, and where it came from, ready for an audit log later.
+- ✅ Switch between Viewer and Supervisor in the chat. Viewers can't change anything, and supervisors can change stock lots only.
+- ✅ Dgraph does the refusing, using its own users and groups, so the hub and web app sign in to it too.
+- ✅ Dgraph records which user made each request, and where it came from, ready for an audit log later.
+- Still to do: AWS.
 - **Done when:** the same request is refused for a viewer and works for a supervisor, and an order still runs from start to finish, on kind and on AWS.
 
 ### Factory view

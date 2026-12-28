@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
+
+	"github.com/mattjustfyi/factory/internal/graph"
 )
 
 // reply is one scripted reply from the fake Claude: text, or a query to run,
@@ -101,13 +103,21 @@ func (f *fakeClaude) lastContent(n int) []map[string]any {
 }
 
 // fakeGraph fails any query containing "bad", gives far too much for one
-// containing "huge", and answers the rest.
-type fakeGraph struct{ queries []string }
+// containing "huge", refuses one containing "change", and answers the rest.
+type fakeGraph struct {
+	user    string
+	queries []string
+}
+
+func (f *fakeGraph) User() string { return f.user }
 
 func (f *fakeGraph) Do(_ context.Context, query string, _ map[string]any, out any) error {
 	f.queries = append(f.queries, query)
 	if strings.Contains(query, "bad") {
 		return errors.New("graphql: no such field")
+	}
+	if strings.Contains(query, "change") {
+		return graph.Errors{{Message: "code = PermissionDenied desc = unauthorized to mutate following predicates: MaterialLot.quantity"}}
 	}
 	if strings.Contains(query, "huge") {
 		return json.Unmarshal([]byte(`"`+strings.Repeat("x", maxResult)+`"`), out)
@@ -116,13 +126,22 @@ func (f *fakeGraph) Do(_ context.Context, query string, _ map[string]any, out an
 }
 
 func newChats(f *fakeClaude, g Querier) *Chats {
-	return New(g, "test-key", "", option.WithBaseURL(f.URL), option.WithMaxRetries(0))
+	return newRoleChats(f, map[string]Querier{"Viewer": g})
+}
+
+func newRoleChats(f *fakeClaude, roles map[string]Querier) *Chats {
+	return New(roles, "test-key", "", option.WithBaseURL(f.URL), option.WithMaxRetries(0))
 }
 
 // ask sends a question and returns the status and, for a stream, its events.
 func ask(t *testing.T, c *Chats, chat, text string) (int, []event) {
 	t.Helper()
-	body, _ := json.Marshal(question{Chat: chat, Question: text, TimeZone: "Europe/London"})
+	return askAs(t, c, "Viewer", chat, text)
+}
+
+func askAs(t *testing.T, c *Chats, role, chat, text string) (int, []event) {
+	t.Helper()
+	body, _ := json.Marshal(question{Chat: chat, Question: text, Role: role, TimeZone: "Europe/London"})
 	rec := httptest.NewRecorder()
 	c.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/chat", strings.NewReader(string(body))))
 	if strings.Contains(rec.Body.String(), "secret detail") {
@@ -205,12 +224,37 @@ func TestFailedQueryIsRetried(t *testing.T) {
 	if got, want := types(events), "chat query result query result text done"; got != want {
 		t.Errorf("events = %q, want %q", got, want)
 	}
-	if events[2].Error == "" || events[4].Error != "" {
+	if events[2].Error == "" || events[2].Refused || events[4].Error != "" {
 		t.Errorf("results = %+v, %+v", events[2], events[4])
 	}
 	result := claude.lastContent(1)[0]
 	if result["is_error"] != true || !strings.Contains(fmt.Sprint(result), "no such field") {
 		t.Errorf("Claude was sent %v, want Dgraph's error", result)
+	}
+}
+
+// Each question's queries run as its own role's user, even within a chat.
+func TestRoles(t *testing.T) {
+	claude := newFakeClaude(t, reply{query: "{ change }"}, reply{text: "Refused."}, reply{query: "{ again }"}, reply{text: "Done."})
+	viewer, supervisor := &fakeGraph{user: "chat-viewer"}, &fakeGraph{user: "chat-supervisor"}
+	c := newRoleChats(claude, map[string]Querier{"Viewer": viewer, "Supervisor": supervisor})
+
+	_, events := askAs(t, c, "Viewer", "", "Change it")
+	if !events[2].Refused || events[2].Error == "" {
+		t.Errorf("result = %+v, want it refused", events[2])
+	}
+	_, events = askAs(t, c, "Supervisor", events[0].Chat, "Try again")
+	if events[2].Refused || events[2].Error != "" {
+		t.Errorf("result = %+v, want it to work", events[2])
+	}
+	if fmt.Sprint(viewer.queries, supervisor.queries) != "[{ change }] [{ again }]" {
+		t.Errorf("viewer ran %q, supervisor ran %q", viewer.queries, supervisor.queries)
+	}
+	if got := fmt.Sprint(claude.lastContent(0)); !strings.Contains(got, "Asked as Viewer") {
+		t.Errorf("first question sent = %s", got)
+	}
+	if got := fmt.Sprint(claude.lastContent(2)); !strings.Contains(got, "Asked as Supervisor") {
+		t.Errorf("second question sent = %s", got)
 	}
 }
 
@@ -286,12 +330,17 @@ func TestRefusedBeforeAsking(t *testing.T) {
 	if status, _ := ask(t, c, "", "  "); status != http.StatusBadRequest {
 		t.Errorf("empty question: %d, want 400", status)
 	}
+	for _, role := range []string{"", "viewer", "Admin"} {
+		if status, _ := askAs(t, c, role, "", "Hello?"); status != http.StatusBadRequest {
+			t.Errorf("role %q: %d, want 400", role, status)
+		}
+	}
 	id, chat := c.find("")
 	chat.busy.Lock()
 	if status, _ := ask(t, c, id, "Hello?"); status != http.StatusConflict {
 		t.Errorf("busy chat: %d, want 409", status)
 	}
-	if status, _ := ask(t, New(&fakeGraph{}, "", ""), "", "Hello?"); status != http.StatusServiceUnavailable {
+	if status, _ := ask(t, New(map[string]Querier{"Viewer": &fakeGraph{}}, "", ""), "", "Hello?"); status != http.StatusServiceUnavailable {
 		t.Errorf("no key: %d, want 503", status)
 	}
 }

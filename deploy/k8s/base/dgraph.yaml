@@ -1,6 +1,10 @@
 # Dgraph as a single pod with two containers, Zero and Alpha, from the official
 # dgraph/dgraph image, as in Dgraph's own single-server Kubernetes example.
-# No auth: keep this a ClusterIP service and reach it with kubectl port-forward.
+#
+# Every request needs a sign-in. scripts/graph-secrets.sh makes the key Alpha
+# signs tokens with, and Alpha waits to start until it's there.
+# scripts/graph-users.sh makes the users. Still keep this a ClusterIP service,
+# and reach it with kubectl port-forward.
 apiVersion: v1
 kind: Service
 metadata:
@@ -110,6 +114,15 @@ spec:
             # That's why the Service must stay ClusterIP.
             - name: DGRAPH_ALPHA_SECURITY
               value: whitelist=0.0.0.0/0
+            # Users and groups. A token lasts 6 hours, Dgraph's default.
+            - name: DGRAPH_ALPHA_ACL
+              value: secret-file=/dgraph-acl/hmac-secret
+            # A line for each request: when, which user and the whole query.
+            # Kept for 3 days, on the data volume. There's no cap on the total, but
+            # each file is compressed once it reaches 100 MB, to about 1 MB, as
+            # most lines are the page's refresh, over and over.
+            - name: DGRAPH_ALPHA_AUDIT
+              value: output=/dgraph/audit;days=3;size=100;compress=true
             # Keep the cache well inside the container's memory limit.
             - name: DGRAPH_ALPHA_CACHE
               value: size-mb=512
@@ -136,7 +149,14 @@ spec:
               mountPath: /dgraph
             - name: alpha-tmp
               mountPath: /tmp
+            - name: acl
+              mountPath: /dgraph-acl
+              readOnly: true
       volumes:
+        - name: acl
+          secret:
+            secretName: dgraph-acl
+            defaultMode: 0440
         - name: zero-tmp
           emptyDir:
             sizeLimit: 128Mi
