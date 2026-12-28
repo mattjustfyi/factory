@@ -192,7 +192,7 @@ When running steps side by side:
    ```
 
    Done 2026-12-28, on the 1.0.56 images: Mixer 1 was restarted during a job, and one press on the public page finished the order. After a server stop partway through an order, the Mixer 1 and Oven 1 jobs both showed as *stuck*, one press each finished the order, and the stock came out right. The button's address answers 429 after about 10 quick presses, and has its own allowance, separate from the order button's.
-6. **Docs.** The README's [stuck-job section](../../README.md#restarting-a-stuck-job) becomes "press the button", plus what to do when that doesn't work. Correct what it says about Restate pausing after an hour, and update the layout table.
+6. ✅ **Docs.** The README's [stuck-job section](../../README.md#restarting-a-stuck-job) becomes "press the button", plus what to do when that doesn't work. Correct what it says about Restate pausing after an hour, and update the layout table.
 
 ## What you'll try yourself
 
