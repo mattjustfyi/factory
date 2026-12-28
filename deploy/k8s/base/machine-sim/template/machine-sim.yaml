@@ -41,7 +41,7 @@ spec:
           # in a locally built image (../local/kustomization.yaml).
           # Pinned by version and multi-platform index digest, and updated by
           # the same PR, as the web app's is (../../webapp.yaml).
-          image: ghcr.io/mattjustfyi/factory-machine-sim:1.0.69@sha256:2fa6b81af3e346367fa5369a4976a27e0597cbe3a7c7736b81b19ff35d0304c2
+          image: ghcr.io/mattjustfyi/factory-machine-sim:1.0.71@sha256:36a6b675246d10d53f54771718f0d21ad2fb77ba09f49921189bf4f3b37e58f0
           # Never pull an image that's already on the node: kind's local image
           # isn't in any registry.
           imagePullPolicy: IfNotPresent
