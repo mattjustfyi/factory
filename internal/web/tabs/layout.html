@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Open.Name}} · Factory</title>
+  <link rel="stylesheet" href="/layout.css">
+  {{template "head"}}
+</head>
+<body>
+  <header>
+    <h1>Factory</h1>
+    <nav aria-label="Tabs">
+      {{- range .Tabs}}
+      <a href="/{{.Path}}"{{if eq .Path $.Open.Path}} aria-current="page"{{end}}>{{.Name}}</a>
+      {{- end}}
+    </nav>
+  </header>
+
+  <main>
+    {{template "content"}}
+  </main>
+</body>
+</html>

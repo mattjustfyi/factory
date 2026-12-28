@@ -62,7 +62,9 @@ kind has no domain or HTTPS, so forward the page's port and open `http://localho
 kubectl -n factory port-forward svc/webapp 8081:80
 ```
 
-The page has four sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the order being made with its 10 batches, the orders waiting their turn, and finished and held orders) and the shop floor and logs (any job that's late, stuck or not responding, with a *Send job again* button for a stuck one) and [the chat](#asking-the-factory). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* sends a new order to Restate, as an outside ERP would, and the data hub adds it to the graph; nothing is ever cleared, as in a real factory. The button answers as soon as Restate has the order, so it can show up a moment later, or once the graph is back if it's down. The graph needs loading first (step 4 above), and Restate installed and set up (see [Restate and the data hub](#restate-and-the-data-hub)).
+The page has two tabs, each a page of its own: *Data hub* (`/data-hub`), which opens first, and *Factory view* (`/factory-view`), which is still being built.
+
+*Data hub* has four sections: the ERP at the top (the order button and the newest order's status), the data hub in the centre (machines, the order being made with its 10 batches, the orders waiting their turn, and finished and held orders) and the shop floor and logs (any job that's late, stuck or not responding, with a *Send job again* button for a stuck one) and [the chat](#asking-the-factory). It asks the web app for the latest state every 2 seconds. Each press of *Order 1,000 loaves* sends a new order to Restate, as an outside ERP would, and the data hub adds it to the graph; nothing is ever cleared, as in a real factory. The button answers as soon as Restate has the order, so it can show up a moment later, or once the graph is back if it's down. The graph needs loading first (step 4 above), and Restate installed and set up (see [Restate and the data hub](#restate-and-the-data-hub)).
 
 The order being made is the running one, or else the oldest waiting one; with neither, the page shows the last one finished. At most 4 orders can be unfinished, one being made and 3 waiting. Past that the button answers `409`, *queue full*, and sends nothing. Held orders don't count. The web app does the counting, so an order sent to Restate directly isn't limited, and several presses in the same moment can each get in.
 
@@ -70,7 +72,7 @@ The web app reads `DGRAPH_URL` and `RESTATE_URL` (the Dgraph and Restate service
 
 ## Asking the factory
 
-The *Ask the factory* panel on the page takes questions in plain English. Claude writes its own GraphQL queries, the web app runs them on Dgraph, and the answer appears as it's written. Each query it ran is listed above the answer: click one to see it. It can change the graph too, if you ask it to.
+The *Ask the factory* panel on the *Data hub* tab takes questions in plain English. Claude writes its own GraphQL queries, the web app runs them on Dgraph, and the answer appears as it's written. Each query it ran is listed above the answer: click one to see it. It can change the graph too, if you ask it to.
 
 It needs a Claude API key from the [Claude Console](https://platform.claude.com), on an account with some credit. Make it in a workspace of its own with a monthly spend limit. Put it in [the settings file](#the-settings-file) as `CLAUDE_CHATBOT_KEY`, then put it in the cluster and restart the web app:
 
@@ -106,7 +108,7 @@ Things to know:
 - **There are no limits yet.** Anyone who can open the page can ask anything, and change or delete anything in the graph. The workspace's spend limit is what protects the bill. If the graph gets into a mess, `scripts/graph-reset.sh` puts it back to the start, which also clears all orders.
 - **It can sound sure and be wrong**, most likely with sums over many rows. The queries show how it got there.
 - **Questions go to Anthropic**, along with what the queries return, and are written to the web app's log.
-- **Chats aren't saved.** Refreshing the page starts a new one. So does restarting the web app, or leaving a chat for 30 minutes.
+- **Chats aren't saved.** Refreshing the page or switching tabs starts a new one. So does restarting the web app, or leaving a chat for 30 minutes.
 - **It can't start orders.** Only the data hub can, so use the button.
 
 ## Machines and Redpanda
@@ -667,7 +669,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `internal/messages/` | The machine update message type |
 | `internal/graph/` | A small GraphQL client for Dgraph |
 | `internal/chat/` | The chat: Claude's instructions (`prompt.md`), its query tool and the chats in memory |
-| `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `floor/` (the *Send job again* button) and `static/` (the page) |
+| `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `floor/` (the *Send job again* button) and `tabs/` (the pages, with a folder for each tab) |
 | `build/` | The Dockerfile shared by the web app, the simulator and the hub |
 | `.github/workflows/` | Builds and pushes the web app's, simulator's and hub's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |

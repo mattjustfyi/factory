@@ -10,9 +10,9 @@ The factory app as a whole has different purposes:
 
 - Show the ISA-95 model under the hood, such as recipes, lots and job responses.
 - Show the services under the hood: Redpanda, Restate, the hub and Dgraph.
-- Show custom frontends built on Rhize, such as this one and the [AI chatbot](feature-ai-chatbot.md).
+- Show custom frontends built on Rhize, such as this one.
 
-These need to be kept separate, so this feature also adds tabs to the page. The existing content goes in one tab, and this new view in a second. The chatbot, which is a panel on the existing page today, moves to a third.
+These need to be kept separate, so this feature also adds tabs to the page. The existing content goes in one tab, and this new view in a second. The [AI chatbot](feature-ai-chatbot.md) stays where it is, as a panel on the existing page.
 
 ## Stages
 
@@ -23,7 +23,7 @@ These need to be kept separate, so this feature also adds tabs to the page. The 
 
 Decided (Matt, 2026-12-28), after trying a prototype:
 
-- **Tabs keep the under the hood parts apart from the frontends.** Each frontend gets its own tab for now, including the chatbot.
+- **Tabs keep the under the hood parts apart from the frontends.** Each frontend gets its own tab for now. The chatbot is the exception: it stays on the page it's on, in the *Data hub* tab (changed while building stage 1).
 - **Keep from the prototype:** loaves visibly moving through the factory, tracing, total ingredients, working on a phone, and being ready for two lines.
 - **Change:** the machines should look like factory equipment, but still be recognisable.
 - **Leave out:** the 60-second timeline, and *Behind the scenes*.
@@ -31,7 +31,7 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 - **Tabs are isolated, in the page and in the code.** They share only the title and the row of tabs, so any *Order* button sits inside a tab. This can change later.
 - **Each tab does its own refreshing, and only while it's open**, for performance.
 - **Each tab is its own page**, for the first version. Leaving a page stops its refreshing, with no code to do it.
-- **Today's page stays unchanged** below the row of tabs, as the *Data hub* tab, apart from the chat panel moving out.
+- **Today's page stays unchanged** below the row of tabs, as the *Data hub* tab.
 - **The factory view opens first**, once it exists. Until then, *Data hub* does.
 - **Tracing only goes backwards for now**, from bread to dough to ingredients.
 
@@ -39,17 +39,17 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 
 **Done when:** the page has working tabs, on kind and on AWS, and a new tab can be added without touching the others' code.
 
-- The title stays at the top, then a row of tabs, then the open tab's content.
-- Three tabs to start with: *Data hub* (today's page, without the chat), *Factory view* (a line saying it's being built) and *Ask the factory* (the chat).
-- **Each tab is its own page**, at `/data-hub`, `/factory-view` and `/ask`, and the tabs are ordinary links. `/` goes to the default tab.
-- **Each has its own folder** of HTML, CSS and JavaScript. The title and row of tabs come from one shared template, which the web app adds to every page.
-- The row of tabs scrolls sideways on a phone.
-- Plain HTML, CSS and JavaScript, as now. A framework isn't needed for this, and one tab could use one later without affecting the others.
+- ✅ The title stays at the top, then a row of tabs, then the open tab's content.
+- ✅ Two tabs to start with: *Data hub* (today's page, including the chat) and *Factory view* (a line saying it's being built).
+- ✅ **Each tab is its own page**, at `/data-hub` and `/factory-view`, and the tabs are ordinary links. `/` goes to the default tab.
+- ✅ **Each has its own folder** of HTML, CSS and JavaScript, in `internal/web/tabs/`. The title and row of tabs come from one shared template, which the web app adds to every page. A new tab is a new folder and a line in `tabs.go`.
+- ✅ The row of tabs scrolls sideways on a phone, once there are too many to fit.
+- ✅ Plain HTML, CSS and JavaScript, as now. A framework isn't needed for this, and one tab could use one later without affecting the others.
+- **On AWS**, once this is merged: merge the PR that pins the new image, then deploy.
 
-**Moving the chat:**
+**Things to know:**
 
-- Its HTML, CSS and script move to its own folder. The script borrows a helper from today's page (`el()`), so it gets its own copy. Its Go code doesn't change.
-- Switching tabs loses the conversation, and cuts off an answer still being written, as the page doesn't keep the chat ([idea](#additional-ideas)).
+- Switching tabs loses the chat's conversation, and cuts off an answer still being written, as the page doesn't keep the chat ([idea](#additional-ideas)).
 - The chat isn't on AWS yet, so deploying the tabs puts it on the public site too. It has [no limits yet](feature-ai-chatbot.md#limits-and-cost). Until its key is added there, it only says it isn't set up.
 
 **Matt tests:** switch tabs, refresh, use the back button, ask the chat a question, and try it on a phone. In the browser's network panel, check that the *Data hub* requests stop when you leave its tab.
