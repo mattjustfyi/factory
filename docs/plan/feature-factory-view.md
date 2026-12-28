@@ -12,7 +12,7 @@ The factory app as a whole has different purposes:
 - Show the services under the hood: Redpanda, Restate, the hub and Dgraph.
 - Show custom frontends built on Rhize, such as this one and the [AI chatbot](feature-ai-chatbot.md).
 
-These need to be kept separate, so this feature also adds tabs to the page. The existing content goes in one tab, and this new view in a second.
+These need to be kept separate, so this feature also adds tabs to the page. The existing content goes in one tab, and this new view in a second. The chatbot, which is a panel on the existing page today, moves to a third.
 
 ## Stages
 
@@ -31,7 +31,7 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 - **Tabs are isolated, in the page and in the code.** They share only the title and the row of tabs, so any *Order* button sits inside a tab. This can change later.
 - **Each tab does its own refreshing, and only while it's open**, for performance.
 - **Each tab is its own page**, for the first version. Leaving a page stops its refreshing, with no code to do it.
-- **Today's page stays unchanged** below the row of tabs, as the *Data hub* tab.
+- **Today's page stays unchanged** below the row of tabs, as the *Data hub* tab, apart from the chat panel moving out.
 - **The factory view opens first**, once it exists. Until then, *Data hub* does.
 - **Tracing only goes backwards for now**, from bread to dough to ingredients.
 
@@ -40,15 +40,19 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 **Done when:** the page has working tabs, on kind and on AWS, and a new tab can be added without touching the others' code.
 
 - The title stays at the top, then a row of tabs, then the open tab's content.
-- Two tabs to start with: *Data hub* (today's page) and *Factory view* (a line saying it's being built).
-- **Each tab is its own page**, at `/data-hub` and `/factory-view`, and the tabs are ordinary links. `/` goes to the default tab.
+- Three tabs to start with: *Data hub* (today's page, without the chat), *Factory view* (a line saying it's being built) and *Ask the factory* (the chat).
+- **Each tab is its own page**, at `/data-hub`, `/factory-view` and `/ask`, and the tabs are ordinary links. `/` goes to the default tab.
 - **Each has its own folder** of HTML, CSS and JavaScript. The title and row of tabs come from one shared template, which the web app adds to every page.
 - The row of tabs scrolls sideways on a phone.
 - Plain HTML, CSS and JavaScript, as now. A framework isn't needed for this, and one tab could use one later without affecting the others.
 
-**The chatbot:** its [open pull request](https://github.com/mattjustfyi/factory/pull/137) adds a panel to today's page, in the same HTML and CSS files. Once tabs are merged, it needs updating to put that panel in its own tab and folder. Its script also borrows a helper from today's page, so it needs its own copy. No change to its chat code in Go. Switching tabs will lose the conversation, and cut off an answer still being written, as the chat is only kept in the page ([idea](#additional-ideas)).
+**Moving the chat:**
 
-**Matt tests:** switch tabs, refresh, use the back button, and try it on a phone. In the browser's network panel, check that the *Data hub* requests stop when you leave its tab.
+- Its HTML, CSS and script move to its own folder. The script borrows a helper from today's page (`el()`), so it gets its own copy. Its Go code doesn't change.
+- Switching tabs loses the conversation, and cuts off an answer still being written, as the page doesn't keep the chat ([idea](#additional-ideas)).
+- The chat isn't on AWS yet, so deploying the tabs puts it on the public site too. It has [no limits yet](feature-ai-chatbot.md#limits-and-cost). Until its key is added there, it only says it isn't set up.
+
+**Matt tests:** switch tabs, refresh, use the back button, ask the chat a question, and try it on a phone. In the browser's network panel, check that the *Data hub* requests stop when you leave its tab.
 
 ## Stage 2: the factory view
 
@@ -94,5 +98,5 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 - **A services tab:** messages moving through Redpanda, Restate, the hub and Dgraph. Needs the [activity feed](working-plan.md#additional-ideas).
 - **Line 2**, once it's [switched on](working-plan.md#additional-ideas).
 - **Tracing forwards**, for a recall, once there are several flour lots.
-- **Keep the chat when switching tabs.** The web app already holds each chat for 30 minutes, so the page could load it again. Or switch tabs with JavaScript instead, with each tab starting and stopping its own refreshing.
+- **Keep the chat when switching tabs.** The web app already holds each chat for 30 minutes, so the page could load it again, with a new address to fetch it from. Or switch tabs with JavaScript instead, with each tab starting and stopping its own refreshing.
 - **Instant updates:** the web app reads Dgraph's change topic, from the activity feed, and pushes changes to the page (SSE).
