@@ -54,13 +54,13 @@ func (c *JobCheck) Check(ctx restate.ObjectContext) error {
 func (c *JobCheck) SendAgain(ctx restate.ObjectContext) error {
 	job := restate.Key(ctx)
 	sent, err := restate.Run(ctx, func(rc restate.RunContext) (bool, error) {
-		return c.service.SendAgain(rc, job)
+		return c.service.SendAgain(labelled(rc), job)
 	}, restate.WithName("send"))
 	if err != nil || !sent {
 		return err
 	}
 	return restate.RunVoid(ctx, func(rc restate.RunContext) error {
-		return c.service.Unmark(rc, job)
+		return c.service.Unmark(labelled(rc), job)
 	}, restate.WithName("unmark"))
 }
 

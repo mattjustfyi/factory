@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/mattjustfyi/factory/internal/graph"
 )
 
 //go:embed stuck.graphql
@@ -24,6 +26,9 @@ const stuck = "Stuck"
 // jobID is what a job's ID looks like: its order's ID, the batch and the step.
 // The one in the button's address comes from the public.
 var jobID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}-batch-[0-9]{2,}-(mix|bake)$`)
+
+// source labels the press, so Dgraph's audit log shows it came from here.
+const source = "page-floor"
 
 // sendTimeout is how long the button waits for Restate to answer.
 const sendTimeout = 5 * time.Second
@@ -77,6 +82,7 @@ func (f *Floor) sendAgain(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	req.Header.Set(graph.SourceHeader, source)
 	res, err := f.client.Do(req)
 	if err != nil {
 		return err

@@ -16,10 +16,14 @@ You need Docker, [kind](https://kind.sigs.k8s.io/), kubectl, [Helm](https://helm
    kind create cluster --config deploy/kind/cluster.yaml
    ```
 
-2. Run Dgraph and the web app, and wait for Dgraph to be ready:
+2. Run Dgraph and the web app, make the passwords they sign in with, and wait for Dgraph to be ready:
 
    ```bash
    kubectl apply -k deploy/k8s/local
+   ```
+
+   ```bash
+   scripts/graph-secrets.sh kind
    ```
 
    ```bash
@@ -32,21 +36,56 @@ You need Docker, [kind](https://kind.sigs.k8s.io/), kubectl, [Helm](https://helm
    kubectl -n factory port-forward svc/dgraph 8080:8080
    ```
 
-4. Load the schema and starting data:
+4. Load the schema, Dgraph's [users](#who-can-do-what-in-the-graph) and the starting data:
 
    ```bash
-   scripts/graph-load.sh
+   scripts/graph-load.sh kind
    ```
 
    Running it again is safe: the seed mutations are upserts, so nothing doubles.
 
 ## Querying the graph
 
-The GraphQL endpoint is `http://localhost:8080/graphql`. Point any GraphQL client (Altair, Insomnia or similar) at it, or use curl. The example queries in [graph/queries/](graph/queries/) show the factory layout, one machine, materials and stock, the recipe, [what a bread lot was made from](#following-an-order) and [jobs that haven't finished](#restarting-a-stuck-job). To run one with curl:
+Dgraph refuses anything without a sign-in, so get a token first. This signs in as `groot`, Dgraph's admin, and keeps the token in `TOKEN` for the curl commands in this README. It lasts 6 hours, and only in this terminal:
 
 ```bash
-jq -Rs '{query: .}' graph/queries/factory-layout.graphql | curl -sS -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/graphql | jq
+source scripts/graph-login.sh && graph_target kind && graph_login
 ```
+
+If it can't sign in, it closes the shell it's run in, so use a spare terminal. It also sets `DGRAPH_URL`, so open another one for AWS.
+
+The GraphQL endpoint is `http://localhost:8080/graphql`. Point any GraphQL client (Altair, Insomnia or similar) at it, with the token in an `X-Dgraph-AccessToken` header, or use curl. The example queries in [graph/queries/](graph/queries/) show the factory layout, one machine, materials and stock, the recipe, [what a bread lot was made from](#following-an-order) and [jobs that haven't finished](#restarting-a-stuck-job). To run one with curl:
+
+```bash
+jq -Rs '{query: .}' graph/queries/factory-layout.graphql | curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/graphql | jq
+```
+
+### Who can do what in the graph
+
+Dgraph has a user for each part of the factory, and refuses what that user's group isn't allowed to do:
+
+| User | Used by | Can do |
+| --- | --- | --- |
+| `chat-viewer` | [The chat](#asking-the-factory), as Viewer | Read everything |
+| `chat-supervisor` | The chat, as Supervisor | Read everything, and add or change stock lots |
+| `page-state`, `page-erp`, `page-floor` | The refreshes on both tabs and tracing, the order button, and *Send job again* | Read everything |
+| `hub` | The data hub | Read and write everything |
+| `groot` | The scripts, and you | Everything, including dropping the data. It's Dgraph's built-in admin |
+
+[scripts/graph-secrets.sh](scripts/graph-secrets.sh) makes a random password for each and puts them in the cluster. It never prints them, and leaves them alone if they're there. [scripts/graph-users.sh](scripts/graph-users.sh) makes the users and groups. `graph-load.sh` runs it, and you can run it alone to add them to a graph that's already loaded. After adding a field to the schema, run either one, or nobody but `groot` can read it.
+
+### The audit log
+
+Dgraph writes a line for each request: when, which user, and the query. A label, `source`, says where it came from: `page-erp` for an order from the button, which the hub writes as `hub`, `page-floor` for *Send job again*, and `chat/<chat>/query-<n>` for the chat, with the same chat name as in the web app's log. To see the labelled ones:
+
+```bash
+kubectl --context kind-factory -n factory exec dgraph-0 -c alpha -- sh -c 'cat /dgraph/audit/*.log' | grep -F '\"source\"' | jq -r '"\(.ts) \(.user) \(.req_body[0:200])"'
+```
+
+- A line can take several seconds to appear.
+- **It doesn't show refusals.** A refused change is logged as `OK`. The web app's log has those, with `refused=true`.
+- A long request is cut off at 4,096 characters. Passwords are hidden.
+- It's kept for 3 days on Dgraph's volume. Each open page adds about 120 MB a day on the *Data hub* tab, which refreshes every 2 seconds, or 220 MB on the *Factory view* tab, which refreshes every second, so each file is compressed once it reaches 100 MB, to about 1 MB. The command above reads only the newest file. For the older ones, use `zcat /dgraph/audit/*.gz` in place of `cat /dgraph/audit/*.log`.
 
 ## The web app
 
@@ -81,11 +120,13 @@ It checks for updates every second, and stops while the browser tab is in the ba
 
 The order being made is the running one, or else the oldest waiting one; with neither, the page shows the last one finished. At most 4 orders can be unfinished, one being made and 3 waiting. Past that the button answers `409`, *queue full*, and sends nothing. Held orders don't count. The web app does the counting, so an order sent to Restate directly isn't limited, and several presses in the same moment can each get in.
 
-The web app reads `DGRAPH_URL` and `RESTATE_URL` (the Dgraph and Restate services inside the cluster), `PORT`, and `ANTHROPIC_API_KEY` and `CHAT_MODEL` for the chat. Its container is distroless: no shell, so `kubectl exec` into it fails by design. Run the Go tests with `go test -race ./...`.
+The web app reads `DGRAPH_URL` and `RESTATE_URL` (the Dgraph and Restate services inside the cluster), `PORT`, a Dgraph password for each part of the page (see [webapp.yaml](deploy/k8s/base/webapp.yaml)), and `ANTHROPIC_API_KEY` and `CHAT_MODEL` for the chat. Its container is distroless: no shell, so `kubectl exec` into it fails by design. Run the Go tests with `go test -race ./...`.
 
 ## Asking the factory
 
-The *Ask the factory* panel on the *Data hub* tab takes questions in plain English. Claude writes its own GraphQL queries, the web app runs them on Dgraph, and the answer appears as it's written. Each query it ran is listed above the answer: click one to see it. It can change the graph too, if you ask it to.
+The *Ask the factory* panel on the *Data hub* tab takes questions in plain English. Claude writes its own GraphQL queries, the web app runs them on Dgraph, and the answer appears as it's written. Each query it ran is listed above the answer: click one to see it. It can try to change the graph too, if you ask it to.
+
+*Ask as* picks a role, **Viewer** or **Supervisor**, and you can switch in the middle of a chat. Dgraph refuses what the role isn't allowed to do, and the chat says so: a viewer can't change anything, and a supervisor can add and change stock lots but nothing else. Try asking for a new flour lot as each.
 
 It needs a Claude API key from the [Claude Console](https://platform.claude.com), on an account with some credit. Make it in a workspace of its own with a monthly spend limit. Put it in [the settings file](#the-settings-file) as `CLAUDE_CHATBOT_KEY`, then put it in the cluster and restart the web app:
 
@@ -118,7 +159,8 @@ kubectl --context kind-factory -n factory logs deployment/webapp
 
 Things to know:
 
-- **There are no limits yet.** Anyone who can open the page can ask anything, and change or delete anything in the graph. The workspace's spend limit is what protects the bill. If the graph gets into a mess, `scripts/graph-reset.sh` puts it back to the start, which also clears all orders.
+- **The roles aren't security.** Anyone who can open the page can pick Supervisor. They do limit the damage: neither role can delete history, change the recipe or add an order. A supervisor can still set the stock to zero. `scripts/graph-reset.sh` puts the graph back to the start, which also clears all orders.
+- **There's no limit on use yet.** Anyone who can open the page can ask as much as they like. The workspace's spend limit is what protects the bill.
 - **It can sound sure and be wrong**, most likely with sums over many rows. The queries show how it got there.
 - **Questions go to Anthropic**, along with what the queries return, and are written to the web app's log.
 - **Chats aren't saved.** Refreshing the page or switching tabs starts a new one. So does restarting the web app, or leaving a chat for 30 minutes.
@@ -170,7 +212,7 @@ Then open `http://localhost:8082`.
 
 ### Things to know about the machines
 
-- **Redpanda has no login here**, like Dgraph. Anything that reaches port 9092 can read, write or delete topics, and the admin API (9644) can change the broker's settings. It's a `ClusterIP` service behind a network policy that lets in only the simulators, Restate (port 9092 only) and, on kind, Console: never put it on the ingress.
+- **Redpanda has no login here**, unlike Dgraph. Anything that reaches port 9092 can read, write or delete topics, and the admin API (9644) can change the broker's settings. It's a `ClusterIP` service behind a network policy that lets in only the simulators, Restate (port 9092 only) and, on kind, Console: never put it on the ingress.
 - **Use `rpk` inside the pod, not a client on your machine.** The broker advertises `redpanda:9092`, a name that only works inside the cluster, so a client through a port-forward connects once and then fails.
 - **Only the web app is public**, and it can't reach Redpanda or the simulators. The one pod the simulators let in is the hub.
 - **Dev-container mode skips `fsync`**, so a crash of the whole server (not just the pod) can lose the last few messages. Fine for a demo.
@@ -291,13 +333,13 @@ kubectl -n factory exec statefulset/restate -- restate invocations list Order/or
 To see an order held, lower the flour stock, which the forward to Dgraph from [Running it locally](#running-it-locally) is needed for, and place an order with a new ID:
 
 ```bash
-curl -sS -H 'Content-Type: application/json' -d '{"query": "mutation { updateMaterialLot(input: {filter: {id: {eq: \"flour-lot-0001\"}}, set: {quantity: 100}}) { numUids } }"}' http://localhost:8080/graphql
+curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' -d '{"query": "mutation { updateMaterialLot(input: {filter: {id: {eq: \"flour-lot-0001\"}}, set: {quantity: 100}}) { numUids } }"}' http://localhost:8080/graphql
 ```
 
 Then set it back:
 
 ```bash
-curl -sS -H 'Content-Type: application/json' -d '{"query": "mutation { updateMaterialLot(input: {filter: {id: {eq: \"flour-lot-0001\"}}, set: {quantity: 500000}}) { numUids } }"}' http://localhost:8080/graphql
+curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' -d '{"query": "mutation { updateMaterialLot(input: {filter: {id: {eq: \"flour-lot-0001\"}}, set: {quantity: 500000}}) { numUids } }"}' http://localhost:8080/graphql
 ```
 
 ### Following an order
@@ -317,13 +359,13 @@ kubectl -n factory exec statefulset/restate -- restate invocations list Machine/
 Afterwards, [trace a bread lot](graph/queries/trace-bread-lot.graphql) back to its dough, and that dough to its flour, water and yeast, with Dgraph forwarded as in [Running it locally](#running-it-locally):
 
 ```bash
-jq -Rs '{query: .}' graph/queries/trace-bread-lot.graphql | curl -sS -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/graphql | jq
+jq -Rs '{query: .}' graph/queries/trace-bread-lot.graphql | curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/graphql | jq
 ```
 
 [The same trace in DQL](graph/queries/trace-bread-lot.dql), Dgraph's own query language, follows the links however far back they go:
 
 ```bash
-curl -sS -H 'Content-Type: application/dql' --data-binary @graph/queries/trace-bread-lot.dql http://localhost:8080/query | jq
+curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/dql' --data-binary @graph/queries/trace-bread-lot.dql http://localhost:8080/query | jq
 ```
 
 ### Restarting a stuck job
@@ -360,7 +402,7 @@ On AWS, add `--context factory-aws` to each `kubectl`, and use port 18080 for Dg
 - **A job sits unfinished and the page says nothing:** no check is running for it, for example because someone killed it in Restate. With Dgraph forwarded, list the jobs that have a machine and aren't completed:
 
   ```bash
-  jq -Rs '{query: .}' graph/queries/unfinished-jobs.graphql | curl -sS -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/graphql | jq
+  jq -Rs '{query: .}' graph/queries/unfinished-jobs.graphql | curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/graphql | jq
   ```
 
   Look in Restate with the command above. If that explains nothing, send the job by hand. Restart its machine first, as above, since a simulator that still remembers the job would accept it again and run nothing. Then forward the machine's port in a separate terminal:
@@ -437,16 +479,16 @@ The check covers the two scripts only. `kubectl apply -k deploy/k8s/local` can a
 To drop everything in Dgraph (including anything written since the last load) and load the starting data again:
 
 ```bash
-scripts/graph-reset.sh
+scripts/graph-reset.sh kind
 ```
 
 The data lives on a volume, so it survives the Dgraph pod restarting. It doesn't survive the cluster: `kind delete cluster --name factory` deletes the volume too, and you'd run steps 1 to 4 again.
 
-Both scripts talk to `http://localhost:8080` by default. Set `DGRAPH_URL` to use another address.
+Both scripts take `kind` or `aws`, and talk to `http://localhost:8080` for kind and `http://localhost:18080` for AWS. Set `DGRAPH_URL` to use another address.
 
 ## Things to know
 
-- **Dgraph has no login here**, and its `/admin` endpoint can drop everything. Reach it only through a port-forward; never expose it.
+- **Never expose Dgraph.** It asks for a sign-in, but its `/admin` endpoint can drop everything. Reach it only through a port-forward.
 - **Schema changes aren't migrations.** Posting a new schema leaves old data behind under the old field names. After changing [graph/schema.graphql](graph/schema.graphql), run `scripts/graph-reset.sh` rather than patching.
 
 ## Running it on AWS
@@ -540,7 +582,15 @@ Install cert-manager once, with the Helm command at the top of [deploy/k8s/aws/c
 scripts/aws-deploy.sh
 ```
 
-It fills in your subdomain and email from the settings file. On a new setup, deploy with `--staging` first: the certificate comes from Let's Encrypt's staging server, which browsers don't trust but which has loose rate limits. Once `kubectl -n factory get certificate` shows it ready, deploy again without the flag for the real one.
+Dgraph, the hub and the web app wait for their [passwords](#who-can-do-what-in-the-graph), so make those once. On a new server, do it straight after the deploy, which makes the namespace. If the server is older than the passwords, do it before:
+
+```bash
+scripts/graph-secrets.sh aws
+```
+
+If its graph is already loaded, then add the users with `scripts/graph-users.sh aws`, not by loading it again, which would put the stock back to its starting amounts. The factory stops until that's done, so do it with no order running. It needs [the graph forwarded](#the-graph-on-aws).
+
+The deploy fills in your subdomain and email from the settings file. On a new setup, deploy with `--staging` first: the certificate comes from Let's Encrypt's staging server, which browsers don't trust but which has loose rate limits. Once `kubectl -n factory get certificate` shows it ready, deploy again without the flag for the real one.
 
 For [the chat](#asking-the-factory), put its API key on the server once, with the tunnel open, and again whenever the key changes:
 
@@ -579,7 +629,7 @@ The order and *Send job again* buttons are each rate-limited at the ingress to 1
 
 ### The graph on AWS
 
-Dgraph runs on the server just as on kind, but it has no login and its `/admin` endpoint can drop everything, so it's never on the internet: no ingress, no open port. The only way in is a port-forward through the tunnel.
+Dgraph runs on the server just as on kind, but its `/admin` endpoint can drop everything, so it's never on the internet: no ingress, no open port. The only way in is a port-forward through the tunnel.
 
 With the tunnel open, forward Dgraph in another terminal and leave it running:
 
@@ -592,28 +642,28 @@ It forwards to `http://localhost:18080`, not 8080, so kind's Dgraph can stay for
 In a third terminal, load the schema and starting data. Running it again is safe, as on kind:
 
 ```bash
-DGRAPH_URL=http://localhost:18080 scripts/graph-load.sh
+scripts/graph-load.sh aws
 ```
 
-Query it the same way as on kind, with `localhost:18080` in place of `localhost:8080`. Point a GraphQL client at `http://localhost:18080/graphql`, or use curl:
+Query it the same way as on kind, with `graph_target aws` when signing in, and `localhost:18080` in place of `localhost:8080`. Point a GraphQL client at `http://localhost:18080/graphql`, or use curl:
 
 ```bash
-jq -Rs '{query: .}' graph/queries/factory-layout.graphql | curl -sS -H 'Content-Type: application/json' --data-binary @- http://localhost:18080/graphql | jq
+jq -Rs '{query: .}' graph/queries/factory-layout.graphql | curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' --data-binary @- http://localhost:18080/graphql | jq
 ```
 
 To drop everything on AWS and load the starting data again:
 
 ```bash
-DGRAPH_URL=http://localhost:18080 scripts/graph-reset.sh
+scripts/graph-reset.sh aws
 ```
 
-Set `DGRAPH_URL` on each command like this, and don't `export` it. `graph-reset.sh` doesn't ask before dropping everything, so a `DGRAPH_URL` left exported in a shell turns a routine kind reset into an AWS one.
+`graph-reset.sh` doesn't ask before dropping everything. Each cluster's Dgraph has its own passwords, though, so `graph-reset.sh kind` can't sign in to AWS, even with `DGRAPH_URL` pointing there.
 
 The data lives on a volume on the server's disk (k3s's `local-path` storage). It survives the pod restarting and the server stopping and starting, but not `scripts/aws-tf.sh destroy` or the server being replaced.
 
 ### Machines and Redpanda on AWS
 
-`scripts/aws-deploy.sh` brings up Redpanda and the four simulators with the rest, pulling the simulator's image by its pinned digest. Redpanda has no login and isn't reachable from outside, as with Dgraph: no ingress, and 9092, 9644 and 8080 stay closed in the firewall. With the tunnel open, create the topic, pinned to the AWS context:
+`scripts/aws-deploy.sh` brings up Redpanda and the four simulators with the rest, pulling the simulator's image by its pinned digest. Redpanda has no login and, like Dgraph, isn't reachable from outside: no ingress, and 9092, 9644 and 8080 stay closed in the firewall. With the tunnel open, create the topic, pinned to the AWS context:
 
 ```bash
 KUBE_CONTEXT=factory-aws scripts/redpanda-topics.sh
@@ -680,12 +730,12 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `internal/dispatch/` | Sends a job to a machine, and asks what it's doing |
 | `internal/sim/` | The simulator: its state, job timer and HTTP handlers |
 | `internal/messages/` | The machine update message type |
-| `internal/graph/` | A small GraphQL client for Dgraph |
+| `internal/graph/` | A small GraphQL client for Dgraph, which signs in and labels requests |
 | `internal/chat/` | The chat: Claude's instructions (`prompt.md`), its query tool and the chats in memory |
 | `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `factoryview/` (the factory view's state and tracing), `floor/` (the *Send job again* button) and `tabs/` (the pages, with a folder for each tab) |
 | `build/` | The Dockerfile shared by the web app, the simulator and the hub |
 | `.github/workflows/` | Builds and pushes the web app's, simulator's and hub's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |
-| `scripts/` | Load and reset scripts for the graph, `webapp-kind.sh`, `machine-sim-kind.sh` and `hub-kind.sh` for the images on kind, `chat-key.sh` to put the chat's API key in the cluster, `redpanda-topics.sh` to create the topic, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, and the `aws-*` scripts for the server and for forwarding its graph |
+| `scripts/` | Load and reset scripts for the graph, `graph-secrets.sh` and `graph-users.sh` for its passwords and users, `graph-login.sh`, which they share, `webapp-kind.sh`, `machine-sim-kind.sh` and `hub-kind.sh` for the images on kind, `chat-key.sh` to put the chat's API key in the cluster, `redpanda-topics.sh` to create the topic, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, and the `aws-*` scripts for the server and for forwarding its graph |
 | `docs/plan/` | Working plan and detailed stage plans |
 | `docs/decisions.md` | Decision log |

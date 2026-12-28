@@ -63,8 +63,9 @@ async function ask(question) {
   chatSend.disabled = true;
   setChatStatus("Thinking…", false);
 
+  const role = document.querySelector("#chat-role input:checked").value;
   const answer = el("div", { class: "chat-answer" });
-  chatLog.append(el("p", { class: "chat-question" }, question), answer);
+  chatLog.append(el("p", { class: "chat-question" }, el("span", { class: "chat-asked-as" }, role), question), answer);
   chatLog.scrollTop = chatLog.scrollHeight;
 
   const queries = {};
@@ -78,6 +79,7 @@ async function ask(question) {
       body: JSON.stringify({
         chat: chatID,
         question,
+        role,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
       signal: abort.signal,
@@ -112,7 +114,8 @@ async function ask(question) {
           break;
         case "result": {
           const state = queries[e.n].querySelector("summary span");
-          state.textContent = e.error ? "failed" : "done";
+          state.textContent = e.refused ? "Refused" : e.error ? "failed" : "done";
+          state.classList.toggle("refused", Boolean(e.refused));
           if (e.error) {
             queries[e.n].append(el("pre", { class: "error" }, e.error));
           }

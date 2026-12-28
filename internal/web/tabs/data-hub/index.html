@@ -39,7 +39,12 @@
 
       <section id="chat" aria-labelledby="chat-heading">
         <h2 id="chat-heading">Ask the factory</h2>
-        <p class="detail">Claude answers by querying the data hub's graph, and can change it too. Questions are sent to Anthropic and logged.</p>
+        <p class="detail">Claude answers by querying the data hub's graph. It can try to change the graph too, and the graph refuses what your role isn't allowed to do. Questions are sent to Anthropic and logged.</p>
+        <fieldset id="chat-role">
+          <legend>Ask as</legend>
+          <label><input type="radio" name="role" value="Viewer" autocomplete="off" checked> Viewer</label>
+          <label><input type="radio" name="role" value="Supervisor" autocomplete="off"> Supervisor</label>
+        </fieldset>
         <div id="chat-log" role="log" aria-label="Chat" tabindex="0"></div>
         <p id="chat-status" role="status"></p>
         <form id="chat-form">

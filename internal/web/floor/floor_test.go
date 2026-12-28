@@ -40,7 +40,7 @@ func press(t *testing.T, g Querier, id string, status int) (*httptest.ResponseRe
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		got = append(got, strings.Join([]string{r.Method, r.URL.Path,
-			r.Header.Get("Content-Type"), r.Header.Get("Idempotency-Key"), string(body)}, "|"))
+			r.Header.Get("Content-Type"), r.Header.Get("Idempotency-Key"), r.Header.Get("Factory-Source"), string(body)}, "|"))
 		w.WriteHeader(status)
 		io.WriteString(w, "secret detail")
 	}))
@@ -54,14 +54,14 @@ func press(t *testing.T, g Querier, id string, status int) (*httptest.ResponseRe
 }
 
 // The request is the one the data hub expects (the stage 6b plan): no input
-// and no idempotency key.
+// and no idempotency key, and a label saying where it came from.
 func TestStuckJobIsSent(t *testing.T) {
 	g := marked(`"Stuck"`)
 	rec, got := press(t, g, job, http.StatusAccepted)
 	if rec.Code != http.StatusAccepted {
 		t.Errorf("got %d %s", rec.Code, rec.Body)
 	}
-	want := "POST|/restate/send/JobCheck/" + job + "/SendAgain|||"
+	want := "POST|/restate/send/JobCheck/" + job + "/SendAgain|||page-floor|"
 	if len(got) != 1 || got[0] != want {
 		t.Errorf("Restate got %q, want %q", got, want)
 	}
