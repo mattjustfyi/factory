@@ -111,7 +111,7 @@ These are built separately, so agree them first.
 - **No idempotency key on a press.** Restate would remember it, and could ignore a second press for the same job later.
 - **The mark is a field of our own**, not ISA-95's `Held` status. `Held` would replace *waiting* or *running*, which the rest of the hub relies on, and the job isn't on hold: we only know something is wrong. Say so in the schema, and add it to [where our graph is simpler](../research/isa-95.md#where-our-graph-is-simpler).
 - **Asking a machine lives in `internal/dispatch/`**, next to sending, so stage 12 has one place to change.
-- **The button's address gets the order button's rate limit** on AWS. Check whether the two share one allowance; it's fine if they do.
+- **The button's address gets the order button's rate limit** on AWS. The two have the same limit but separate allowances (checked in step 5).
 - **No new pod and no new network policies.** The web app can already reach Restate, and the hub the machines.
 
 ## Files
@@ -155,7 +155,7 @@ flowchart LR
 | 2. Send again | 3 | `internal/jobcheck/`, `cmd/hub/jobcheck.go` | Yes |
 | 3. Page and button | 1 and 2 | `internal/web/`, `cmd/webapp/main.go`, `deploy/k8s/aws/` (new rate limit only) | No, Go tests only |
 | 4. Join up on kind | Nothing | `deploy/restate/values.yaml`, and any fixes | Yes |
-| 5. AWS | 6 | The image pins in `deploy/k8s/base/` | No |
+| 5. AWS | 6 | The image pins in `deploy/k8s/base/` (the pin PR) | No |
 | 6. Docs | 5 | `README.md` | No |
 
 When running steps side by side:
@@ -183,7 +183,15 @@ When running steps side by side:
    Afterwards every order is complete and the stock is right, as in stage 6.
 
    Done 2026-12-27: all eight passed with no code changes, every order completed and the stock came out exact. The *stuck* label and *Send job again* were also checked on the page in a browser. To lose a *done* message, Redpanda was scaled to 0 until the simulator gave up publishing it, about 45 seconds. A one-batch order sent to Restate directly (`{"quantity": 100}`) kept the slower tests short.
-5. **On AWS.** Finish or clear any order in progress, post the new schema with `scripts/graph-load.sh`, pin the images, deploy, apply the new Restate setting with `scripts/restate-install.sh`, and run `scripts/restate-setup.sh`. Loading the graph puts stock back to its starting amounts, so do it only when nothing is running. Restart Mixer 1 during a job and use the button on the public page. Then stop the server partway through an order and start it again. Check the button's address is rate limited.
+5. ✅ **On AWS.** Finish or clear any order in progress, post the new schema, pin the images (merge the pin PR), deploy, apply the new Restate setting with `scripts/restate-install.sh`, and run `scripts/restate-setup.sh`. Restart Mixer 1 during a job and use the button on the public page. Then stop the server partway through an order and start it again. Check the button's address is rate limited.
+
+   Post only the schema, not `scripts/graph-load.sh`: this stage adds one field and no starting data, and loading the data would put stock back to its starting amounts. With `scripts/aws-graph-forward.sh` running:
+
+   ```bash
+   curl -sS --fail-with-body -H 'Content-Type: application/graphql' --data-binary @graph/schema.graphql http://localhost:18080/admin/schema
+   ```
+
+   Done 2026-12-28, on the 1.0.56 images: Mixer 1 was restarted during a job, and one press on the public page finished the order. After a server stop partway through an order, the Mixer 1 and Oven 1 jobs both showed as *stuck*, one press each finished the order, and the stock came out right. The button's address answers 429 after about 10 quick presses, and has its own allowance, separate from the order button's.
 6. ✅ **Docs.** The README's [stuck-job section](../../README.md#restarting-a-stuck-job) becomes "press the button", plus what to do when that doesn't work. Correct what it says about Restate pausing after an hour, and update the layout table.
 
 ## What you'll try yourself
