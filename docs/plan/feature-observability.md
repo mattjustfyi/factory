@@ -1,0 +1,216 @@
+# Feature: observability
+
+Dec 28, 2026 · detailed plan for observability in the [working plan](working-plan.md#features)
+
+See what the data hub is doing, and when something breaks, find the step that failed, why it failed, and whether it recovered.
+
+- **[Stage 1](#stage-1-follow-an-order-and-find-what-broke)** sends traces and logs to Grafana, so you can follow an order through the hub.
+- **[Stage 2](#stage-2-dashboards-and-alerts)** adds metrics, a ready-made dashboard and alerts.
+- **[Stage 3](#stage-3-let-others-see-it)** lets other people open Grafana, without you sharing your screen.
+- **[Additional ideas](#additional-ideas)** is everything else, in no fixed order.
+
+Each stage is useful without the next, so this can stop after any of them.
+
+## Why
+
+Rhize's [platform page](https://rhize.com/platform/#ops) makes four promises for "When something breaks":
+
+| Rhize says | Here today | Added by |
+| --- | --- | --- |
+| Logs, metrics and traces go out through OpenTelemetry | Text logs in each pod. No traces, and nothing collects metrics | Stages 1 and 2 |
+| Ready-made dashboards | None | Stage 2 |
+| Or send the same data to your own tools, and alert from there | No | Stage 1 makes it a setting. Stage 2 adds alerts |
+| A failed workflow step keeps its context, and can be retried once the cause is fixed | Mostly there: Restate records each step's result and retries a failed step until it works. But you need `kubectl` to see it | Stage 1 shows which step failed and why. Retrying stays as it is ([idea](working-plan.md#additional-ideas)) |
+
+[What Rhize's docs show](../research/rhize.md#everything-else) is narrower than its website: OpenTelemetry settings for traces, and Prometheus addresses for metrics. The [audit service page](https://docs.rhize.com/latest/deploy/deploy-reference/service-config/audit-configuration/) has one OpenTelemetry setting: the address to send to.
+
+**This isn't the [audit trail](working-plan.md#additional-ideas).** That would be a permanent record of who changed what in the graph, and why. This is short-lived data about how the software is running. The link above is about the audit service sending its own telemetry, like any other service. Dgraph's [audit log](feature-ai-chatbot.md#where-each-request-came-from), of who sent each request, is separate too.
+
+## Words used here
+
+- **OpenTelemetry:** an open standard for sending logs, metrics and traces, which most monitoring tools accept.
+- **Trace:** the record of one piece of work, such as one workflow run. It's made of **spans**, one for each step, with its start, length and any error.
+- **Collector:** receives telemetry and passes it on to wherever it's stored.
+- **Tempo, Loki and Prometheus** store traces, logs and metrics. **Grafana** shows all three. Rhize [uses all four](../research/rhize.md#everything-else).
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    W[Web app] -->|traces, logs, metrics| C
+    H[Hub] -->|traces, logs, metrics| C
+    R[Restate] -->|traces| C
+    subgraph T[Telemetry pod]
+        C[Collector] --> S[Tempo, Loki, Prometheus]
+        S --> G[Grafana]
+    end
+    C -.->|stage 2: collects metrics from| M[Restate, Redpanda, Dgraph]
+    C -.->|optional| O[Your own tools]
+```
+
+## Decisions
+
+Decided (Matt, 2026-12-28):
+
+- **One pod running Grafana's all-in-one image.** [grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm) holds the collector, Tempo, Loki, Prometheus and Grafana: the tools Rhize uses, and one file to deploy. Grafana Labs says it's for development, demos and testing, which this is. The cost is memory: allow 2 GiB. The other choices were a pod for each tool, or Grafana Cloud. Services send to one address in every case, so changing later is a settings change.
+- **Only Matt can open Grafana on AWS for now**, through the tunnel. Others should be able to later, as they may want to look outside a screen-shared interview ([stage 3](#stage-3-let-others-see-it)).
+- **The text of chat questions stays out of the telemetry.** The graph queries Claude runs go in ([how](#how-it-works)).
+- **Alerts show in Grafana only**, not by email or Slack.
+
+## Decisions I've assumed
+
+Say if any of these are wrong.
+
+**What it covers**
+
+- **One trace for each workflow run, not one for a whole order.** Rhize does [the same](https://docs.rhize.com/latest/how-to/bpmn/debug-workflows/). An order is over 100 short runs, and [two things break the chain](#a-trace-cant-follow-a-whole-order). Every span carries its order and job ID instead, so you can still find everything about one order.
+- **The machine simulators send nothing.** They stand in for real machines, which wouldn't send traces. The hub's calls to them do appear, including failed ones.
+- **Only the hub's and web app's logs go to Grafana.** Restate, Redpanda and Dgraph only write logs to their pods, so collecting them needs another tool ([idea](#additional-ideas)).
+- **Dgraph's own traces stay off.** The hub's spans already show each query's time and errors. From its source, Dgraph doesn't seem to join a caller's trace, so its traces would be separate *(inferred)*.
+
+**How it behaves**
+
+- **The factory never waits for telemetry.** It's sent in the background and dropped if the pod is down.
+- **Keep every trace, except the page's refreshes.** At this size there's no need to sample. The page asks for updates every 2 seconds, which would bury everything else.
+- **Pods still write logs as they do now**, so `kubectl logs` works when Grafana doesn't.
+- **About 7 days of data, on a volume.** Losing it doesn't matter.
+
+**How it's built**
+
+- **Spans are added in our own code, with the official Go libraries.** The alternative, eBPF, watches from outside the program, but needs privileges our pods don't allow, and wouldn't know about orders and jobs.
+- **Dashboards and alerts are files in the repo**, so a new cluster gets them automatically.
+- **It runs on kind and on AWS**, as part of the shared setup. The telemetry pod is never on the ingress in stages 1 and 2.
+
+## Stage 1: follow an order, and find what broke
+
+### Goal
+
+Type an order's ID into Grafana and see every workflow run for it, each run's steps, and their logs. When a step fails, its trace shows which step, the error, and each retry.
+
+**Done when:** with Dgraph stopped, you can find the failing step and its error in Grafana, then start Dgraph and see the same run finish, on kind and on AWS.
+
+### What you'll see
+
+- **An *Order* dashboard:** enter an order ID to list its runs in time order, with failures marked, and its logs underneath.
+- **A trace for each run.** For the order button: the web app's request, Restate receiving it, the hub's attempt, then each step (*received*, *read*, *write*) and the Dgraph queries inside it.
+- **From a log line to its trace, and back.**
+- **Chat questions:** each graph query Claude ran, how long it took and any error, but not what the person typed.
+
+### How it works
+
+- **A new package, `internal/telemetry/`**, sets everything up for both programs. It takes the address from the standard `OTEL_EXPORTER_OTLP_ENDPOINT` variable. Without it, nothing is sent, so tests and local runs don't change.
+- **Restate sends its own traces** once `RESTATE_TRACING_ENDPOINT` is set ([docs](https://docs.restate.dev/server/monitoring/tracing)). It continues the web app's trace, makes a span for each attempt, and passes the trace on to the hub.
+- **One helper wraps each recorded step in a span.** Restate's docs have no tracing guide for Go. But the Go SDK we use already [reads the trace Restate passes on](https://github.com/restatedev/sdk-go/blob/v1.2.1/server/restate.go), so spans made inside a step join the right trace. A step that isn't run again on a retry makes no second span.
+- **Queries to Dgraph and calls to machines** each get a span, from OpenTelemetry's HTTP library. They're only made inside an existing trace, which keeps the page's refreshes out.
+- **Dgraph's errors need marking by hand.** It sends them inside a normal answer, so the HTTP library alone would show a failed or refused query as a success. `internal/graph` marks the span as failed.
+- **Spans never include Dgraph sign-ins' contents:** no passwords or tokens. The Dgraph user, and the source label each request already carries (such as `page-erp`), do go in.
+- **Logs go to two places:** the pod's output, as now, and the collector. Go's `slog` can do both. Handler logs need to be passed the run's context, or they won't carry its trace ID.
+- **Chat queries** go in the span for each query, without their variables. The question, and the full query with its variables, are only written to the pod's own log, as now. Claude writes these queries, so one can still repeat something from the question, such as a lot's name.
+- **Sending to your own tools** is a setting on the telemetry pod, which can pass everything on to a second address.
+
+### A trace can't follow a whole order
+
+Two things break the chain:
+
+- **One-way sends.** When one workflow starts another without waiting, Restate begins a new trace and links it to the first ([docs](https://docs.restate.dev/server/monitoring/tracing)). Nearly all our workflows start this way.
+- **Machine messages.** Redpanda messages can carry a trace ID in their headers, but Restate 1.8.2 doesn't pass on a message's own headers, or read a trace ID from them ([source](https://github.com/restatedev/restate/blob/v1.8.2/crates/ingress-kafka/src/builder.rs)). A real machine wouldn't send one anyway.
+
+So the order and job IDs are what join it all up. A machine's message has its job ID, and the job ID starts with the order ID.
+
+### Steps
+
+1. **The telemetry pod, on kind.** Check it passes the restricted pod security level, set how long data is kept, and measure its memory. If it needs more than 2 GiB, talk to Matt about the other choices.
+2. **Restate's traces.** Add the setting to `deploy/restate/values.yaml`.
+3. **The hub and web app:** the package, the step helper, and spans and logs with order and job IDs. Go tests for the helper, and for nothing being sent when no address is set.
+4. **The *Order* dashboard**, as a file in `deploy/`.
+5. **Break things on purpose:** Dgraph down, a machine down, and the telemetry pod itself down while an order runs.
+6. **On AWS**, then measure memory again. Add a script for opening Grafana, and update the README.
+
+### What Matt will test
+
+- Place an order, copy its ID and open it in the *Order* dashboard. Open a few of its traces.
+- Stop Dgraph, place an order and find out from Grafana alone what's wrong. Start Dgraph and watch the order finish.
+- Stop Mixer 1 during an order, and find the failed call to it.
+- Stop the telemetry pod and place an order. It should finish as normal.
+- Ask the chat a question and find its trace. It should show the queries, but not your question.
+
+### Things to know
+
+- **Memory on AWS.** The server uses about 2.7 of its 7.6 GiB with everything running, so 2 GiB more should fit. The limits of all pods together would then be more than the server has. That only matters if several reach their limit at once.
+- **This image's Grafana has no login by default, and makes everyone an admin.** A network policy should let the factory's pods send telemetry to it, but not open Grafana.
+- **Deploying it** means replacing the hub, so check that no run is in progress first, as usual. Step names and their order must stay the same.
+
+## Stage 2: dashboards and alerts
+
+### Goal
+
+One dashboard that answers "is the factory running well?", and alerts when it isn't.
+
+**Done when:** the dashboard fills in by itself on a new cluster, and stopping a machine or Dgraph raises an alert that clears once it's back, on kind and on AWS.
+
+### What it shows
+
+- **The factory:** orders finished and waiting, jobs finished by machine, how long jobs take, and stuck jobs.
+- **Workflows:** runs, failed attempts and time taken, for each workflow. Rhize's [dashboard templates](https://github.com/libremfg/rhize-templates/tree/main/dashboards) cover the same for its workflows.
+- **Services:** whether each is up, Dgraph's query times, and memory.
+
+### Alerts
+
+- A workflow has been failing for over a minute.
+- A job is stuck, or its machine isn't responding.
+- Dgraph, Restate, Redpanda or the hub is down.
+
+We found no alert rules in Rhize's docs, so these are our own.
+
+### How it works
+
+- **The hub and web app send their metrics** the same way as their traces. The hub counts inside recorded steps, so a retry doesn't normally count the same thing twice.
+- **Restate, Redpanda and Dgraph already offer Prometheus metrics.** The collector fetches them, as Rhize does with its own services. Restate's and Redpanda's network policies need to let it in, on those ports only.
+- **Restate publishes [two Grafana dashboards](https://docs.restate.dev/server/monitoring/metrics).** Try those before building our own for it.
+
+### What Matt will test
+
+- Place three orders and watch the dashboard.
+- Stop Mixer 1, wait for the alert, start it again and see the alert clear. Then the same with Dgraph.
+
+## Stage 3: let others see it
+
+To be planned in detail when Matt picks it. It comes after stage 2, so there's a dashboard worth sharing.
+
+### Goal
+
+Someone with a link can look at the dashboards, traces and logs in their own time, and can't change anything.
+
+**Done when:** on AWS, someone other than Matt can open the dashboard in their own browser and go from an order to its traces, and can't edit anything or reach any other service.
+
+### To decide then
+
+- **Open to anyone, or behind a login?** Open is easiest for visitors. A shared login keeps strangers and scripts out, and fits the [decision log](../decisions.md)'s idea of a login for each employer.
+- **Where is it?** On its own subdomain, or linked from a tab on our page. *View trace* links beside each order would make it easy to find.
+
+### Things to know
+
+- **This image gives everyone admin rights by default**, so visitors must be made read-only first.
+- **Check what a read-only visitor can reach.** They may be able to query everything Grafana stores, not only what's on a dashboard. They may also not get Grafana's free search, so the dashboards would need to link to the traces.
+- **Read what's stored first**, including Claude's queries, as strangers will see it.
+- **It needs a rate limit**, like the order button's, as heavy searches could slow the server.
+
+## Additional ideas
+
+- **Ask the chatbot why something failed.** Give Claude a second tool that searches traces and logs, so "why is this order late?" can be answered with the cause as well as the graph's data. This could be the best demo of the lot.
+- **Logs from Restate, Redpanda and Dgraph**, with Grafana Alloy reading them from the pods. Rhize [installs Alloy too](https://docs.rhize.com/latest/deploy/install/services/).
+- **A debug switch that records each step's data** in its span. Rhize has [one](https://docs.rhize.com/latest/how-to/bpmn/debug-workflows/). Until then, Restate's own page shows what each step returned.
+- **Save the trace ID with each change**, once there's an [audit trail](working-plan.md#additional-ideas), to go from a change to the run that made it.
+- **Traces from an agent**, if one is ever split out from the machine simulators. Rhize's agent sends them.
+
+## Checked for this plan
+
+On 2026-12-28. Look the versions up again before building.
+
+| What | Version | Notes |
+| --- | --- | --- |
+| `grafana/otel-lgtm` | 0.44.0 | Built for ARM and Intel. Can run as a non-root user. We haven't run it |
+| `go.opentelemetry.io/otel` | 1.48.0 | Restate's SDK already brings in 1.44.0 |
+| `otelhttp` (HTTP spans) | 0.73.0 | |
+| `otelslog` (logs) | 0.21.1 | Before 1.0, so it may change |
+| Restate, and its Go SDK | 1.8.2, 1.2.1 | What we run now. The trace behaviour above comes from their docs and source, not from trying it |
