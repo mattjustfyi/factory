@@ -241,6 +241,10 @@ Sources: [audit](https://docs.rhize.com/latest/how-to/audit/), [install services
 - On Kubernetes, installed with Helm charts, on the customer's own network or their preferred cloud. For high availability, at least three nodes.
 - Details that suit locked-down company networks: OpenShift support and custom certificates (4.2.0), and proxy settings for reaching the sign-in provider (4.6.0).
 - How many installations a company with several sites runs is unclear: see [Not known](#not-known).
+- **High availability:** the [platform page](https://rhize.com/platform/#ops)'s card (checked 28 December 2026) says core services run as replicas across a three-node cluster, so the platform keeps running if one node fails. It also says a workflow step that fails partway is kept and can be retried.
+  - The [ISA-95 service](#isa-95-service) is probably an exception, as the sizing guide says to run one copy. Readings would then wait while it restarts *(inferred)*.
+  - [Agents](#rhize-agent) run outside the cluster, so its spare nodes don't cover them *(inferred)*.
+  - A retried step that writes to a machine could write twice, if it failed before [Restate](#restate) recorded it as done *(inferred)*.
 
 Sources: [How Rhize works](https://docs.rhize.com/about-rhize/how-rhize-works/), [install overview](https://docs.rhize.com/latest/deploy/install/overview/), [cluster sizing](https://docs.rhize.com/latest/deploy/deploy-reference/cluster-sizing/), [4.2.0](https://docs.rhize.com/releases/4-2-0/), [4.6.0](https://docs.rhize.com/releases/4-6-0/)
 
