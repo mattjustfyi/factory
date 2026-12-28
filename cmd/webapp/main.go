@@ -1,5 +1,5 @@
-// Command webapp serves the factory's page: the ERP section, the data hub,
-// the shop floor and the chatbot.
+// Command webapp serves the factory's pages, one for each tab, and the
+// addresses they call.
 package main
 
 import (
@@ -17,7 +17,7 @@ import (
 	"github.com/mattjustfyi/factory/internal/web/erp"
 	"github.com/mattjustfyi/factory/internal/web/floor"
 	"github.com/mattjustfyi/factory/internal/web/hub"
-	"github.com/mattjustfyi/factory/internal/web/static"
+	"github.com/mattjustfyi/factory/internal/web/tabs"
 )
 
 func main() {
@@ -44,7 +44,7 @@ func main() {
 	mux.Handle("POST /api/erp/orders", erp.New(restateURL, dgraph).Handler())
 	mux.Handle("POST /api/floor/jobs/{id}/send-again", floor.New(restateURL, dgraph).Handler())
 	mux.Handle("POST /api/chat", chat.New(dgraph, os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("CHAT_MODEL")).Handler())
-	mux.Handle("GET /", http.FileServerFS(static.Files))
+	mux.Handle("GET /", tabs.Handler())
 
 	srv := &http.Server{
 		Addr:              ":" + port,

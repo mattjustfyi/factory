@@ -1,0 +1,46 @@
+/* The title and the row of tabs, on every page. Each tab styles its own
+   content, in its own folder. */
+
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 72rem;
+  padding: 1.5rem;
+}
+
+/* On a phone the row scrolls sideways instead of wrapping. */
+nav {
+  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  display: flex;
+  margin-bottom: 1rem;
+  overflow-x: auto;
+}
+
+nav a {
+  border-bottom: 3px solid transparent;
+  color: inherit;
+  flex: none;
+  opacity: 0.7;
+  padding: 0.5rem 1rem;
+  text-decoration: none;
+}
+
+nav a:hover {
+  opacity: 1;
+}
+
+/* Inside the link, as the scrolling row would cut an outline off. */
+nav a:focus-visible {
+  outline-offset: -3px;
+}
+
+nav a[aria-current] {
+  border-bottom-color: #1e88e5;
+  font-weight: 600;
+  opacity: 1;
+}
