@@ -95,7 +95,7 @@ Suggested by Claude, and open to change.
 - **The *Audit* tab shows old and new values.** Events have only the new one, so the old one comes from the previous record.
 - **A write that changes nothing is recorded but hidden**, such as a retry that saves the same value again.
 - **Resetting the graph doesn't clear the audit trail.** The reset is recorded as an event.
-- **Records are kept with no time limit** for now, so watch the disk.
+- **Records are kept with no time limit** for now, so watch the disk. Notes must never hold personal details, as they can't be taken out later.
 - **Only changes are recorded.** Reads and refused requests aren't, as they change nothing.
 
 ## Stage 1: the history of anything
@@ -122,15 +122,15 @@ Open the *Audit* tab, pick an order, batch, lot or machine, and read what happen
 - **Times** come from the note. Without one, it's when the message reached Redpanda, normally about a second later.
 - **The note is added in one place** in the hub, much as the `page-erp` label is now. Each mutation takes it as a variable.
 - **One request can be several commits.** Dgraph commits each mutation in a request separately, and [marking a job as running](../../internal/workflows/running.graphql) has two. Each needs its own note.
-- **The chatbot's changes:** the web app fills in the note, with the role and query number but not what the person typed. It turns back a mutation that doesn't include it, so Claude adds it and tries again.
-- **Network policies:** Dgraph and the audit service can reach Redpanda, only the audit service can reach PostgreSQL, and only the web app can reach the audit service. Nothing new goes on the ingress except the web app's own address for history.
+- **The chatbot's changes:** the web app fills in the note, with the role and query number but not what the person typed. Claude's mutation only says where the note goes, as a variable. The web app sets its value, and turns back a mutation that leaves the variable out or writes a note of its own, so Claude can't choose what "who" says.
+- **Network policies:** Dgraph and the audit service can reach Redpanda, only the audit service can reach PostgreSQL, and only the web app can reach the audit service, which only answers reads. It doesn't check who's asking, as the history is public anyway. Nothing new goes on the ingress except the web app's own address for history.
 
 ### Steps
 
 1. **Try the main idea first**, on a throwaway Dgraph and Redpanda: do a change and its note arrive with the same commit number, for adding, updating and removing a value? Also see how links and unchanged values look, and count the events in one order. **If the note doesn't work, stop and talk to Matt.**
-2. **Notes:** the schema field, the hub's mutations and the chatbot's, with Go tests that every mutation in the repo carries one.
+2. **Notes:** the schema field, the hub's mutations and the chatbot's, with Go tests that every mutation in the repo carries one, and that a note written by Claude is refused.
 3. **Change events on:** the Dgraph setting, the topic and the network policy.
-4. **PostgreSQL and the audit service:** passwords from a script like `graph-secrets.sh`, one user that owns the table and one that can only add and read. Tests for repeated events, a missing note and a deleted node.
+4. **PostgreSQL and the audit service:** passwords from a script like `graph-secrets.sh`, one user that owns the table and one that can only add and read. The audit service never has the owner's password. Tests for repeated events, a missing note, a deleted node, and that the service's user is refused `UPDATE`, `DELETE` and `TRUNCATE`.
 5. **The *Audit* tab.**
 6. **Break things on purpose:** the audit service, PostgreSQL and Redpanda each down while an order runs.
 7. **On AWS**, then measure memory and disk, and update the README.
@@ -148,7 +148,7 @@ Open the *Audit* tab, pick an order, batch, lot or machine, and read what happen
 
 - **Dgraph won't start unless Redpanda is up.** With change events on, Dgraph connects to Redpanda as it starts, and [exits if it can't](https://github.com/dgraph-io/dgraph/blob/v25.5.2/worker/cdc.go). After a server restart it should keep retrying until Redpanda is ready, but this is a new way for the graph to be down. Once running, it keeps unsent changes and sends them later, using more disk meanwhile.
 - **It starts from when it's switched on.** Earlier changes aren't recorded, and the first change to each field has no old value.
-- **A note says what a service claims.** Anything that can write to the graph could write a false one, including the chatbot, if it were talked into it. The real protection is who can write at all, which [permissions](feature-ai-chatbot.md#-stage-2-permissions) limit.
+- **A note says what a service claims.** Anything that can write to the graph could write a false one, such as a changed service or someone signed in to Dgraph. The web app's check stops the chatbot from doing it. The real protection is who can write at all, which [permissions](feature-ai-chatbot.md#-stage-2-permissions) limit.
 - **Deleting a whole record can't carry a note**, as there's nothing left to write it on, so it shows as *unknown*. The hub never does this, and the chatbot's roles aren't allowed to.
 - **"By" is a service or a role, not a person**, as the web app has no login.
 - **The history is public on AWS**, like the rest of the web app, including names people give to lots.
