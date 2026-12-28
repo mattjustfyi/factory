@@ -17,7 +17,7 @@ These need to be kept separate, so this feature also adds tabs to the page. The 
 ## Stages
 
 - ✅ **[Stage 1](#-stage-1-tabs)** adds the tabs. It merged first, on its own, so other features can use them.
-- **[Stage 2](#stage-2-the-factory-view)** builds the factory view in its tab.
+- ✅ **[Stage 2](#-stage-2-the-factory-view)** builds the factory view in its tab.
 - **[Stage 3](#stage-3-a-clearer-layout)** rearranges it, so it reads from top to bottom.
 
 ## Decisions
@@ -55,7 +55,7 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 
 **Matt tests:** switch tabs, refresh, use the back button, ask the chat a question, and try it on a phone. In the browser's network panel, check that the *Data hub* requests stop when you leave its tab.
 
-## Stage 2: the factory view
+## ✅ Stage 2: the factory view
 
 **Done when:** you can follow an order from waiting to finished on the drawing, and trace any of its batches, on kind and on AWS.
 
@@ -87,7 +87,7 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 2. ✅ **The data:** the view's query and the tracing address, with Go tests.
 3. ✅ **The view**, on its tab, which becomes the one that opens first.
 4. ✅ **The README.**
-5. **On AWS**, once it's merged.
+5. ✅ **On AWS**, deployed 2026-12-29 (images 1.0.69). One order ran from start to finish on the public site, and its last batch traced back to its ingredients.
 
 ### What Matt will test
 
