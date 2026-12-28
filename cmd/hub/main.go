@@ -22,6 +22,7 @@ import (
 	"github.com/mattjustfyi/factory/internal/graph"
 	"github.com/mattjustfyi/factory/internal/isa95"
 	"github.com/mattjustfyi/factory/internal/jobcheck"
+	"github.com/mattjustfyi/factory/internal/telemetry"
 	"github.com/mattjustfyi/factory/internal/workflows"
 )
 
@@ -71,6 +72,11 @@ func main() {
 	port := env("PORT", "9080")
 	dgraphURL := env("DGRAPH_URL", "http://dgraph:8080")
 
+	// Before newServer, which takes a copy of the logger.
+	stopTelemetry, err := telemetry.Setup(context.Background(), "hub")
+	if err != nil {
+		fatal("telemetry", "err", err)
+	}
 	srv, err := newServer(":"+port, graph.New(dgraphURL, "hub", os.Getenv("DGRAPH_PASSWORD")))
 	if err != nil {
 		fatal("restate", "err", err)
@@ -93,5 +99,10 @@ func main() {
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		slog.Error("shutdown", "err", err)
+	}
+	flushCtx, cancelFlush := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancelFlush()
+	if err := stopTelemetry(flushCtx); err != nil {
+		slog.Warn("telemetry not all sent", "err", err)
 	}
 }

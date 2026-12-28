@@ -91,7 +91,7 @@ Type an order's ID into Grafana and see every workflow run for it, each run's st
 
 ### What you'll see
 
-- **An *Order* dashboard:** enter an order ID to list its runs in time order, with failures marked, and its logs underneath.
+- **An *Order* dashboard:** pick one of the latest orders, or enter an ID, to list its runs in time order, with failures marked, the errors, and its logs underneath.
 - **A trace for each run.** For the order button: the web app's request, Restate receiving it, the hub's attempt, then each step (*received*, *read*, *write*) and the Dgraph queries inside it.
 - **From a log line to its trace, and back.**
 - **Chat questions:** each graph query Claude ran, how long it took and any error, but not what the person typed.
@@ -99,13 +99,14 @@ Type an order's ID into Grafana and see every workflow run for it, each run's st
 ### How it works
 
 - **A new package, `internal/telemetry/`**, sets everything up for both programs. It takes the address from the standard `OTEL_EXPORTER_OTLP_ENDPOINT` variable. Without it, nothing is sent, so tests and local runs don't change.
+- **Order and job IDs are put on by one piece of code.** Each handler says which order or job it's about, and every span and log line made after that gets the ID. If a step fails before the hub knows the job, such as looking for a machine's next one, its span has no order.
 - **Restate sends its own traces** once `RESTATE_TRACING_ENDPOINT` is set ([docs](https://docs.restate.dev/server/monitoring/tracing)). It continues the web app's trace, makes a span for each attempt, and passes the trace on to the hub.
-- **One helper wraps each recorded step in a span.** Restate's docs have no tracing guide for Go. But the Go SDK we use already [reads the trace Restate passes on](https://github.com/restatedev/sdk-go/blob/v1.2.1/server/restate.go), so spans made inside a step join the right trace. A step that isn't run again on a retry makes no second span.
-- **Queries to Dgraph and calls to machines** each get a span, from OpenTelemetry's HTTP library. They're only made inside an existing trace, which keeps the page's refreshes out.
-- **Dgraph's errors need marking by hand.** It sends them inside a normal answer, so the HTTP library alone would show a failed or refused query as a success. `internal/graph` marks the span as failed.
+- **One helper wraps each recorded step in a span.** Restate's docs have no tracing guide for Go. But the Go SDK we use already [reads the trace Restate passes on](https://github.com/restatedev/sdk-go/blob/v1.2.1/server/restate.go), so spans made inside a step join the right trace. A step that isn't run again on a retry makes no second span. The helper also logs a failed step, with its order.
+- **Queries to Dgraph and calls to machines** each get a span. They're only made inside an existing trace, which keeps the page's refreshes out.
+- **We make those spans ourselves, not with OpenTelemetry's HTTP library** (changed while building). The library would show a query Dgraph refused as a success, as Dgraph sends errors inside a normal answer, and a busy machine as a failure. It would also store visitors' IP addresses. Ours is one small function.
 - **Spans never include Dgraph sign-ins' contents:** no passwords or tokens. The Dgraph user, and the source label each request already carries (such as `page-erp`), do go in.
 - **Logs go to two places:** the pod's output, as now, and the collector. Go's `slog` can do both. Handler logs need to be passed the run's context, or they won't carry its trace ID.
-- **Chat queries** go in the span for each query, without their variables. The question, and the full query with its variables, are only written to the pod's own log, as now. Claude writes these queries, so one can still repeat something from the question, such as a lot's name.
+- **Chat queries** go in the span for each query, without their variables. Claude's client library adds spans of its own (found while building), with the model, timing and tokens. It leaves out what's said, and we set that in code. The question, and the full query with its variables, are only written to the pod's own log, as now. Claude writes these queries, so one can still repeat something from the question, such as a lot's name.
 - **Sending to your own tools** is a setting on the telemetry pod, which can pass everything on to a second address.
 
 ### A trace can't follow a whole order
@@ -119,12 +120,18 @@ So the order and job IDs are what join it all up. A machine's message has its jo
 
 ### Steps
 
-1. **The telemetry pod and its network policy, on kind.** The policy lets the hub, web app and Restate send telemetry, and lets no pod open Grafana or the stores behind it. Check that from a pod with the web app's label. Also check the telemetry pod passes the restricted pod security level, set how long data is kept, and measure its memory. If it needs more than 2 GiB, talk to Matt about the other choices.
-2. **Restate's traces.** Add the setting to `deploy/restate/values.yaml`.
-3. **The hub and web app:** the package, the step helper, and spans and logs with order and job IDs. Go tests for the helper, and for nothing being sent when no address is set.
-4. **The *Order* dashboard**, as a file in `deploy/`.
-5. **Break things on purpose:** Dgraph down, a machine down, and the telemetry pod itself down while an order runs.
-6. **On AWS**, then measure memory again. Add a script for opening Grafana, and update the README.
+1. ✅ **The telemetry pod and its network policy, on kind.** The policy lets the hub, web app and Restate send telemetry, and lets no pod open Grafana or the stores behind it. Check that from a pod with the web app's label. Also check the telemetry pod passes the restricted pod security level, set how long data is kept, and measure its memory. If it needs more than 2 GiB, talk to Matt about the other choices.
+   - Its programs use 0.5 to 0.7 GB with orders running, and up to 1.6 GB counting disk cache, which is given back when needed. Measured over about 10 minutes, so check it again after a day.
+   - It passes the restricted level as user 10001. Tempo also needs a folder of its own on the volume, `/var/tempo`, or it won't start.
+2. ✅ **Restate's traces.** Add the setting to `deploy/restate/values.yaml`.
+3. ✅ **The hub and web app:** the package, the step helper, and spans and logs with order and job IDs. Go tests for the helper, and for nothing being sent when no address is set.
+4. ✅ **The *Order* dashboard**, as a file in `deploy/k8s/base/telemetry/dashboards/`.
+5. ✅ **Break things on purpose**, on kind: Dgraph down, a machine down, and the telemetry pod itself down while an order runs.
+   - Dgraph down: the order's trace shows the failed `read`, its error, and the retry that worked.
+   - Mixer 1 down: the dashboard shows the call it didn't answer.
+   - Telemetry pod down: the order finished at its normal speed, and the hub and Restate could both restart.
+6. ✅ **Docs.** A script for opening Grafana (`scripts/grafana.sh`), and the README.
+7. **On AWS**, then measure memory again. Once the images are pinned, run `scripts/aws-deploy.sh`, then `KUBE_CONTEXT=factory-aws scripts/restate-install.sh`, which restarts Restate, so do it with no order running.
 
 ### What Matt will test
 
@@ -192,7 +199,7 @@ Someone with a link can look at the dashboards, traces and logs in their own tim
 
 - **This image gives everyone admin rights by default**, so visitors must be made read-only first.
 - **Check what a read-only visitor can reach.** They may be able to query everything Grafana stores, not only what's on a dashboard. They may also not get Grafana's free search, so the dashboards would need to link to the traces.
-- **Read what's stored first**, including Claude's queries, as strangers will see it.
+- **Read what's stored first**, including Claude's queries, as strangers will see it. The chat's traces hold the IDs of our Claude organisation and workspace, which should be taken out.
 - **It needs a rate limit**, like the order button's, as heavy searches could slow the server.
 
 ## Additional ideas
@@ -209,8 +216,8 @@ On 2026-12-28. Look the versions up again before building.
 
 | What | Version | Notes |
 | --- | --- | --- |
-| `grafana/otel-lgtm` | 0.44.0 | Built for ARM and Intel. Can run as a non-root user. We haven't run it |
+| `grafana/otel-lgtm` | 0.44.0 | Built for ARM and Intel. Runs as a non-root user on kind. About 900 MB to download |
 | `go.opentelemetry.io/otel` | 1.48.0 | Restate's SDK already brings in 1.44.0 |
-| `otelhttp` (HTTP spans) | 0.73.0 | |
+| `otlptracehttp`, `otlploghttp` (sending) | 1.48.0, 0.24.0 | |
 | `otelslog` (logs) | 0.21.1 | Before 1.0, so it may change |
-| Restate, and its Go SDK | 1.8.2, 1.2.1 | What we run now. The trace behaviour above comes from their docs and source, not from trying it |
+| Restate, and its Go SDK | 1.8.2, 1.2.1 | What we run now. Tried on kind: traces go from the web app through Restate to the hub's steps, as described above |

@@ -7,6 +7,10 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+
+	"github.com/mattjustfyi/factory/internal/telemetry"
 )
 
 const (
@@ -26,7 +30,9 @@ type Status struct {
 
 // Status asks machine what it's doing. An error means there was no answer, so
 // nothing is known about the machine.
-func (s *Sender) Status(ctx context.Context, machine string) (Status, error) {
+func (s *Sender) Status(ctx context.Context, machine string) (_ Status, err error) {
+	ctx, end := telemetry.Start(ctx, "ask status of "+machine, attribute.String("factory.equipment", machine))
+	defer func() { end(err) }()
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.address(machine)+"/status", nil)

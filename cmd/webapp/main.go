@@ -14,6 +14,7 @@ import (
 
 	"github.com/mattjustfyi/factory/internal/chat"
 	"github.com/mattjustfyi/factory/internal/graph"
+	"github.com/mattjustfyi/factory/internal/telemetry"
 	"github.com/mattjustfyi/factory/internal/web/erp"
 	"github.com/mattjustfyi/factory/internal/web/factoryview"
 	"github.com/mattjustfyi/factory/internal/web/floor"
@@ -22,6 +23,12 @@ import (
 )
 
 func main() {
+	stopTelemetry, err := telemetry.Setup(context.Background(), "webapp")
+	if err != nil {
+		slog.Error("telemetry", "err", err)
+		os.Exit(1)
+	}
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
@@ -44,14 +51,16 @@ func main() {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("ok\n"))
 	})
-	// Both tabs' refreshes only read, so they share a user.
+	// Both tabs' refreshes only read, so they share a user. They aren't traced,
+	// as the page keeps asking for them by itself.
 	pageState := dgraph("page-state", "PAGE_STATE_PASSWORD")
 	mux.Handle("GET /api/state", hub.StateHandler(pageState))
 	mux.Handle("GET /api/factory-view/state", factoryview.StateHandler(pageState))
 	mux.Handle("GET /api/factory-view/batches/{id}/trace", factoryview.TraceHandler(pageState))
-	mux.Handle("POST /api/erp/orders", erp.New(restateURL, dgraph("page-erp", "PAGE_ERP_PASSWORD")).Handler())
-	mux.Handle("POST /api/floor/jobs/{id}/send-again", floor.New(restateURL, dgraph("page-floor", "PAGE_FLOOR_PASSWORD")).Handler())
-	mux.Handle("POST /api/chat", chat.New(map[string]chat.Querier{
+	traced := func(pattern string, h http.Handler) { mux.Handle(pattern, telemetry.Handle(pattern, h)) }
+	traced("POST /api/erp/orders", erp.New(restateURL, dgraph("page-erp", "PAGE_ERP_PASSWORD")).Handler())
+	traced("POST /api/floor/jobs/{id}/send-again", floor.New(restateURL, dgraph("page-floor", "PAGE_FLOOR_PASSWORD")).Handler())
+	traced("POST /api/chat", chat.New(map[string]chat.Querier{
 		"Viewer":     dgraph("chat-viewer", "CHAT_VIEWER_PASSWORD"),
 		"Supervisor": dgraph("chat-supervisor", "CHAT_SUPERVISOR_PASSWORD"),
 	}, os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("CHAT_MODEL")).Handler())
@@ -79,8 +88,14 @@ func main() {
 	slog.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		slog.Error("shutdown", "err", err)
+	stopErr := srv.Shutdown(shutdownCtx)
+	flushCtx, cancelFlush := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancelFlush()
+	if err := stopTelemetry(flushCtx); err != nil {
+		slog.Warn("telemetry not all sent", "err", err)
+	}
+	if stopErr != nil {
+		slog.Error("shutdown", "err", stopErr)
 		os.Exit(1)
 	}
 }

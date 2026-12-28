@@ -151,7 +151,7 @@ func (s *Service) Read(ctx context.Context, u messages.Update) (Changes, error) 
 	}
 
 	if jobOrder != "" && data.JobOrder == nil {
-		slog.Warn("job order not in the graph", "equipment", equipment, "jobOrder", jobOrder)
+		slog.WarnContext(ctx, "job order not in the graph", "equipment", equipment, "jobOrder", jobOrder)
 	}
 	return changes, nil
 }

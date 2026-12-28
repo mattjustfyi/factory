@@ -15,6 +15,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+
+	"github.com/mattjustfyi/factory/internal/telemetry"
 )
 
 // maxResponse caps how much of a response is read, so a runaway query can't
@@ -132,7 +136,19 @@ func (c *Client) signIn(ctx context.Context, refused string) (string, error) {
 //
 // If Dgraph refuses the token, Do signs in again and has one more try. Nothing
 // ran the first time, so that's safe for a mutation too.
-func (c *Client) Do(ctx context.Context, query string, vars map[string]any, out any) error {
+//
+// Inside a trace, it's a span with the query but not its variables. Dgraph
+// answers 200 even when a query fails, so the span goes by the error here. The
+// sign-in is part of it, but only its errors show.
+func (c *Client) Do(ctx context.Context, query string, vars map[string]any, out any) (err error) {
+	source, _ := ctx.Value(sourceKey{}).(string)
+	ctx, end := telemetry.Start(ctx, "Dgraph",
+		attribute.String("db.system.name", "dgraph"),
+		attribute.String("db.query.text", query),
+		attribute.String("factory.user", c.user),
+		attribute.String("factory.source", source))
+	defer func() { end(err) }()
+
 	token, err := c.signIn(ctx, "")
 	if err != nil {
 		return err

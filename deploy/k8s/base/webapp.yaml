@@ -78,6 +78,9 @@ spec:
                   key: chat-supervisor
             - name: RESTATE_URL
               value: http://restate:8080
+            # Where traces and logs go. If nothing's there, they're dropped.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://telemetry:4318
             # The Claude model the chatbot uses.
             - name: CHAT_MODEL
               value: claude-opus-5-6

@@ -28,24 +28,25 @@ type Equipment struct {
 // A rule the update sets off starts its handler on Machine.
 func (e *Equipment) Update(ctx restate.ObjectContext, u messages.Update) error {
 	key := restate.Key(ctx)
-	changes, err := restate.Run(ctx, func(rc restate.RunContext) (isa95.Changes, error) {
+	ctx = aboutJob(ctx, u.Properties[messages.PropJobOrder])
+	changes, err := step(ctx, "read", func(rc restate.RunContext) (isa95.Changes, error) {
 		return e.read(rc, key, u)
-	}, restate.WithName("read"))
+	})
 	if err != nil {
 		return err
 	}
-	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
+	err = stepVoid(ctx, "write", func(rc restate.RunContext) error {
 		return e.service.Write(rc, changes)
-	}, restate.WithName("write"))
+	})
 	if err != nil {
 		return err
 	}
 	for _, r := range changes.Readings {
-		ctx.Log().Info("reading set", "equipment", changes.Equipment, "reading", r.Name, "old", r.Old, "new", r.New)
+		ctx.Log().InfoContext(ctx, "reading set", "equipment", changes.Equipment, "reading", r.Name, "old", r.Old, "new", r.New)
 	}
 	// A one-way send, so the machine's next update doesn't wait for the handler.
 	if m := changes.Match; m != nil {
-		ctx.Log().Info("rule matched", "equipment", m.Event.Equipment, "jobOrder", m.Event.JobOrder, "handler", m.Handler)
+		ctx.Log().InfoContext(ctx, "rule matched", "equipment", m.Event.Equipment, "jobOrder", m.Event.JobOrder, "handler", m.Handler)
 		restate.ObjectSend(ctx, "Machine", m.Event.Equipment, m.Handler).Send(m.Event)
 	}
 	return nil
@@ -63,7 +64,7 @@ func (e *Equipment) read(ctx context.Context, key string, u messages.Update) (is
 		changes, err = e.service.Read(ctx, u)
 	}
 	if errors.Is(err, isa95.ErrBadUpdate) {
-		slog.Warn("update refused", "key", key, "err", err)
+		slog.WarnContext(ctx, "update refused", "key", key, "err", err)
 		return changes, restate.ToTerminalError(err, restate.WithErrorCode(http.StatusBadRequest))
 	}
 	return changes, err

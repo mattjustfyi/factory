@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mattjustfyi/factory/internal/graph"
+	"github.com/mattjustfyi/factory/internal/telemetry"
 )
 
 //go:embed stuck.graphql
@@ -76,13 +77,17 @@ func (f *Floor) stuckJob(ctx context.Context, id string) (string, error) {
 // sendAgain asks the data hub to send the job again, without waiting for it
 // to. It tries once, and with no idempotency key: Restate would remember one,
 // and could ignore a later press for the same job.
-func (f *Floor) sendAgain(ctx context.Context, id string) error {
+func (f *Floor) sendAgain(ctx context.Context, id string) (err error) {
+	ctx, end := telemetry.Start(ctx, "send press to Restate")
+	defer func() { end(err) }()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		f.restate+"/restate/send/JobCheck/"+id+"/SendAgain", nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set(graph.SourceHeader, source)
+	telemetry.Inject(ctx, req.Header)
 	res, err := f.client.Do(req)
 	if err != nil {
 		return err
@@ -105,10 +110,11 @@ func (f *Floor) Handler() http.Handler {
 			http.Error(w, "not a job ID", http.StatusBadRequest)
 			return
 		}
+		ctx := telemetry.WithJob(r.Context(), id)
 		// The detail of a failure goes to the log, not to the public page.
-		job, err := f.stuckJob(r.Context(), id)
+		job, err := f.stuckJob(ctx, id)
 		if err != nil {
-			slog.Error("read job", "id", id, "err", err)
+			slog.ErrorContext(ctx, "read job", "id", id, "err", err)
 			http.Error(w, "couldn't read the graph", http.StatusBadGateway)
 			return
 		}
@@ -116,12 +122,12 @@ func (f *Floor) Handler() http.Handler {
 			http.Error(w, "job isn't stuck", http.StatusConflict)
 			return
 		}
-		if err := f.sendAgain(r.Context(), job); err != nil {
-			slog.Error("send job again", "id", job, "err", err)
+		if err := f.sendAgain(ctx, job); err != nil {
+			slog.ErrorContext(ctx, "send job again", "id", job, "err", err)
 			http.Error(w, "couldn't send the job", http.StatusBadGateway)
 			return
 		}
-		slog.Info("asked to send job again", "id", job)
+		slog.InfoContext(ctx, "asked to send job again", "id", job)
 		w.WriteHeader(http.StatusAccepted)
 	})
 }

@@ -1,0 +1,7 @@
+# Tells Grafana where our dashboards are, next to the image's own.
+apiVersion: 1
+providers:
+  - name: Factory
+    type: file
+    options:
+      path: /factory-dashboards

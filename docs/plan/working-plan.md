@@ -273,6 +273,8 @@ Detailed plan: [feature-observability.md](feature-observability.md).
 See what the data hub is doing, and find out what failed and why, with OpenTelemetry and Grafana, mirroring Rhize (was stage 14).
 
 - **Stage 1: follow an order, and find what broke.** Traces and logs from the hub, web app and Restate, in Grafana. **Done when:** with Dgraph stopped, you can find the failing step and its error in Grafana, then start Dgraph and see the same run finish, on kind and on AWS.
+  - ✅ On kind.
+  - Still to do: AWS.
 - **Stage 2: dashboards and alerts.** **Done when:** the dashboard fills in by itself on a new cluster, and stopping a machine or Dgraph raises an alert that clears once it's back, on kind and on AWS.
 - **Stage 3: let others see it.** Grafana opened up, read-only, so people can look without a screen share. **Done when:** on AWS, someone other than Matt can open the dashboard in their own browser and go from an order to its traces, and can't edit anything or reach any other service.
 
