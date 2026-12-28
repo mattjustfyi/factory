@@ -2,7 +2,7 @@
 
 Dec 28, 2026 · detailed plan for the factory view in the [working plan](working-plan.md#features)
 
-This feature shows how a custom frontend can be built on top of Rhize, for viewing and managing factory operations. It's a live drawing of the factory: batches moving through the machines, problems that need fixing, ingredients left, and what each batch was made from. It's for the people working there, so it uses their words (batch, dough, ingredients), not ISA-95's.
+This feature shows how a custom frontend can be built on top of Rhize, for viewing and managing factory operations. It's a live drawing of the factory: batches moving through the machines, problems that need fixing, ingredients left, and what each batch was made from. It's for the people working there, so it uses their words (batch, dough, ingredients), not ISA-95's. [Stage 3](#stage-3-a-clearer-layout) changes this for the drawing.
 
 ## Additional work: tabs
 
@@ -18,6 +18,7 @@ These need to be kept separate, so this feature also adds tabs to the page. The 
 
 - ✅ **[Stage 1](#-stage-1-tabs)** adds the tabs. It merged first, on its own, so other features can use them.
 - **[Stage 2](#stage-2-the-factory-view)** builds the factory view in its tab.
+- **[Stage 3](#stage-3-a-clearer-layout)** rearranges it, so it reads from top to bottom.
 
 ## Decisions
 
@@ -95,11 +96,58 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 - Restart Oven 1 during a job: it goes *overdue*, dough builds up, it goes *stuck*, and *Send job again* fixes it.
 - Try it on a phone.
 
+## Stage 3: a clearer layout
+
+From Matt's notes after trying stage 2 (2026-12-29).
+
+**Done when:** the page reads from top to bottom in the order things happen, and it's clear which orders are queued and which batches belong to the current order, on kind and on AWS.
+
+### What's wrong now
+
+- **The *Waiting* section mixes two things:** the current order's batches, and the orders behind it.
+- **The hierarchy is wrong.** The current order's name and progress sit outside the grey drawing area, while the next orders are inside it. That makes the next orders look like part of the current one.
+- **Ingredients are at the bottom**, but they come first in the flow.
+
+### The new order, top to bottom
+
+1. **Ingredients left.**
+2. **The *Order 1,000 loaves* button.**
+3. **Orders:** the current one with its progress, and the queued ones, side by side as equals.
+4. **The drawing:** the current order's queued batches → Line 1 → finished. No orders in here.
+5. **Genealogy:** what the picked batch was made from.
+
+### ISA-95 terms
+
+The drawing's labels change to ISA-95 terms. These are the ones [we use](../research/isa-95.md):
+
+| On the page now | ISA-95 term |
+| --- | --- |
+| Order | Operations request |
+| Batch | Work request |
+| A batch's mix or bake | Job order |
+| What a batch was made from | Genealogy (Rhize's word for tracing lots) |
+
+### Maybe: trace forwards from an ingredient
+
+Pick an ingredient lot in the genealogy, and see the other loaves made from it, as a recall would need.
+
+There's only one lot each of flour, water and yeast in the seed data, so for now every loaf comes from the same three and the answer would always be every batch. To be useful, it needs more lots, and orders that move on to the next one.
+
+### To decide when starting this stage
+
+- Whether to include tracing forwards, with the extra lots it needs, or leave it for later.
+- How far the ISA-95 terms go: only the queued batches, or the orders and genealogy too. And whether they replace the everyday words or sit beside them, such as *Batches (work requests)*.
+
+### What Matt will test
+
+- Place three orders: the current one and the two queued are easy to tell apart, and the drawing shows only the current order's batches.
+- Pick a finished batch and see its genealogy.
+- Try it on a phone, where the drawing now starts further down.
+
 ## Additional ideas
 
 - **An ISA-95 tab:** follow one order through the model, from operations request to work requests, job orders, job responses and lots, beside the recipe. Nothing shows this yet.
 - **A services tab:** messages moving through Redpanda, Restate, the hub and Dgraph. Needs the [activity feed](working-plan.md#additional-ideas).
 - **Line 2**, once it's [switched on](working-plan.md#additional-ideas).
-- **Tracing forwards**, for a recall, once there are several flour lots.
 - **Keep the chat when switching tabs.** The web app already holds each chat for 30 minutes, so the page could load it again, with a new address to fetch it from. Or switch tabs with JavaScript instead, with each tab starting and stopping its own refreshing.
 - **Instant updates:** the web app reads Dgraph's change topic, from the activity feed, and pushes changes to the page (SSE).
