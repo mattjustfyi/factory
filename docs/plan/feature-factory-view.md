@@ -1,0 +1,96 @@
+# Feature: factory view
+
+Dec 28, 2026 · detailed plan for the factory view in the [working plan](working-plan.md#features)
+
+This feature shows how a custom frontend can be built on top of Rhize, for viewing and managing factory operations. It's a live drawing of the factory: batches moving through the machines, problems that need fixing, ingredients left, and what each batch was made from. It's for the people working there, so it uses their words (batch, dough, ingredients), not ISA-95's.
+
+## Additional work: tabs
+
+The factory app as a whole has different purposes:
+
+- Show the ISA-95 model under the hood, such as recipes, lots and job responses.
+- Show the services under the hood: Redpanda, Restate, the hub and Dgraph.
+- Show custom frontends built on Rhize, such as this one and the [AI chatbot](feature-ai-chatbot.md).
+
+These need to be kept separate, so this feature also adds tabs to the page. The existing content goes in one tab, and this new view in a second.
+
+## Stages
+
+- **[Stage 1](#stage-1-tabs)** adds the tabs. It merges first, on its own, so other features can use them.
+- **[Stage 2](#stage-2-the-factory-view)** builds the factory view in its tab.
+
+## Decisions
+
+Decided (Matt, 2026-12-28), after trying a prototype:
+
+- **Tabs keep the under the hood parts apart from the frontends.** Each frontend gets its own tab for now, including the chatbot.
+- **Keep from the prototype:** loaves visibly moving through the factory, tracing, total ingredients, working on a phone, and being ready for two lines.
+- **Change:** the machines should look like factory equipment, but still be recognisable.
+- **Leave out:** the 60-second timeline, and *Behind the scenes*.
+- **Leave out Line 2** until it's switched on.
+- **Tabs are isolated, in the page and in the code.** Nothing is shared above them, so any *Order* button sits inside a tab. This can change later.
+- **Today's page stays unchanged**, as the *Data hub* tab.
+- **The factory view opens first**, once it exists. Until then, *Data hub* does.
+- **Tracing only goes backwards for now**, from bread to dough to ingredients.
+
+## Stage 1: tabs
+
+**Done when:** the page has working tabs, on kind and on AWS, and a new tab can be added without touching the others' code.
+
+- The title stays at the top, then a row of tabs, then the open tab's content.
+- Two tabs to start with: *Data hub* (today's page) and *Factory view* (a line saying it's being built).
+- **Each tab has its own folder** of HTML, CSS and JavaScript, and its styles apply only inside it. The shared code is just the title, the row of tabs and the switching.
+- The open tab is in the address (`/#factory-view`), so it can be linked to and survives a refresh.
+- Switching only hides and shows content. Nothing reloads, so a chat carries on in the background.
+- Tabs work with a keyboard, and scroll sideways on a phone.
+- Plain HTML, CSS and JavaScript, as now.
+
+**The chatbot:** its [open pull request](https://github.com/mattjustfyi/factory/pull/137) adds a panel to today's page, in the same HTML and CSS files. Once tabs are merged, it needs updating to put that panel in its own tab and folder. Its script also borrows a helper from today's page, so it needs its own copy. No change to its chat code in Go.
+
+**Matt tests:** switch tabs, refresh, use the back button, and try it on a phone.
+
+## Stage 2: the factory view
+
+**Done when:** you can follow an order from waiting to finished on the drawing, and trace any of its batches, on kind and on AWS.
+
+### What it shows
+
+- **The line:** waiting batches → mixer → dough → oven → finished. Numbered batches move along it, changing from ticket to dough to loaves.
+- **Each machine:** its state, its batch and how far through the job it is. A job past its time shows as *overdue*, before the hub's check at 30 seconds.
+- **Stuck machines**, with the *Send job again* button.
+- **An *Order 1,000 loaves* button** of its own, so you can start an order and watch it without leaving the tab.
+- **The order:** loaves finished out of 1,000, and the orders waiting behind it.
+- **Ingredients:** kilograms left, and how many more orders that covers. Numbers rather than filling tanks, as an order uses only 0.1% of the stock and a tank would never seem to move.
+- **Tracing:** pick a batch to see its bread lot, dough lot and ingredient lots, with the machines and times.
+
+### How it works
+
+- **Almost all the data is in the graph already.** The view gets its own Go package, query and address, rather than adding to the *Data hub* tab's. It reads the same things plus each machine's line, job start times and stock. Tracing has a second address, called when a batch is picked.
+- **The buttons call the addresses that exist today**, so the queue and rate limits still apply.
+- **It checks for updates every second**, where the *Data hub* tab checks every two. Jobs take 5 seconds, so animating between checks looks live enough without SSE or the change feed.
+- **A batch slides to wherever it is now.** A check can miss a step, so the drawing can't assume it sees every one.
+- **Lines come from the data**, with a setting for which to show. Switching on Line 2 then means changing the setting, not the drawing.
+- **The server sends its own time with each update**, so *overdue* isn't wrong on a device whose clock is off.
+- **The machines are simple side-on drawings**, like a control room screen: an industrial spiral mixer and a deck oven, in greys, keeping strong colours for problems.
+
+### Steps
+
+1. **Redraw the machines** in the prototype, and show Matt before building the rest.
+2. **The data:** the view's query and the tracing address, with Go tests.
+3. **The view**, on its tab, which becomes the one that opens first.
+4. **On AWS**, then the README.
+
+### What Matt will test
+
+- Place two orders and follow a batch from start to finish.
+- Pick a finished batch and trace it. Pick a waiting one, which has nothing to trace yet.
+- Restart Oven 1 during a job: it goes *overdue*, dough builds up, it goes *stuck*, and *Send job again* fixes it.
+- Try it on a phone.
+
+## Additional ideas
+
+- **An ISA-95 tab:** follow one order through the model, from operations request to work requests, job orders, job responses and lots, beside the recipe. Nothing shows this yet.
+- **A services tab:** messages moving through Redpanda, Restate, the hub and Dgraph. Needs the [activity feed](working-plan.md#additional-ideas).
+- **Line 2**, once it's [switched on](working-plan.md#additional-ideas).
+- **Tracing forwards**, for a recall, once there are several flour lots.
+- **Instant updates:** the web app reads Dgraph's change topic, from the activity feed, and pushes changes to the page (SSE).

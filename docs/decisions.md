@@ -21,3 +21,7 @@ The data hub isn't multitenant so any effort spent on this for demo purposes is 
 ## 2026-12-22: Restate reads Redpanda itself, no separate container
 
 We're not building anything long-term here and there's no additional learning/demonstration value for going with a separate container especially when we have to build it ourselves.
+
+## 2026-12-28: Tabs for different UIs and the internals
+
+Use tabs to separate different UI usecases built on Rhize and to be able to show the internals of how this application is working while not cluttering those UIs
