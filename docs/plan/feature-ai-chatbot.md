@@ -142,7 +142,7 @@ Built in one go, then tested as a whole.
 2. ✅ **The panel.** Asking, streaming, showing queries, *New chat*, and errors.
 3. ✅ **Try every question above on kind.** Check the answers against the graph, and improve the prompt where they're wrong. Move any it can't answer to [future questions](#future-questions).
    - Opus 5.6 answered them all, mostly in 3 to 10 seconds, and its figures matched a separate count. Nothing had to move.
-   - Haiku 5.5 got the main figures right, but wrote messier answers (sometimes with Markdown), took up to 38 seconds on the averages, and got one local time wrong by an hour.
+   - Haiku 5.5 got the main figures right, but wrote messier answers (sometimes with Markdown), took up to 38 seconds on the averages, and gave local times an hour out in two chats.
 4. **On AWS.** Add the secret, pin the images and deploy.
 5. ✅ **Docs.** The README.
 
