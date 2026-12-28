@@ -50,6 +50,7 @@ Decided (Matt, 2026-12-28), after trying a prototype:
 **Things to know:**
 
 - Switching tabs loses the chat's conversation, and cuts off an answer still being written, as the page doesn't keep the chat ([idea](#additional-ideas)).
+- The chat is on the public site too, and has [no limits yet](feature-ai-chatbot.md#limits-and-cost). Only the monthly spend limit protects the bill.
 
 **Matt tests:** switch tabs, refresh, use the back button, ask the chat a question, and try it on a phone. In the browser's network panel, check that the *Data hub* requests stop when you leave its tab.
 
