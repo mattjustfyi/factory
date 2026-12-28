@@ -16,6 +16,8 @@ RUN go mod download
 
 COPY cmd/ cmd/
 COPY internal/ internal/
+# The schema and example queries, which the web app embeds.
+COPY graph/ graph/
 
 ARG PROGRAM TARGETOS TARGETARCH
 RUN test -n "$PROGRAM" && test -d "cmd/$PROGRAM" || { echo "set --build-arg PROGRAM=<a directory in cmd/>" >&2; exit 1; }

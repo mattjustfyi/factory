@@ -1,6 +1,7 @@
 // Package graph is a tiny GraphQL client for Dgraph: it posts a query with
-// its variables and decodes the result or its errors. The web app only ever
-// sends its own fixed queries, never ones from the browser.
+// its variables and decodes the result or its errors. The factory's own code
+// sends fixed queries, never ones from the browser. The chatbot
+// (internal/chat) also sends ones that Claude writes.
 package graph
 
 import (

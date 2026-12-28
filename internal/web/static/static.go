@@ -4,5 +4,5 @@ package static
 
 import "embed"
 
-//go:embed index.html style.css app.js
+//go:embed index.html style.css app.js chat.js
 var Files embed.FS

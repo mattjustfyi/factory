@@ -16,6 +16,7 @@ func TestFilesServed(t *testing.T) {
 	for path, wantType := range map[string]string{
 		"/":          "text/html",
 		"/app.js":    "text/javascript",
+		"/chat.js":   "text/javascript",
 		"/style.css": "text/css",
 	} {
 		res, err := http.Get(srv.URL + path)
