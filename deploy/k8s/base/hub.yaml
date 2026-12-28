@@ -52,6 +52,9 @@ spec:
                 secretKeyRef:
                   name: dgraph-users
                   key: hub
+            # Where traces and logs go. If nothing's there, they're dropped.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://telemetry:4318
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

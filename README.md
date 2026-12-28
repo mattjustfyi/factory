@@ -4,7 +4,7 @@ A small, fake bread factory running on Kubernetes, with a mini manufacturing dat
 
 The goals, architecture and staged build plan are in [docs/plan/working-plan.md](docs/plan/working-plan.md).
 
-So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which runs the data hub's Go program. The button sends an order to Restate, and the hub checks the stock, splits the order into batches and jobs, and sends the first mix job to Line 1's mixer. Restate also hands each machine message to the hub to record in the graph, so the page shows what the machines are doing. As jobs finish, the hub records what they made and used and sends the next ones, until Line 1 has made the whole order. If a job doesn't finish, the hub asks its machine what it's doing and the page says what it found, with a button to send a lost job again. A chat panel on the page [answers questions about the factory](#asking-the-factory), with Claude querying the graph. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda and Restate are reachable only through an SSH tunnel.
+So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which runs the data hub's Go program. The button sends an order to Restate, and the hub checks the stock, splits the order into batches and jobs, and sends the first mix job to Line 1's mixer. Restate also hands each machine message to the hub to record in the graph, so the page shows what the machines are doing. As jobs finish, the hub records what they made and used and sends the next ones, until Line 1 has made the whole order. If a job doesn't finish, the hub asks its machine what it's doing and the page says what it found, with a button to send a lost job again. A chat panel on the page [answers questions about the factory](#asking-the-factory), with Claude querying the graph. [Grafana](#seeing-what-the-hub-is-doing) shows what happened to each order, step by step, and what failed. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda, Restate and Grafana are reachable only through an SSH tunnel.
 
 ## Running it locally
 
@@ -461,6 +461,50 @@ SKIP_RUN_CHECK=1 scripts/hub-kind.sh
 
 The check covers the two scripts only. `kubectl apply -k deploy/k8s/local` can also restart the hub, if you've changed its Kubernetes files.
 
+## Seeing what the hub is doing
+
+The hub, the web app and Restate send traces and logs to the telemetry pod, which holds Grafana and the tools that store them: Tempo for traces and Loki for logs. A *trace* is the record of one workflow run, made of *spans*, one for each step, with how long it took and any error. The pod comes up with the rest. Its image is about 900 MB, so the first start takes a few minutes.
+
+Open Grafana, which starts on the *Order* dashboard:
+
+```bash
+scripts/grafana.sh kind
+```
+
+Then open `http://localhost:3000`. For AWS, open the tunnel, use `scripts/grafana.sh aws` and open `http://localhost:13000`.
+
+Click an order under *Latest orders*, or type any order's ID at the top. Below it are:
+
+- **Runs:** each time Restate ran a workflow for the order. One that failed and was tried again has a row for each try.
+- **Failures:** the steps that failed, and machines that didn't answer, with the error.
+- **Logs:** what the hub and the web app logged about the order. Open a line for a link to its trace.
+
+Click a trace to see its steps, and the Dgraph queries inside them. *Related logs* there goes back to the logs.
+
+An order is over 100 short runs, each with its own trace, because Restate starts a new trace when one workflow starts another without waiting. The order's ID is on every span and log line instead.
+
+To see it find a problem, stop Dgraph and place an order:
+
+```bash
+kubectl --context kind-factory -n factory scale statefulset/dgraph --replicas=0
+```
+
+After about 20 seconds, refresh the dashboard: the order's `Start` run has failed at its `read` step. Bring Dgraph back, and the same trace gets a try that works:
+
+```bash
+kubectl --context kind-factory -n factory scale statefulset/dgraph --replicas=1
+```
+
+For the chat's questions, go to *Explore*, pick *Tempo* and *TraceQL*, and search for `{ name = "POST /api/chat" }`. Each trace shows the queries Claude ran, how long each took and any error. What the person typed isn't there. It's only in the web app's own log, though Claude can repeat part of it in a query.
+
+Things to know:
+
+- **Nothing waits for it.** If the telemetry pod is down, traces and logs are dropped and the factory carries on. The hub's and web app's logs are still in their pods, for `kubectl logs`.
+- **Grafana has no login, and makes everyone an admin.** Never put it on the ingress. A network policy keeps other pods out.
+- **It keeps 7 days**, on a volume.
+- **The page's refresh isn't traced**, as it runs every 2 seconds and would bury everything else.
+- **To send it all to your own tools too**, set `OTEL_EXPORTER_OTLP_ENDPOINT` on the telemetry pod ([telemetry.yaml](deploy/k8s/base/telemetry/telemetry.yaml)) to their OpenTelemetry address.
+
 ## Starting over
 
 To drop everything in Dgraph (including anything written since the last load) and load the starting data again:
@@ -670,7 +714,7 @@ KUBE_CONTEXT=factory-aws scripts/restate-install.sh
 KUBE_CONTEXT=factory-aws scripts/restate-setup.sh
 ```
 
-After deploying a hub with a new or renamed handler, run the setup script again. [Following one update](#following-one-update) and [Breaking it on purpose](#breaking-it-on-purpose) work here too, with `--context factory-aws` on each `kubectl`, and the public page in place of the forwarded one. Nothing about Restate or the hub is reachable from outside.
+Run the install script again after changing [deploy/restate/values.yaml](deploy/restate/values.yaml). After deploying a hub with a new or renamed handler, run the setup script again. [Following one update](#following-one-update) and [Breaking it on purpose](#breaking-it-on-purpose) work here too, with `--context factory-aws` on each `kubectl`, and the public page in place of the forwarded one. Nothing about Restate or the hub is reachable from outside.
 
 ### Starting and stopping
 
@@ -706,7 +750,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | --- | --- |
 | `deploy/kind/` | kind cluster config |
 | `deploy/aws/` | Terraform for the AWS server, the k3s install script and the example settings file |
-| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph, Redpanda, the four simulators, the web app, Restate's service account and network policy, and the hub) plus a `local/` overlay (the locally built images and Redpanda Console) and an `aws/` one (the base plus the web app's HTTPS ingress, the buttons' rate limit and certificate issuers) |
+| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph, Redpanda, the four simulators, the web app, Restate's service account and network policy, the hub, and the telemetry pod with its dashboards) plus a `local/` overlay (the locally built images and Redpanda Console) and an `aws/` one (the base plus the web app's HTTPS ingress, the buttons' rate limit and certificate issuers) |
 | `deploy/restate/` | Settings for Restate's Helm chart |
 | `cmd/webapp/` | The web app's `main.go` |
 | `cmd/machine-sim/` | The machine simulator's `main.go` |
@@ -718,11 +762,12 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `internal/sim/` | The simulator: its state, job timer and HTTP handlers |
 | `internal/messages/` | The machine update message type |
 | `internal/graph/` | A small GraphQL client for Dgraph, which signs in and labels requests |
+| `internal/telemetry/` | Sends traces and logs to the telemetry pod, labelled with the order and job |
 | `internal/chat/` | The chat: Claude's instructions (`prompt.md`), its query tool and the chats in memory |
 | `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `floor/` (the *Send job again* button) and `tabs/` (the pages, with a folder for each tab) |
 | `build/` | The Dockerfile shared by the web app, the simulator and the hub |
 | `.github/workflows/` | Builds and pushes the web app's, simulator's and hub's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |
-| `scripts/` | Load and reset scripts for the graph, `graph-secrets.sh` and `graph-users.sh` for its passwords and users, `graph-login.sh`, which they share, `webapp-kind.sh`, `machine-sim-kind.sh` and `hub-kind.sh` for the images on kind, `chat-key.sh` to put the chat's API key in the cluster, `redpanda-topics.sh` to create the topic, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, and the `aws-*` scripts for the server and for forwarding its graph |
+| `scripts/` | Load and reset scripts for the graph, `graph-secrets.sh` and `graph-users.sh` for its passwords and users, `graph-login.sh`, which they share, `webapp-kind.sh`, `machine-sim-kind.sh` and `hub-kind.sh` for the images on kind, `chat-key.sh` to put the chat's API key in the cluster, `redpanda-topics.sh` to create the topic, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, `grafana.sh` to open Grafana, and the `aws-*` scripts for the server and for forwarding its graph |
 | `docs/plan/` | Working plan and detailed stage plans |
 | `docs/decisions.md` | Decision log |

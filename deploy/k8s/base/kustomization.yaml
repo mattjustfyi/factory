@@ -14,3 +14,4 @@ resources:
   - restate.yaml
   - hub.yaml
   - hub-network-policy.yaml
+  - telemetry

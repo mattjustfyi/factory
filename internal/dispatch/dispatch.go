@@ -11,6 +11,10 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+
+	"github.com/mattjustfyi/factory/internal/telemetry"
 )
 
 // ErrBusy means the machine is running another job, so it didn't take this one.
@@ -43,7 +47,17 @@ func New() *Sender {
 //
 // ErrBusy means the machine is running something else. After any other error
 // it isn't known whether the machine took the job.
-func (s *Sender) Send(ctx context.Context, machine, jobOrder string) error {
+func (s *Sender) Send(ctx context.Context, machine, jobOrder string) (err error) {
+	ctx, end := telemetry.Start(ctx, "send job to "+machine, attribute.String("factory.equipment", machine))
+	defer func() {
+		// Busy is an answer, not a failure.
+		if errors.Is(err, ErrBusy) {
+			end(nil)
+			return
+		}
+		end(err)
+	}()
+
 	body, err := json.Marshal(struct {
 		JobOrder string `json:"jobOrder"`
 	}{jobOrder})

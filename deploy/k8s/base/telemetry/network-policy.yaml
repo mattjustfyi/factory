@@ -1,0 +1,36 @@
+# Who can reach the telemetry pod: the hub and the web app (4318, HTTP) and
+# Restate (4317, gRPC), only to send traces and logs. No pod can open Grafana
+# (3000), where everyone is an admin, or the stores behind it.
+#
+# kubectl port-forward doesn't go through the pod network, so it isn't
+# affected: that's how to open Grafana.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: telemetry
+spec:
+  # Must match the pod's labels in telemetry.yaml: if they drift apart, this
+  # policy selects nothing and Grafana is open to every pod.
+  podSelector:
+    matchLabels:
+      app: telemetry
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: hub
+        - podSelector:
+            matchLabels:
+              app: webapp
+      ports:
+        - protocol: TCP
+          port: 4318
+    - from:
+        - podSelector:
+            matchLabels:
+              app: restate
+      ports:
+        - protocol: TCP
+          port: 4317

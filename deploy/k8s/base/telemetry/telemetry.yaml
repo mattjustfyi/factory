@@ -1,0 +1,149 @@
+# The telemetry pod: Grafana's all-in-one image, holding an OpenTelemetry
+# collector, Tempo (traces), Loki (logs), Prometheus (metrics) and Grafana. The
+# hub, the web app and Restate send to it, and carry on as normal when it's
+# down. Grafana Labs makes it for development and demos, not production.
+#
+# Grafana has no login here and makes everyone an admin, so keep it off the
+# ingress. network-policy.yaml keeps other pods out. Open it with
+# scripts/grafana.sh.
+#
+# To send everything to your own tools as well, set
+# OTEL_EXPORTER_OTLP_ENDPOINT below to their OTLP/HTTP address, and
+# OTEL_EXPORTER_OTLP_HEADERS, from a Secret, to any sign-in they need.
+apiVersion: v1
+kind: Service
+metadata:
+  name: telemetry
+  labels:
+    app: telemetry
+spec:
+  type: ClusterIP
+  selector:
+    app: telemetry
+  ports:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: otlp-grpc
+    - name: otlp-http
+      port: 4318
+      targetPort: otlp-http
+    - name: grafana
+      port: 3000
+      targetPort: grafana
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: telemetry
+  labels:
+    app: telemetry
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telemetry
+  labels:
+    app: telemetry
+spec:
+  replicas: 1
+  # The old pod has to let go of the volume before the new one starts.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: telemetry
+  template:
+    metadata:
+      labels:
+        app: telemetry
+    spec:
+      automountServiceAccountToken: false
+      # The image runs as root unless told otherwise. It supports any user in
+      # group 0, which owns its files.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 0
+        fsGroup: 0
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      # It gives its programs 5 seconds to stop.
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: telemetry
+          image: grafana/otel-lgtm:0.44.0@sha256:9fe7517699e00adb1573b52f5c6217813b1360090629e1f115e2d9f5721a53a2
+          ports:
+            - name: grafana
+              containerPort: 3000
+            - name: otlp-grpc
+              containerPort: 4317
+            - name: otlp-http
+              containerPort: 4318
+          env:
+            # Keep 7 days of each.
+            - name: PROMETHEUS_EXTRA_ARGS
+              value: --storage.tsdb.retention.time=7d
+            - name: LOKI_EXTRA_ARGS
+              value: >-
+                -store.retention=7d -compactor.retention-enabled=true
+                -compactor.delete-request-store=filesystem
+                -reporting.enabled=false
+            - name: TEMPO_EXTRA_ARGS
+              value: >-
+                -backend-scheduler.provider.work.compaction.block-retention=168h
+                -backend-worker.compaction.block-retention=168h
+                -reporting.enabled=false
+            - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
+              value: /factory-dashboards/order.json
+            # No usage data to Grafana Labs, here and in the arguments above.
+            - name: GF_ANALYTICS_REPORTING_ENABLED
+              value: "false"
+            - name: GF_ANALYTICS_CHECK_FOR_UPDATES
+              value: "false"
+            - name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES
+              value: "false"
+          # The root filesystem stays writable: the image's scripts write their
+          # settings next to themselves.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            exec:
+              command: ["test", "-f", "/tmp/ready"]
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            # Tempo keeps the newest traces here, whatever its settings file
+            # says, and only root could make the folder.
+            - name: data
+              mountPath: /var/tempo
+              subPath: tempo-live
+            - name: dashboards
+              mountPath: /factory-dashboards/order.json
+              subPath: order.json
+              readOnly: true
+            - name: dashboards
+              mountPath: /otel-lgtm/grafana/conf/provisioning/dashboards/factory.yaml
+              subPath: provider.yaml
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: telemetry
+        - name: dashboards
+          configMap:
+            name: telemetry-dashboards

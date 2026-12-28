@@ -20,6 +20,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/toolrunner"
 
 	"github.com/mattjustfyi/factory/internal/graph"
+	"github.com/mattjustfyi/factory/internal/telemetry"
 )
 
 // DefaultModel answers questions unless CHAT_MODEL says otherwise.
@@ -106,9 +107,16 @@ func New(roles map[string]Querier, apiKey, model string, opts ...option.RequestO
 	if model == "" {
 		model = DefaultModel
 	}
+	opts = append([]option.RequestOption{
+		option.WithAPIKey(apiKey),
+		// The client adds spans of its own to a question's trace, with the
+		// model, timing and tokens. This is its default, set here so that no
+		// environment variable can add what people type.
+		option.WithOpenTelemetryTracesContentMode(option.OpenTelemetryContentModeMetadataOnly),
+	}, opts...)
 	return &Chats{
 		roles:  roles,
-		claude: anthropic.NewClient(append([]option.RequestOption{option.WithAPIKey(apiKey)}, opts...)...),
+		claude: anthropic.NewClient(opts...),
 		model:  model,
 		ready:  apiKey != "",
 		system: systemPrompt(),
@@ -211,14 +219,15 @@ func (c *Chats) Handler() http.Handler {
 		// Enough of the ID to tell chats apart, but not to join one.
 		name := id[:min(8, len(id))]
 		log := slog.With("chat", name, "role", q.Role, "user", role.User())
-		log.Info("chat question", "question", q.Question)
+		// What people type stays in the pod's own log.
+		log.InfoContext(telemetry.PodOnly(r.Context()), "chat question", "question", q.Question)
 		start := c.now()
 		if err := c.answer(r.Context(), log, name, chat, role, q, send); err != nil {
-			log.Error("chat answer failed", "err", err)
+			log.ErrorContext(r.Context(), "chat answer failed", "err", err)
 			send(event{Type: "error", Text: pageMessage(err)})
 			return
 		}
-		log.Info("chat answered", "seconds", c.now().Sub(start).Seconds())
+		log.InfoContext(r.Context(), "chat answered", "seconds", c.now().Sub(start).Seconds())
 		send(event{Type: "done"})
 	})
 }
@@ -296,7 +305,7 @@ func (c *Chats) answer(ctx context.Context, log *slog.Logger, name string, chat 
 		// The runner's last round only finds there's nothing left to do.
 		if m := runner.LastMessage(); m != logged {
 			logged = m
-			log.Info("chat tokens", "model", string(m.Model), "in", m.Usage.InputTokens, "cacheRead", m.Usage.CacheReadInputTokens,
+			log.InfoContext(ctx, "chat tokens", "model", string(m.Model), "in", m.Usage.InputTokens, "cacheRead", m.Usage.CacheReadInputTokens,
 				"cacheWrite", m.Usage.CacheCreationInputTokens, "out", m.Usage.OutputTokens)
 		}
 	}
@@ -329,7 +338,9 @@ func queryTool(log *slog.Logger, name string, role Querier, send func(event)) (a
 			mu.Unlock()
 
 			vars, _ := json.Marshal(in.Variables)
-			log.Info("chat query", "n", n, "query", in.Query, "variables", string(vars))
+			// The variables can hold what the person typed. The query itself is in
+			// the graph's span.
+			log.InfoContext(telemetry.PodOnly(ctx), "chat query", "n", n, "query", in.Query, "variables", string(vars))
 			send(event{Type: "query", N: n, Query: in.Query, Variables: in.Variables})
 			var data json.RawMessage
 			err := role.Do(graph.WithSource(ctx, fmt.Sprintf("chat/%s/query-%d", name, n)), in.Query, in.Variables, &data)
@@ -338,7 +349,7 @@ func queryTool(log *slog.Logger, name string, role Querier, send func(event)) (a
 			}
 			if err != nil {
 				refused := graph.Refused(err)
-				log.Warn("chat query failed", "n", n, "refused", refused, "err", err)
+				log.WarnContext(ctx, "chat query failed", "n", n, "refused", refused, "err", err)
 				send(event{Type: "result", N: n, Error: err.Error(), Refused: refused})
 				return anthropic.BetaToolResultBlockParamContentUnion{}, err
 			}

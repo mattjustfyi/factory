@@ -103,7 +103,7 @@ func (s *Service) Look(ctx context.Context, job string) (Finding, error) {
 
 	switch {
 	case noAnswer != nil:
-		slog.Warn("no answer from machine", "equipment", machine, "jobOrder", job, "err", noAnswer)
+		slog.WarnContext(ctx, "no answer from machine", "equipment", machine, "jobOrder", job, "err", noAnswer)
 		return Finding{Problem: NotResponding}, nil
 	case status.JobOrder == job && status.State == messages.StateRunning:
 		return Finding{Problem: Late}, nil
@@ -145,14 +145,14 @@ func (s *Service) SendAgain(ctx context.Context, job string) (bool, error) {
 		return false, err
 	}
 	if machine == "" || problem != Stuck {
-		slog.Info("job isn't stuck, nothing sent", "jobOrder", job)
+		slog.InfoContext(ctx, "job isn't stuck, nothing sent", "jobOrder", job)
 		return false, nil
 	}
 	if err := s.machines.Send(ctx, machine, job); err != nil {
-		slog.Warn("job not sent again", "equipment", machine, "jobOrder", job, "err", err)
+		slog.WarnContext(ctx, "job not sent again", "equipment", machine, "jobOrder", job, "err", err)
 		return false, nil
 	}
-	slog.Info("job sent again", "equipment", machine, "jobOrder", job)
+	slog.InfoContext(ctx, "job sent again", "equipment", machine, "jobOrder", job)
 	return true, nil
 }
 

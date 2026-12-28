@@ -8,6 +8,7 @@ import (
 
 	"github.com/mattjustfyi/factory/internal/dispatch"
 	"github.com/mattjustfyi/factory/internal/isa95"
+	"github.com/mattjustfyi/factory/internal/telemetry"
 	"github.com/mattjustfyi/factory/internal/workflows"
 )
 
@@ -27,56 +28,60 @@ type Machine struct {
 // job.
 func (m *Machine) StartNext(ctx restate.ObjectContext) error {
 	equipment := restate.Key(ctx)
-	job, err := restate.Run(ctx, func(rc restate.RunContext) (workflows.Job, error) {
-		return m.service.Next(rc, equipment)
-	}, restate.WithName("next"))
+	job, err := step(ctx, "next", func(rc restate.RunContext) (workflows.Job, error) {
+		job, err := m.service.Next(rc, equipment)
+		telemetry.WithJob(rc, job.ID) // labels this step's span
+		return job, err
+	})
 	if err != nil {
 		return err
 	}
 	if job.ID == "" {
-		ctx.Log().Info("nothing to send", "equipment", equipment)
+		ctx.Log().InfoContext(ctx, "nothing to send", "equipment", equipment)
 		return nil
 	}
-	claimed, err := restate.Run(ctx, func(rc restate.RunContext) (bool, error) {
+	ctx = aboutJob(ctx, job.ID)
+	claimed, err := step(ctx, "claim", func(rc restate.RunContext) (bool, error) {
 		return m.service.Claim(rc, job)
-	}, restate.WithName("claim"))
+	})
 	if err != nil {
 		return err
 	}
 	if !claimed {
-		ctx.Log().Warn("job taken or gone, nothing sent", "job", job.ID, "equipment", equipment)
+		ctx.Log().WarnContext(ctx, "job taken or gone, nothing sent", "job", job.ID, "equipment", equipment)
 		return nil
 	}
 	// Before the send, which doesn't finish while the machine is down.
 	scheduleCheck(ctx, job.ID)
-	taken, err := restate.Run(ctx, func(rc restate.RunContext) (bool, error) {
+	taken, err := step(ctx, "send", func(rc restate.RunContext) (bool, error) {
 		return m.send(rc, job)
-	}, restate.WithName("send"))
+	})
 	if err != nil {
 		return err
 	}
 	if taken {
-		ctx.Log().Info("job sent", "job", job.ID, "equipment", equipment)
+		ctx.Log().InfoContext(ctx, "job sent", "job", job.ID, "equipment", equipment)
 		return nil
 	}
-	ctx.Log().Info("machine busy, job left waiting", "job", job.ID, "equipment", equipment)
-	return restate.RunVoid(ctx, func(rc restate.RunContext) error {
+	ctx.Log().InfoContext(ctx, "machine busy, job left waiting", "job", job.ID, "equipment", equipment)
+	return stepVoid(ctx, "clear", func(rc restate.RunContext) error {
 		return m.service.Clear(rc, job)
-	}, restate.WithName("clear"))
+	})
 }
 
 // JobRunning records that the machine has started a job. A rule will send it;
 // the machine ID is the key, whatever the event says.
 func (m *Machine) JobRunning(ctx restate.ObjectContext, e isa95.Event) error {
 	e.Equipment = restate.Key(ctx)
-	skip, err := restate.Run(ctx, func(rc restate.RunContext) (string, error) {
+	ctx = aboutJob(ctx, e.JobOrder)
+	skip, err := step(ctx, "running", func(rc restate.RunContext) (string, error) {
 		return m.service.Running(rc, e)
-	}, restate.WithName("running"))
+	})
 	if err != nil {
 		return err
 	}
 	if skip != "" {
-		ctx.Log().Warn("running job not recorded", "equipment", e.Equipment, "jobOrder", e.JobOrder, "reason", skip)
+		ctx.Log().WarnContext(ctx, "running job not recorded", "equipment", e.Equipment, "jobOrder", e.JobOrder, "reason", skip)
 	}
 	return nil
 }
@@ -121,38 +126,39 @@ func startNext(ctx restate.ObjectContext, equipment string) {
 // recorded read.
 func (m *Machine) finish(ctx restate.ObjectContext, e isa95.Event) (workflows.Finished, error) {
 	e.Equipment = restate.Key(ctx)
-	done, err := restate.Run(ctx, func(rc restate.RunContext) (workflows.Finished, error) {
+	ctx = aboutJob(ctx, e.JobOrder)
+	done, err := step(ctx, "read", func(rc restate.RunContext) (workflows.Finished, error) {
 		return m.service.ReadFinished(rc, e)
-	}, restate.WithName("read"))
+	})
 	if err != nil {
 		return done, err
 	}
 	if done.Skip != "" {
-		ctx.Log().Warn("finished job not recorded", "equipment", e.Equipment, "jobOrder", e.JobOrder, "reason", done.Skip)
+		ctx.Log().WarnContext(ctx, "finished job not recorded", "equipment", e.Equipment, "jobOrder", e.JobOrder, "reason", done.Skip)
 		return done, nil
 	}
 	if len(done.Shortages) > 0 {
-		ctx.Log().Warn("stock ran short", "jobOrder", e.JobOrder, "shortages", done.Shortages)
+		ctx.Log().WarnContext(ctx, "stock ran short", "jobOrder", e.JobOrder, "shortages", done.Shortages)
 	}
-	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
+	err = stepVoid(ctx, "lots", func(rc restate.RunContext) error {
 		return m.service.WriteLots(rc, done)
-	}, restate.WithName("lots"))
+	})
 	if err != nil {
 		return done, err
 	}
-	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
+	err = stepVoid(ctx, "response", func(rc restate.RunContext) error {
 		return m.service.WriteResponse(rc, e, done)
-	}, restate.WithName("response"))
+	})
 	if err != nil {
 		return done, err
 	}
-	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
+	err = stepVoid(ctx, "completed", func(rc restate.RunContext) error {
 		return m.service.MarkCompleted(rc, e, done)
-	}, restate.WithName("completed"))
+	})
 	if err != nil {
 		return done, err
 	}
-	ctx.Log().Info("job recorded", "equipment", e.Equipment, "jobOrder", e.JobOrder)
+	ctx.Log().InfoContext(ctx, "job recorded", "equipment", e.Equipment, "jobOrder", e.JobOrder)
 	return done, nil
 }
 

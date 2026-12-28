@@ -64,6 +64,10 @@ env:
   # Restate sends usage data to its makers unless told not to.
   - name: RESTATE_DISABLE_TELEMETRY
     value: "true"
+  # Traces of every run go to our own telemetry pod (deploy/k8s/base/telemetry).
+  # If it's down, they're dropped.
+  - name: RESTATE_TRACING_ENDPOINT
+    value: http://telemetry:4317
 
 storage:
   size: 5Gi

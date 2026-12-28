@@ -24,19 +24,20 @@ type JobCheck struct {
 // any other machine message.
 func (c *JobCheck) Check(ctx restate.ObjectContext) error {
 	job := restate.Key(ctx)
-	found, err := restate.Run(ctx, func(rc restate.RunContext) (jobcheck.Finding, error) {
+	ctx = aboutJob(ctx, job)
+	found, err := step(ctx, "look", func(rc restate.RunContext) (jobcheck.Finding, error) {
 		return c.service.Look(rc, job)
-	}, restate.WithName("look"))
+	})
 	if err != nil {
 		return err
 	}
 	if found.Problem == "" {
 		return nil
 	}
-	ctx.Log().Warn("job not finished", "jobOrder", job, "problem", found.Problem)
-	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
+	ctx.Log().WarnContext(ctx, "job not finished", "jobOrder", job, "problem", found.Problem)
+	err = stepVoid(ctx, "mark", func(rc restate.RunContext) error {
 		return c.service.Mark(rc, job, found.Problem)
-	}, restate.WithName("mark"))
+	})
 	if err != nil {
 		return err
 	}
@@ -53,15 +54,16 @@ func (c *JobCheck) Check(ctx restate.ObjectContext) error {
 // already scheduled, so it needs no new ones.
 func (c *JobCheck) SendAgain(ctx restate.ObjectContext) error {
 	job := restate.Key(ctx)
-	sent, err := restate.Run(ctx, func(rc restate.RunContext) (bool, error) {
+	ctx = aboutJob(ctx, job)
+	sent, err := step(ctx, "send", func(rc restate.RunContext) (bool, error) {
 		return c.service.SendAgain(labelled(rc), job)
-	}, restate.WithName("send"))
+	})
 	if err != nil || !sent {
 		return err
 	}
-	return restate.RunVoid(ctx, func(rc restate.RunContext) error {
+	return stepVoid(ctx, "unmark", func(rc restate.RunContext) error {
 		return c.service.Unmark(labelled(rc), job)
-	}, restate.WithName("unmark"))
+	})
 }
 
 // scheduleCheck asks for a job to be checked later. It's a delayed call, not a

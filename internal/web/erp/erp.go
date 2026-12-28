@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mattjustfyi/factory/internal/graph"
+	"github.com/mattjustfyi/factory/internal/telemetry"
 )
 
 // An order is 1,000 loaves.
@@ -94,6 +95,7 @@ func NewID(t time.Time, tail string) string {
 // the order only once.
 func (o *Orders) Place(ctx context.Context) (string, error) {
 	id := NewID(o.now(), o.tail())
+	ctx = telemetry.WithOrder(ctx, id)
 	res, err := o.send(ctx, id)
 	// No point trying again if the caller has gone, such as a closed browser.
 	if err != nil && ctx.Err() == nil {
@@ -112,7 +114,10 @@ func (o *Orders) Place(ctx context.Context) (string, error) {
 
 // send starts the order's handler in the data hub, without waiting for it to
 // run (https://docs.restate.dev/services/invocation/http).
-func (o *Orders) send(ctx context.Context, id string) (*http.Response, error) {
+func (o *Orders) send(ctx context.Context, id string) (_ *http.Response, err error) {
+	ctx, end := telemetry.Start(ctx, "send order to Restate")
+	defer func() { end(err) }()
+
 	body, err := json.Marshal(map[string]int{"quantity": orderLoaves})
 	if err != nil {
 		return nil, err
@@ -125,6 +130,7 @@ func (o *Orders) send(ctx context.Context, id string) (*http.Response, error) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", id)
 	req.Header.Set(graph.SourceHeader, source)
+	telemetry.Inject(ctx, req.Header)
 	return o.client.Do(req)
 }
 
@@ -142,7 +148,7 @@ func (o *Orders) queueFull(ctx context.Context) bool {
 		} `json:"unfinished"`
 	}
 	if err := o.graph.Do(ctx, unfinishedQuery, map[string]any{"limit": queueLimit}, &data); err != nil {
-		slog.Warn("count unfinished orders; sending anyway", "err", err)
+		slog.WarnContext(ctx, "count unfinished orders; sending anyway", "err", err)
 		return false
 	}
 	return len(data.Unfinished) >= queueLimit
@@ -160,11 +166,11 @@ func (o *Orders) Handler() http.Handler {
 		id, err := o.Place(r.Context())
 		if err != nil {
 			// The detail goes to the log, not to the public page.
-			slog.Error("place order", "err", err)
+			slog.ErrorContext(r.Context(), "place order", "err", err)
 			http.Error(w, "couldn't send the order", http.StatusBadGateway)
 			return
 		}
-		slog.Info("order sent", "id", id)
+		slog.InfoContext(telemetry.WithOrder(r.Context(), id), "order sent", "id", id)
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusAccepted)

@@ -37,36 +37,37 @@ func labelled(rc restate.RunContext) context.Context {
 // is a recorded step, so a retry carries on from the last one finished.
 func (o *Order) Start(ctx restate.ObjectContext, req StartRequest) error {
 	id := restate.Key(ctx)
+	ctx = aboutOrder(ctx, id)
 	// A step of its own, taken before the graph is needed: orders that waited
 	// for the graph to come back keep the time they arrived.
-	received, err := restate.Run(ctx, func(restate.RunContext) (time.Time, error) {
+	received, err := step(ctx, "received", func(restate.RunContext) (time.Time, error) {
 		return time.Now().UTC(), nil
-	}, restate.WithName("received"))
+	})
 	if err != nil {
 		return err
 	}
-	order, err := restate.Run(ctx, func(rc restate.RunContext) (workflows.Order, error) {
+	order, err := step(ctx, "read", func(rc restate.RunContext) (workflows.Order, error) {
 		return o.read(labelled(rc), id, req)
-	}, restate.WithName("read"))
+	})
 	if err != nil {
 		return err
 	}
 	if order.Exists {
-		ctx.Log().Info("order already in the graph", "order", id)
+		ctx.Log().InfoContext(ctx, "order already in the graph", "order", id)
 		return nil
 	}
 	order.ReceivedAt = received
-	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
+	err = stepVoid(ctx, "write", func(rc restate.RunContext) error {
 		return o.service.Write(labelled(rc), order)
-	}, restate.WithName("write"))
+	})
 	if err != nil {
 		return err
 	}
 	if order.Held() {
-		ctx.Log().Warn("order held: not enough stock", "order", id, "shortages", order.Shortages)
+		ctx.Log().WarnContext(ctx, "order held: not enough stock", "order", id, "shortages", order.Shortages)
 		return nil
 	}
-	ctx.Log().Info("order split", "order", id, "quantity", order.Quantity)
+	ctx.Log().InfoContext(ctx, "order split", "order", id, "quantity", order.Quantity)
 	// A one-way send: Restate delivers it, and this order doesn't wait.
 	restate.ObjectSend(ctx, "Machine", order.Mixer, "StartNext").Send(restate.Void{})
 	return nil
@@ -77,24 +78,25 @@ func (o *Order) Start(ctx restate.ObjectContext, req StartRequest) error {
 // it bakes.
 func (o *Order) Complete(ctx restate.ObjectContext) error {
 	id := restate.Key(ctx)
-	done, err := restate.Run(ctx, func(rc restate.RunContext) (workflows.Completion, error) {
+	ctx = aboutOrder(ctx, id)
+	done, err := step(ctx, "read", func(rc restate.RunContext) (workflows.Completion, error) {
 		return o.service.ReadCompletion(rc, id)
-	}, restate.WithName("read"))
+	})
 	if err != nil {
 		return err
 	}
 	if done.Skip != "" {
-		ctx.Log().Info("order not completed", "order", id, "reason", done.Skip)
+		ctx.Log().InfoContext(ctx, "order not completed", "order", id, "reason", done.Skip)
 		return nil
 	}
-	err = restate.RunVoid(ctx, func(rc restate.RunContext) error {
+	err = stepVoid(ctx, "completed", func(rc restate.RunContext) error {
 		return o.service.CompleteOrder(rc, id)
-	}, restate.WithName("completed"))
+	})
 	if err != nil {
 		return err
 	}
 	// Where an ERP would hear that the order is made.
-	ctx.Log().Info(done.Label+" done", "order", id)
+	ctx.Log().InfoContext(ctx, done.Label+" done", "order", id)
 	for _, mixer := range done.Mixers {
 		startNext(ctx, mixer)
 	}
@@ -106,7 +108,7 @@ func (o *Order) Complete(ctx restate.ObjectContext) error {
 func (o *Order) read(ctx context.Context, id string, req StartRequest) (workflows.Order, error) {
 	order, err := o.service.Read(ctx, id, req.Quantity)
 	if errors.Is(err, workflows.ErrBadOrder) {
-		slog.Warn("order refused", "order", id, "err", err)
+		slog.WarnContext(ctx, "order refused", "order", id, "err", err)
 		return order, restate.ToTerminalError(err, restate.WithErrorCode(http.StatusBadRequest))
 	}
 	return order, err

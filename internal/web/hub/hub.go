@@ -245,7 +245,7 @@ func StateHandler(q Querier) http.Handler {
 		state, err := ReadState(r.Context(), q)
 		if err != nil {
 			// The detail goes to the log, not to the public page.
-			slog.Error("read state", "err", err)
+			slog.ErrorContext(r.Context(), "read state", "err", err)
 			http.Error(w, "couldn't read the graph", http.StatusBadGateway)
 			return
 		}
