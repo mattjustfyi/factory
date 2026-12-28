@@ -71,6 +71,21 @@ The exchange is small and much the same everywhere. Microsoft's [MES integration
 
 **Pharma** is stricter: electronic records need validated systems and time-stamped audit trails ([21 CFR Part 11](https://www.ecfr.gov/current/title-21/part-11)).
 
+### Audit trail or historian?
+
+Both are time-stamped history, but they answer different questions (checked 28 December 2026):
+
+| | Audit trail | Historian |
+| --- | --- | --- |
+| **Holds** | Changes to records: [who, when, why, and the old and new values](https://www.parsec-corp.com/blog/audit-trails-vs-operational-history) *(vendor)* | [High-volume readings from the plant floor](https://rhize.com/blog/industrial-historians-and-time-series-databases-an-honest-discussion/) *(vendor)* |
+| **Example** | A lot's quantity corrected from 500 to 450 kg | Oven temperature every second |
+| **Used for** | Trusting the records | Watching and analysing the process |
+
+- **One doesn't replace the other.** A full production history can still not say [who changed a record](https://www.parsec-corp.com/blog/audit-trails-vs-operational-history) *(vendor)*.
+- **Tracing is a third thing:** which lots went into which. It follows materials, not edits to records (same source).
+
+How Rhize does each is in [rhize.md](rhize.md#audit-trail-and-solace).
+
 ## Governance
 
 In general, governance is about **who may decide what, and how you check they did**. It's wider than any product: tools can enforce the rules, but people have to set them *(inferred)*. The word covers several things:
