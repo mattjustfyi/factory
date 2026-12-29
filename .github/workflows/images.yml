@@ -13,8 +13,8 @@ name: Images
 # the 1.0 in VERSION below if you do that.
 #
 # On main, once all the images are pushed, the pin job opens (or updates) one PR
-# that pins them all in deploy/k8s/base, using scripts/pin-images.sh. Nothing
-# merges by itself. Renovate (.github/renovate.json5) is the manual fallback. The
+# that pins them all in deploy/k8s/base, using scripts/pin-images.sh, merges it
+# and starts deploy.yml. Renovate (.github/renovate.json5) is the manual fallback. The
 # README's "How a Go change reaches the server" covers the whole path.
 #
 # All the images come from build/go-service.Dockerfile, which takes the program in
@@ -162,11 +162,13 @@ jobs:
             echo "\`${IMAGE}@${DIGEST}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # main: open or update the PR that pins our images. It only runs if every push worked.
+  # main: open the PR that pins our images, merge it and deploy. It only runs if every push worked.
   #
   # It uses GITHUB_TOKEN, so no token is stored. That needs the repo setting
   # Settings > Actions > General > "Allow GitHub Actions to create and approve
-  # pull requests". Workflows on its PR wait for "Approve workflows to run".
+  # pull requests". The PR merges without waiting for workflows: it only changes
+  # versions and digests, of images built from code that passed its own PR.
+  # A merge by GITHUB_TOKEN triggers no workflows, so the job starts deploy.yml.
   #
   # The PR only changes deploy/, which isn't in the path filter above, so
   # merging it builds nothing. Keep it that way, or each merge starts another.
@@ -178,6 +180,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write # to start deploy.yml
     env:
       # One rolling branch, rebuilt from the latest main on every run, so
       # commits added to it by hand are lost. claude-review.yml skips its PR by
@@ -220,7 +223,7 @@ jobs:
             echo "audit=$audit"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Open or update the pin PR
+      - name: Open the pin PR, merge it and deploy
         env:
           GH_TOKEN: ${{ github.token }}
           WEBAPP: ${{ steps.digests.outputs.webapp }}
@@ -280,7 +283,7 @@ jobs:
             "- \`factory-hub:$VERSION@$HUB\`" \
             "- \`factory-audit:$VERSION@$AUDIT\`" \
             "" \
-            "Merge it, then run \`scripts/aws-deploy.sh\`. Later builds update this PR until it's merged." \
+            "The pin job merges this itself, then starts the Deploy workflow. If it's still open, merge it by hand." \
             > "$RUNNER_TEMP/body.md"
 
           # This repo's own branch only: a fork could use the same branch name.
@@ -290,7 +293,25 @@ jobs:
           if [ -n "$number" ]; then
             gh pr edit "$number" --title "$title" --body-file "$RUNNER_TEMP/body.md"
             echo "Updated PR #$number"
-          elif ! gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
+          elif url=$(gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"); then
+            number=${url##*/}
+          else
             echo "::error::Couldn't open the PR. Check Settings > Actions > General > \"Allow GitHub Actions to create and approve pull requests\"."
             exit 1
           fi
+
+          # Retried, as GitHub takes a moment to work out that a new PR can merge.
+          merged=
+          for _ in 1 2 3 4 5; do
+            if gh pr merge "$number" --squash --match-head-commit "$(git rev-parse HEAD)"; then
+              merged=yes
+              break
+            fi
+            sleep 10
+          done
+          if [ -z "$merged" ]; then
+            echo "::error::Couldn't merge PR #$number. Merge it by hand: that starts the deploy."
+            exit 1
+          fi
+
+          gh workflow run deploy.yml --ref main

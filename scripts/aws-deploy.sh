@@ -9,8 +9,9 @@
 # Needs scripts/aws-kubeconfig.sh run once, scripts/aws-tunnel.sh open, and
 # cert-manager installed (see deploy/k8s/aws/cluster-issuer.yaml).
 #
-# Stops without deploying if a run in Restate is in progress (see
-# scripts/check-no-runs.sh).
+# Stops without deploying unless the checkout is the latest main and its pinned
+# images match the code (see scripts/check-deploy-current.sh), or if a run in
+# Restate is in progress (see scripts/check-no-runs.sh).
 #
 # Usage: scripts/aws-deploy.sh [--staging]
 #   --staging  get the certificate from Let's Encrypt's staging server, which
@@ -26,6 +27,8 @@ case "${1:-}" in
 esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+"$ROOT/scripts/check-deploy-current.sh"
+
 SETTINGS="${FACTORY_SETTINGS:-$HOME/.config/factory/settings.env}"
 KUBECONFIG_FILE="$HOME/.kube/factory-aws.yaml"
 

@@ -16,7 +16,7 @@ Matt runs several sessions at once and tells them apart by their titles. Title t
 | `Working` | You're working on it |
 | `Needs you` | Waiting for Matt to answer, decide, do something only he can, or mark the PR ready |
 | `Local test` | Waiting for Matt to test it locally |
-| `AWS test` | Waiting for Matt to test it on AWS |
+| `AWS test` | Waiting for the deploy, or checking the change on AWS |
 | `Waiting CI` | Waiting for CI, the review or the image pinning PR |
 
 Set the title with the session rename tool (`set_session_title` in cloud sessions). If the session has no such tool, skip this.
@@ -92,5 +92,9 @@ Commit, push and open a **draft** PR against `main` (`gh pr create --draft`). Dr
 For a built stage, give Matt the plan's list of things to test, with the commands to run. Then stop.
 
 When Matt says the PR is ready, release your kind cluster if you still have one, then mark it ready for review with `gh pr ready`. That starts the review, and from then on every push is reviewed.
+
+Then check the change on AWS once it's merged, following [docs/aws-check.md](../../docs/aws-check.md).
+
+**Checkmark-only PRs:** if a PR's only change is adding a ✅ to the plans for something that's complete, create it, mark it ready and merge it (`gh pr merge --squash`) without asking Matt. Anything else in the diff means it waits for him as usual.
 
 Don't start the next stage: Matt does that himself with `/next-stage`.
