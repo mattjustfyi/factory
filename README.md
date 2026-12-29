@@ -18,6 +18,12 @@ scripts/cluster.sh claim "what it's for"
 
 It takes a few minutes, longer the first time. There can be three at once, `cluster-1` to `cluster-3`. If they're all in use, or less than 3 GB of memory is available, it stops and shows who has them. Set `FACTORY_MAX_CLUSTERS` or `FACTORY_MIN_MEMORY_GB` to change either limit.
 
+For more than one at a time, raise Linux's inotify limits once, or a second cluster's node doesn't start ([why](https://kind.sigs.k8s.io/docs/user/known-issues/#pod-errors-due-to-too-many-open-files)):
+
+```bash
+printf 'fs.inotify.max_user_instances=512\nfs.inotify.max_user_watches=524288\n' | sudo tee /etc/sysctl.d/99-kind.conf && sudo sysctl --system
+```
+
 Everything you'd open is already on this machine, with nothing to forward. Each app has the same port in every cluster, on the cluster's own name, such as `http://cluster-2:8081`:
 
 | | Port |

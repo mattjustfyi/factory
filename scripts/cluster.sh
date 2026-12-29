@@ -170,7 +170,7 @@ delete_cluster() {
 }
 
 set_up() {
-  local context="kind-$CLUSTER" previous image program
+  local context="kind-$CLUSTER" previous image program gateway
   local -a pinned
   local kube=(kubectl --context "$context" -n factory)
 
@@ -181,7 +181,14 @@ set_up() {
     flock 9
     previous="$(kubectl config current-context 2>/dev/null || true)"
     sed -e "s/CLUSTER_NAME/$CLUSTER/" -e "s/CLUSTER_IP/$(kind_ip "$CLUSTER")/" "$ROOT/deploy/kind/cluster.yaml" |
-      kind create cluster --config -
+      kind create cluster --config - || {
+      # Each cluster uses many inotify instances, and Linux's default of 128
+      # runs out at the second. kind's error doesn't say so.
+      if (($(cat /proc/sys/fs/inotify/max_user_instances) < 512)); then
+        echo "This machine may be out of inotify instances. Raise the limits, then claim again (see \"Running it locally\" in the README)."
+      fi
+      exit 1
+    }
     if [[ -n "$previous" ]]; then
       kubectl config use-context "$previous"
     else
@@ -208,7 +215,11 @@ set_up() {
   # fail and wait to retry.
   kubectl --context "$context" apply -f "$ROOT/deploy/k8s/base/namespace.yaml"
   KIND_CLUSTER="$CLUSTER" "$ROOT/scripts/graph-secrets.sh" kind
-  kubectl --context "$context" apply -k "$ROOT/deploy/k8s/local"
+  # The network policies for the ports let in this machine alone, by its
+  # address on kind's Docker network.
+  gateway="$(docker network inspect kind -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' | grep -m1 -F .)"
+  kubectl kustomize "$ROOT/deploy/k8s/local" | sed "s#172\.18\.0\.1/32#$gateway/32#" |
+    kubectl --context "$context" apply -f -
 
   "${kube[@]}" rollout status statefulset/redpanda --timeout=5m
   KUBE_CONTEXT="$context" "$ROOT/scripts/redpanda-topics.sh"
