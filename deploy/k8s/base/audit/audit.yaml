@@ -41,7 +41,7 @@ spec:
           #
           # All zeros until the first build after this is merged: there's no
           # such image, so don't deploy to AWS before merging that PR.
-          image: ghcr.io/mattjustfyi/factory-audit:1.0.80@sha256:cc78c68b08d59570fa05136e1849d43d7c90fbba8d90bf501959826c7157ad42
+          image: ghcr.io/mattjustfyi/factory-audit:1.0.85@sha256:d0e005bd19074573df5ac1b141bb28e8a1c34c13672172ca2b212651dfe89afe
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
