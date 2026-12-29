@@ -62,9 +62,9 @@ Only what the machine itself knows. Showing its status is Matt's idea; this list
 ## How it works
 
 - **The page asks the web app, which asks each simulator.** Nothing comes from Dgraph, Restate, Redpanda or the hub. Checks every second, as the factory view does.
-- **The simulators get a second port, 8081, for this.** It serves status and faults only. Port 8080, which starts jobs, stays open to the hub alone, so the public web app still can't start a job.
+- **The simulators get a second port, 8081, for this.** It serves status and faults only. Port 8080, which starts jobs, stays open to the hub alone, so the public web app still can't start a job. 8081 has no route that does, and a Go test checks that `/jobs` there answers 404.
 - **The network policy** lets the web app reach 8081.
-- **`GET /status` gives more:** when the job started, how long it takes, the job count, recent messages and faults.
+- **`GET /status` gives more:** when the job started, how long it takes, the job count, recent messages and faults. The page is public, so a message carries only what it does today: the machine, time, state and job ID.
 - **Its own code:** `internal/web/factoryfloor/` and `internal/web/tabs/factory-floor/`. The existing `internal/web/floor/` is the *Send job again* button and stays as it is.
 - **The list of machines and where they stand is in the page**, not read from the graph.
 
@@ -73,7 +73,7 @@ Only what the machine itself knows. Showing its status is Matt's idea; this list
 **Done when:** an order placed on another tab can be watched running on the floor, and the floor still updates with Dgraph stopped, on kind and on AWS.
 
 1. A mock-up of the drawing for Matt to look at, before the rest is built.
-2. The panel port, the fuller status and the network policy, with Go tests.
+2. The panel port, the fuller status and the network policy, with Go tests. On kind, check the web app's pod reaches 8081 and not 8080.
 3. The web app's address for the floor, and the tab.
 4. README, then AWS.
 
@@ -92,10 +92,10 @@ Buttons that simulate issues are Matt's idea. Which four, and what each does, ar
 | **Jam / clear** | Stops partway, still saying *running* | *Taking longer than expected*, until cleared |
 | **Unplug / plug in network** | Keeps working, but can't be reached and its messages are lost | *Not responding*, then finds the finished job by asking |
 
-The simulator fakes each one itself. No pod is restarted, so the web app needs no access to Kubernetes. The hub already handles all four ([stage 6b](stage-6b-stuck-machine.md)), so it shouldn't need changes.
+The simulator fakes each one itself. A button is a `POST`, and only a known machine and one of these faults are accepted. No pod is restarted, so the web app needs no access to Kubernetes. The hub already handles all four ([stage 6b](stage-6b-stuck-machine.md)), so it shouldn't need changes.
 
 - **Jobs take only 5 seconds**, so *Restart* or *Jam* pressed while a machine is idle waits, and applies partway through its next job.
-- **The buttons are public**, like the others. Faults clear themselves after 2 minutes, so one visitor can't leave the line broken, and the buttons get a rate limit on AWS. *(Claude's idea)*
+- **The buttons are public**, like the others. Faults clear themselves after 2 minutes, on a timer in the simulator so a closed browser can't leave one on, so one visitor can't leave the line broken, and the buttons get a rate limit on AWS. *(Claude's idea)*
 - **A *Fix everything* button** clears all faults. *(Claude's idea)*
 
 **Matt will test:** each button during an order, watching the floor and the *Data hub* tab side by side.
