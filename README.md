@@ -102,7 +102,7 @@ kind has no domain or HTTPS, so forward the page's port and open `http://localho
 kubectl -n factory port-forward svc/webapp 8081:80
 ```
 
-The page has three tabs, each a page of its own: *Factory view* (`/factory-view`), which opens first, *Data hub* (`/data-hub`) and [*Audit*](#the-audit-trail) (`/audit`).
+The page has four tabs, each a page of its own: *Factory view* (`/factory-view`), which opens first, *Data hub* (`/data-hub`), [*Factory floor*](#the-factory-floor) (`/factory-floor`) and [*Audit*](#the-audit-trail) (`/audit`).
 
 ### The factory view
 
@@ -117,6 +117,28 @@ It reads from top to bottom in the order things happen, and uses ISA-95's names:
 - **Genealogy:** pick a work request to see its bread lot, the dough it was baked from and the ingredient lots in that, with the machines and times. Then pick an ingredient lot to see every work request made from it, as a recall would need. The first lots of flour, water and yeast are small, so they run out within the first few orders and the next lots take over.
 
 It checks for updates every second, and stops while the browser tab is in the background. It reads three addresses of its own, `/api/factory-view/state`, `/api/factory-view/batches/<batch ID>/trace` and `/api/factory-view/lots/<lot ID>/made-from`, and its buttons use the same ones as the *Data hub* tab. To show another line, add it to `shownLines` in [internal/web/factoryview/factoryview.go](internal/web/factoryview/factoryview.go).
+
+### The factory floor
+
+A drawing of the machines themselves, in isometric view. It isn't built on the data hub: the web app asks each simulator what it's doing, so nothing on it comes from Dgraph, Restate or Redpanda, and it keeps working when they're down. Compare it with the other tabs to see whether what the data hub knows matches what's happening.
+
+Each machine has a stack light (green while running, amber once finished and waiting) and a name tag. Click one for its job ID, how far through it is, the jobs it has finished since it was switched on and the last messages it sent, each with whether Redpanda confirmed it. A machine that doesn't answer is drawn dark. On a phone, swipe sideways to see the whole floor.
+
+It asks once a second, at `/api/factory-floor/machines`, and stops while the browser tab is in the background. The machines it shows, and where they stand, are in [internal/web/tabs/factory-floor/floor.js](internal/web/tabs/factory-floor/floor.js) and [internal/web/factoryfloor/factoryfloor.go](internal/web/factoryfloor/factoryfloor.go).
+
+Each simulator answers it on a second port, 8081, which can only say what the machine is doing. Port 8080, which starts jobs, is still closed to the web app.
+
+To try it, place an order on another tab and watch Line 1. Then stop Dgraph and see that the floor still updates, and bring it back:
+
+```bash
+kubectl --context kind-factory -n factory scale statefulset/dgraph --replicas=0
+```
+
+```bash
+kubectl --context kind-factory -n factory scale statefulset/dgraph --replicas=1
+```
+
+On a cluster from before the floor, run `kubectl apply -k deploy/k8s/local`, `scripts/machine-sim-kind.sh` and `scripts/webapp-kind.sh`.
 
 ### The data hub tab
 
@@ -218,7 +240,7 @@ Then open `http://localhost:8082`.
 
 - **Redpanda has no login here**, unlike Dgraph. Anything that reaches port 9092 can read, write or delete topics, and the admin API (9644) can change the broker's settings. It's a `ClusterIP` service behind a network policy that lets in only the simulators, Restate, Dgraph and the audit service (port 9092 only) and, on kind, Console: never put it on the ingress.
 - **Use `rpk` inside the pod, not a client on your machine.** The broker advertises `redpanda:9092`, a name that only works inside the cluster, so a client through a port-forward connects once and then fails.
-- **Only the web app is public**, and it can't reach Redpanda or the simulators. The one pod the simulators let in is the hub.
+- **Only the web app is public**, and it can't reach Redpanda or start a job. The simulators let in the hub on port 8080, and the web app on 8081, which only says what a machine is doing. So the jobs and messages shown on the *Factory floor* tab are public.
 - **Dev-container mode skips `fsync`**, so a crash of the whole server (not just the pod) can lose the last few messages. Fine for a demo.
 - **The log is capped** at 256 MiB or 7 days, whichever comes first, so it can't fill the disk.
 
@@ -832,7 +854,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 - **When SSH or the tunnel stops working, your IP has probably changed.** See [When your IP changes](#when-your-ip-changes).
 - **Never put Dgraph on the ingress.** It's reached only through a port-forward over the tunnel. Keep its Service `ClusterIP`, and keep 8080 and 9080 closed in the firewall.
 - **Memory:** with the graph loaded, about 6.4 GiB of the server's 7.6 GiB is free. With everything running, the whole node uses about 2.8 GiB of that 7.6 GiB: the telemetry pod about 570 MiB, Redpanda about 330 MiB, Dgraph about 240 MiB, Restate about 220 MiB, PostgreSQL about 55 MiB, the hub about 30 MiB, the audit service about 7 MiB, the web app 5–7 MiB and each simulator about 2 MiB. Restate keeps memory after a busy spell, so check again once it has been up a while. There's no swap, so a pod that runs out is killed rather than slowing down: give each new pod a memory limit, as Dgraph has.
-- **Never put Redpanda or the simulators on the ingress either.** Keep their Services `ClusterIP`, and 9092, 9644 and 8080 closed in the firewall.
+- **Never put Redpanda or the simulators on the ingress either.** Keep their Services `ClusterIP`, and 9092, 9644, 8080 and 8081 closed in the firewall.
 - **Tearing it down:** `scripts/aws-tf.sh destroy` removes everything Terraform made. The Elastic IP is protected against that, so remove `prevent_destroy` from it in [deploy/aws/main.tf](deploy/aws/main.tf) first. Then delete the A record by hand, so your subdomain doesn't point at an IP AWS has handed to someone else.
 
 ## Layout

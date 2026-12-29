@@ -27,6 +27,7 @@ type tab struct {
 var all = []tab{
 	{"factory-view", "Factory view"},
 	{"data-hub", "Data hub"},
+	{"factory-floor", "Factory floor"},
 	{"audit", "Audit"},
 }
 

@@ -266,6 +266,15 @@ Shows how a custom frontend can be built on top of Rhize, for viewing and managi
 - ✅ **Stage 2: the factory view.** Batches moving through the line, machine problems, ingredients left and tracing. **Done when:** you can follow an order from waiting to finished on the drawing, and trace any of its batches, on kind and on AWS.
 - ✅ **Stage 3: a clearer layout.** Orders first, then ingredients, the drawing and genealogy, with ISA-95 terms, and tracing forwards from an ingredient lot. **Done when:** the page reads from top to bottom in the order things happen, on kind and on AWS.
 
+### Factory floor
+
+Detailed plan: [feature-factory-floor.md](feature-factory-floor.md)
+
+A live drawing of the simulated factory floor, read from the machines directly and not through the data hub, with buttons that make things go wrong. The [detailed plan](feature-factory-floor.md#where-the-ideas-came-from) says which ideas are Matt's and which are Claude's.
+
+- **Stage 1: see the floor.** **Done when:** an order can be watched running on the floor, and the floor still updates with Dgraph stopped, on kind and on AWS.
+- **Stage 2: break things.** **Done when:** restarting, powering off, jamming and unplugging a machine each show up in the data hub, and the factory recovers, on kind and on AWS.
+
 ### Observability
 
 Detailed plan: [feature-observability.md](feature-observability.md).

@@ -1,0 +1,31 @@
+{{define "head"}}
+  <link rel="stylesheet" href="/factory-floor/style.css">
+  <script src="/factory-floor/floor.js" defer></script>
+  <script src="/factory-floor/app.js" defer></script>
+{{end}}
+
+{{define "content"}}
+    <p id="stale" role="status" hidden></p>
+    <div id="stage">
+      <div class="part">
+        <div id="scroller"><svg id="floor" aria-label="The factory floor"></svg></div>
+        <div class="key">
+          <span><i class="dot" style="background: #22c55e"></i>Running</span>
+          <span><i class="dot" style="background: #ffb31a"></i>Finished and waiting</span>
+          <span><i class="dot" style="background: #ef2b2b"></i>Jammed</span>
+          <span><i class="dot" style="background: #6b7079"></i>No light: idle, or not responding</span>
+        </div>
+        <p class="hint">Click a machine to open its panel.<span class="phone"> Swipe sideways to see the rest of the floor.</span></p>
+      </div>
+      <aside id="panel" class="part words" hidden>
+        <div class="top">
+          <div>
+            <h2 id="panel-name"></h2>
+            <p id="panel-state" role="status"></p>
+          </div>
+          <button id="close" type="button" aria-label="Close">✕</button>
+        </div>
+        <dl id="panel-body"></dl>
+      </aside>
+    </div>
+{{end}}

@@ -16,6 +16,7 @@ import (
 	"github.com/mattjustfyi/factory/internal/graph"
 	"github.com/mattjustfyi/factory/internal/telemetry"
 	"github.com/mattjustfyi/factory/internal/web/erp"
+	"github.com/mattjustfyi/factory/internal/web/factoryfloor"
 	"github.com/mattjustfyi/factory/internal/web/factoryview"
 	"github.com/mattjustfyi/factory/internal/web/floor"
 	"github.com/mattjustfyi/factory/internal/web/history"
@@ -63,6 +64,9 @@ func main() {
 	mux.Handle("GET /api/factory-view/state", factoryview.StateHandler(pageState))
 	mux.Handle("GET /api/factory-view/batches/{id}/trace", factoryview.TraceHandler(pageState))
 	mux.Handle("GET /api/factory-view/lots/{id}/made-from", factoryview.MadeFromHandler(pageState))
+	// The factory floor asks the machines themselves. It refreshes too, so it
+	// isn't traced either.
+	mux.Handle("GET /api/factory-floor/machines", factoryfloor.Handler())
 	traced := func(pattern string, h http.Handler) { mux.Handle(pattern, telemetry.Handle(pattern, h)) }
 	traced("POST /api/erp/orders", erp.New(restateURL, dgraph("page-erp", "PAGE_ERP_PASSWORD")).Handler())
 	traced("POST /api/floor/jobs/{id}/send-again", floor.New(restateURL, dgraph("page-floor", "PAGE_FLOOR_PASSWORD")).Handler())
