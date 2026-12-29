@@ -37,10 +37,11 @@ A factory floor drawn in isometric view (a 3D-looking drawing with no perspectiv
 - A floor with painted lane markings, and two lines side by side. *(Claude's idea)*
 - Each machine as a solid block shape, recognisably a spiral mixer or a deck oven.
 - A stack light on each machine, as real factories have: green running, amber finished and waiting, red jammed, off when there's no power. *(Claude's idea)*
-- Ingredient sacks at one end and a bread rack at the other, as scenery. *(Claude's idea)*
 - Line 2 is drawn too, since its machines exist, marked as not in use. *(Claude's idea)*
 
 Click a machine to open its panel. *(Claude's idea)*
+
+No materials or stock are drawn (Matt, 2026-12-29): the view leaves out anything that belongs to the data hub.
 
 SVG keeps the plain HTML, CSS and JavaScript the other tabs use, with no new library, and works on a phone.
 
@@ -105,7 +106,7 @@ The simulator fakes each one itself. A button is a `POST`, and only a known mach
 All of these are Claude's ideas. Some build on ideas already in the working plan.
 
 - **What the hub thinks, beside what's true:** a switch that labels each machine with the data hub's version of its state, so a lost message shows as a visible disagreement. It reads the hub only when switched on.
-- **Things moving on the floor:** dough tubs waiting beside the oven, loaves filling the rack.
+- **Things moving on the floor:** dough tubs waiting beside the oven.
 - **Machine readings:** oven temperature and mixer speed, which could later feed a time-series database.
 - **Quality faults** (burnt loaves, forgotten yeast), once a batch can fail ([simulating problems](working-plan.md#additional-ideas)).
 - **Other equipment as it arrives:** the SCADA-like controller from the [dispatch topic](working-plan.md#additional-ideas) idea could stand on the floor too.
