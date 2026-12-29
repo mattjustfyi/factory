@@ -41,6 +41,7 @@ func (m *Machine) StartNext(ctx restate.ObjectContext) error {
 		return nil
 	}
 	ctx = aboutJob(ctx, job.ID)
+	ctx = changing(ctx, "StartNext", "next job for "+equipment, job.ID)
 	claimed, err := step(ctx, "claim", func(rc restate.RunContext) (bool, error) {
 		return m.service.Claim(rc, job)
 	})
@@ -64,6 +65,7 @@ func (m *Machine) StartNext(ctx restate.ObjectContext) error {
 		return nil
 	}
 	ctx.Log().InfoContext(ctx, "machine busy, job left waiting", "job", job.ID, "equipment", equipment)
+	ctx = changing(ctx, "StartNext", equipment+" was busy", job.ID)
 	return stepVoid(ctx, "clear", func(rc restate.RunContext) error {
 		return m.service.Clear(rc, job)
 	})
@@ -74,6 +76,7 @@ func (m *Machine) StartNext(ctx restate.ObjectContext) error {
 func (m *Machine) JobRunning(ctx restate.ObjectContext, e isa95.Event) error {
 	e.Equipment = restate.Key(ctx)
 	ctx = aboutJob(ctx, e.JobOrder)
+	ctx = changing(ctx, "JobRunning", e.Equipment+" reported running", e.JobOrder)
 	skip, err := step(ctx, "running", func(rc restate.RunContext) (string, error) {
 		return m.service.Running(rc, e)
 	})
@@ -89,7 +92,7 @@ func (m *Machine) JobRunning(ctx restate.ObjectContext, e isa95.Event) error {
 // MixerDone records a finished mix job, then asks for the next job for the
 // mixer, and for its line's oven, which may have been waiting for this dough.
 func (m *Machine) MixerDone(ctx restate.ObjectContext, e isa95.Event) error {
-	done, err := m.finish(ctx, e)
+	done, err := m.finish(ctx, "MixerDone", e)
 	if err != nil {
 		return err
 	}
@@ -103,7 +106,7 @@ func (m *Machine) MixerDone(ctx restate.ObjectContext, e isa95.Event) error {
 // OvenDone records a finished bake job, then asks for the oven's next one, and
 // for the order to be completed if that was its last batch.
 func (m *Machine) OvenDone(ctx restate.ObjectContext, e isa95.Event) error {
-	done, err := m.finish(ctx, e)
+	done, err := m.finish(ctx, "OvenDone", e)
 	if err != nil {
 		return err
 	}
@@ -120,13 +123,14 @@ func startNext(ctx restate.ObjectContext, equipment string) {
 	restate.ObjectSend(ctx, "Machine", equipment, "StartNext").Send(restate.Void{})
 }
 
-// finish records what a done job did: its lots, then its response, then the job
+// finish records, for handler, what a done job did: its lots, then its response, then the job
 // as completed, each a recorded step. Dgraph doesn't undo one write when a
 // later one fails, so each is safe to make again, and the amounts come from the
 // recorded read.
-func (m *Machine) finish(ctx restate.ObjectContext, e isa95.Event) (workflows.Finished, error) {
+func (m *Machine) finish(ctx restate.ObjectContext, handler string, e isa95.Event) (workflows.Finished, error) {
 	e.Equipment = restate.Key(ctx)
 	ctx = aboutJob(ctx, e.JobOrder)
+	ctx = changing(ctx, handler, e.Equipment+" reported done", e.JobOrder)
 	done, err := step(ctx, "read", func(rc restate.RunContext) (workflows.Finished, error) {
 		return m.service.ReadFinished(rc, e)
 	})

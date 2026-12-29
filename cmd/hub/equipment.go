@@ -29,6 +29,7 @@ type Equipment struct {
 func (e *Equipment) Update(ctx restate.ObjectContext, u messages.Update) error {
 	key := restate.Key(ctx)
 	ctx = aboutJob(ctx, u.Properties[messages.PropJobOrder])
+	ctx = changing(ctx, "Update", key+" sent a message", u.Properties[messages.PropJobOrder])
 	changes, err := step(ctx, "read", func(rc restate.RunContext) (isa95.Changes, error) {
 		return e.read(rc, key, u)
 	})

@@ -63,7 +63,7 @@ Dgraph's change events hold only a commit number, the node, the field and the ne
 Each record the hub writes gets one more field, `changeNote`, set in the same mutation as the change:
 
 ```json
-{"by": "MixerDone", "because": "mixer-1 reported done", "job": "order-…-batch-03-mix", "source": "page-erp", "at": "…"}
+{"service": "hub", "by": "MixerDone", "because": "mixer-1 reported done", "job": "order-…-batch-03-mix", "source": "page-erp", "trace": "…", "at": "…"}
 ```
 
 - Dgraph saves the two together or not at all, and their events share a commit number. That's how the audit service matches them, so a change can't end up with the wrong note.
@@ -92,7 +92,7 @@ Suggested by Claude, and open to change.
 - **A separate audit service**, as Rhize has: a small Go program in its own pod. If it stops, the factory carries on, and it catches up afterwards.
 - **It reads Redpanda directly, not through Restate.** It only copies records, so it has no steps for Restate to protect.
 - **One record for each changed field**, like Rhize's, grouped by commit on the *Audit* tab.
-- **The *Audit* tab shows old and new values.** Events have only the new one, so the old one comes from the previous record.
+- **The *Audit* tab shows old and new values.** Events have only the new one, so the old one comes from the previous record. The table holds the events as they arrived, and old values, names and notes are worked out when someone looks. So a mistake in that logic can be fixed without touching a record.
 - **A write that changes nothing is recorded but hidden**, such as a retry that saves the same value again.
 - **Resetting the graph doesn't clear the audit trail.** The reset is recorded as an event.
 - **Records are kept with no time limit** for now, so watch the disk. Notes must never hold personal details, as they can't be taken out later.
@@ -111,29 +111,43 @@ Open the *Audit* tab, pick an order, batch, lot or machine, and read what happen
 - **A search box** that takes an ID. Each order in the *Data hub* tab links to its own history.
 - **One line for each change**, as in the [example above](#why), newest or oldest first. Opening a line shows the raw fields, the commit number and the note.
 - **An order's history includes its batches, jobs and lots.** Their IDs all start with the order's ID.
+- **A machine's history** includes the jobs it was given.
 - **Stock lots** show each job that used them. The note names the job.
-- **Filters:** by who (hub, chatbot, unknown), by time, and *show machine readings*.
+- **Filters:** by who (hub, chatbot, script, unknown), by time, and *show machine readings*.
 
 ### How it works
 
 - **Dgraph** gets one setting, `DGRAPH_ALPHA_CDC`. It sends to a topic with a fixed name, `dgraph-cdc`. Topics aren't created automatically here, so the topics script makes it.
 - **The audit service** reads the topic, saves to PostgreSQL, and only then marks the messages as read. Dgraph can send an event twice after a crash, so a record that's already there is skipped.
-- **Turning node numbers into IDs.** Events name nodes by Dgraph's internal number, not `mixer-1`. A new node's ID is in its own events. For older nodes the service asks Dgraph, then remembers the answer, so deleted things keep their names.
+- **Turning node numbers into IDs.** Events name nodes by Dgraph's internal number, not `mixer-1`. A new node's ID is in its own events. For nodes that were there before, the service asks Dgraph for all of them once, when it first starts, and remembers the answer. Names are never removed, so deleted things keep theirs.
 - **Times** come from the note. Without one, it's when the message reached Redpanda, normally about a second later.
 - **The note is added in one place** in the hub, much as the `page-erp` label is now. Each mutation takes it as a variable.
 - **One request can be several commits.** Dgraph commits each mutation in a request separately, and [marking a job as running](../../internal/workflows/running.graphql) has two. Each needs its own note.
-- **The chatbot's changes:** the web app fills in the note, with the role and query number but not what the person typed. Claude's mutation only says where the note goes, as a variable. The web app sets its value, and turns back a mutation that leaves the variable out or writes a note of its own, so Claude can't choose what "who" says.
+- **The chatbot's changes:** the web app fills in the note, with the role and query number but not what the person typed. Claude's mutation only says where the note goes, as a variable. The web app sets its value, and turns back a mutation that leaves the variable out or writes a note of its own, so Claude can't choose what "who" says. It reads the mutation with a GraphQL parser, as searching the text could be fooled. Deletes go through to Dgraph, which refuses them.
 - **Network policies:** Dgraph and the audit service can reach Redpanda, only the audit service can reach PostgreSQL, and only the web app can reach the audit service, which only answers reads. It doesn't check who's asking, as the history is public anyway. Nothing new goes on the ingress except the web app's own address for history.
 
 ### Steps
 
-1. **Try the main idea first**, on a throwaway Dgraph and Redpanda: do a change and its note arrive with the same commit number, for adding, updating and removing a value? Also see how links and unchanged values look, and count the events in one order. **If the note doesn't work, stop and talk to Matt.**
-2. **Notes:** the schema field, the hub's mutations and the chatbot's, with Go tests that every mutation in the repo carries one, and that a note written by Claude is refused.
-3. **Change events on:** the Dgraph setting, the topic and the network policy.
-4. **PostgreSQL and the audit service:** passwords from a script like `graph-secrets.sh`, one user that owns the table and one that can only add and read. The audit service never has the owner's password. Tests for repeated events, a missing note, a deleted node, and that the service's user is refused `UPDATE`, `DELETE` and `TRUNCATE`.
-5. **The *Audit* tab.**
-6. **Break things on purpose:** the audit service, PostgreSQL and Redpanda each down while an order runs.
-7. **On AWS**, then measure memory and disk, and update the README.
+1. ✅ **Try the main idea first**, on a throwaway Dgraph and Redpanda: do a change and its note arrive with the same commit number, for adding, updating and removing a value? Also see how links and unchanged values look, and count the events in one order. **If the note doesn't work, stop and talk to Matt.**
+2. ✅ **Notes:** the schema field, the hub's mutations and the chatbot's, with Go tests that every mutation in the repo carries one, and that a note written by Claude is refused.
+3. ✅ **Change events on:** the Dgraph setting, the topic and the network policy.
+4. ✅ **PostgreSQL and the audit service:** passwords from a script like `graph-secrets.sh`, one user that owns the table and one that can only add and read. The audit service never has the owner's password. Tests for repeated events, a missing note, a deleted node, and that the service's user is refused `UPDATE`, `DELETE` and `TRUNCATE`.
+5. ✅ **The *Audit* tab.**
+6. ✅ **Break things on purpose:** the audit service, PostgreSQL and Redpanda each down while an order runs.
+7. **On AWS**, after the merge, following [the README](../../README.md#the-audit-trail-on-aws). Then measure memory and disk there. (✅ README)
+
+### What we found while building it
+
+On kind, on 29 December 2026.
+
+- **The note works.** A change and its note arrive with the same commit number, for adding, updating and removing a value. Two mutations in one request get two numbers.
+- **Unchanged values are sent again**, and a link between two records is sent from both sides. The history hides both.
+- **Dgraph's own users and passwords are never sent** ([source](https://github.com/dgraph-io/dgraph/blob/v25.5.2/worker/cdc.go)).
+- **Switching it on sends some older changes too**, the ones still in Dgraph's own log. They have no note, and their time is when they arrived.
+- **An order is about 1,800 records**, not the 1,000 we guessed, in about 120 commits. That's roughly 0.6 MB.
+- **Nothing was lost in any outage.** Orders placed with the audit service, then PostgreSQL, then Redpanda stopped all finished, and every change had its note afterwards.
+- **Dgraph restarted with Redpanda down** waits instead of exiting, and was ready about 20 seconds after Redpanda came back.
+- **Memory:** about 50 MB for PostgreSQL and 10 MB for the audit service.
 
 ### What Matt will test
 
@@ -146,16 +160,16 @@ Open the *Audit* tab, pick an order, batch, lot or machine, and read what happen
 
 ### Things to know
 
-- **Dgraph won't start unless Redpanda is up.** With change events on, Dgraph connects to Redpanda as it starts, and [exits if it can't](https://github.com/dgraph-io/dgraph/blob/v25.5.2/worker/cdc.go). After a server restart it should keep retrying until Redpanda is ready, but this is a new way for the graph to be down. Once running, it keeps unsent changes and sends them later, using more disk meanwhile.
+- **Dgraph won't start unless Redpanda is up.** With change events on, Dgraph connects to Redpanda as it starts, and isn't ready until it can. It gets there by itself once Redpanda is up, but this is a new way for the graph to be down. Once running, it keeps unsent changes and sends them later, using more disk meanwhile.
 - **It starts from when it's switched on.** Earlier changes aren't recorded, and the first change to each field has no old value.
 - **A note says what a service claims.** Anything that can write to the graph could write a false one, such as a changed service or someone signed in to Dgraph. The web app's check stops the chatbot from doing it. The real protection is who can write at all, which [permissions](feature-ai-chatbot.md#-stage-2-permissions) limit.
 - **Deleting a whole record can't carry a note**, as there's nothing left to write it on, so it shows as *unknown*. The hub never does this, and the chatbot's roles aren't allowed to.
 - **"By" is a service or a role, not a person**, as the web app has no login.
 - **The history is public on AWS**, like the rest of the web app, including names people give to lots.
 - **It isn't a compliance feature.** Regulated plants also need things like identified users and accurate clocks. This shows the idea.
-- **Disk:** perhaps 1,000 records for each order *(a guess; step 1 measures it)*. The topic keeps 7 days at most, as `machine-updates` does. PostgreSQL's table keeps growing.
-- **Memory:** allow about 0.5 GiB for PostgreSQL and the audit service *(a guess)*. That should fit on AWS beside observability's 2 GiB.
-- **Deploying it** replaces the hub, so check that no run is in progress first. The steps Restate records don't change.
+- **Disk:** about 1,800 records, or 0.6 MB, for each order. The topic keeps 7 days at most, as `machine-updates` does. PostgreSQL's table keeps growing.
+- **Memory:** PostgreSQL and the audit service can use up to 0.5 GiB between them, and used about 60 MB on kind. That should fit on AWS beside observability's 2 GiB.
+- **Deploying it** replaces the hub, so check that no run is in progress first. The steps Restate records don't change. The new schema has to be loaded before the new hub starts, or the hub's writes fail.
 
 ## Stage 2: ask the chatbot what happened
 
@@ -184,11 +198,12 @@ To be planned in detail when Matt picks it.
 
 ## Checked for this plan
 
-On 2026-12-28. Look the versions up again before building.
+On 2026-12-29, when stage 1 was built.
 
 | What | Version | Notes |
 | --- | --- | --- |
-| Dgraph | 25.5.2 | What we run. How change events work here comes from reading its source. We haven't switched them on |
+| Dgraph | 25.5.2 | What we run. How change events work here comes from reading its source, then trying it |
 | PostgreSQL (`postgres` image) | 19.0 | 18.7 is the newest of the version before |
 | `github.com/jackc/pgx/v5` (Go library for PostgreSQL) | 5.14.1 | New to the project |
-| `github.com/twmb/franz-go` (Go library for Kafka and Redpanda) | 1.22.5 | We use 1.22.4 |
+| `github.com/twmb/franz-go` (Go library for Kafka and Redpanda) | 1.22.5 | Was 1.22.4 |
+| `github.com/vektah/gqlparser/v2` (Go library that reads GraphQL) | 2.5.67 | New to the project. Checks the notes in the chatbot's mutations |

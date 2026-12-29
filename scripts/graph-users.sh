@@ -46,6 +46,7 @@ USERS_JSON='{
   "page-state": ["read-factory"],
   "page-erp": ["read-factory"],
   "page-floor": ["read-factory"],
+  "audit": ["read-factory"],
   "chat-viewer": ["read-factory"],
   "chat-supervisor": ["read-factory", "write-stock"]
 }'

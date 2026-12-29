@@ -140,7 +140,16 @@ func (c *Client) signIn(ctx context.Context, refused string) (string, error) {
 // Inside a trace, it's a span with the query but not its variables. Dgraph
 // answers 200 even when a query fails, so the span goes by the error here. The
 // sign-in is part of it, but only its errors show.
-func (c *Client) Do(ctx context.Context, query string, vars map[string]any, out any) (err error) {
+func (c *Client) Do(ctx context.Context, query string, vars map[string]any, out any) error {
+	return c.do(ctx, "/graphql", query, vars, out)
+}
+
+// DQL is Do for a query in Dgraph's own language, which can ask for a node's uid.
+func (c *Client) DQL(ctx context.Context, query string, out any) error {
+	return c.do(ctx, "/query", query, nil, out)
+}
+
+func (c *Client) do(ctx context.Context, path, query string, vars map[string]any, out any) (err error) {
 	source, _ := ctx.Value(sourceKey{}).(string)
 	ctx, end := telemetry.Start(ctx, "Dgraph",
 		attribute.String("db.system.name", "dgraph"),
@@ -153,14 +162,14 @@ func (c *Client) Do(ctx context.Context, query string, vars map[string]any, out 
 	if err != nil {
 		return err
 	}
-	err = c.post(ctx, "/graphql", token, query, vars, out)
+	err = c.post(ctx, path, token, query, vars, out)
 	if !hasMessage(err, msgBadToken) {
 		return err
 	}
 	if token, err = c.signIn(ctx, token); err != nil {
 		return err
 	}
-	return c.post(ctx, "/graphql", token, query, vars, out)
+	return c.post(ctx, path, token, query, vars, out)
 }
 
 // post sends one request to path, with a token unless it's empty.

@@ -170,6 +170,8 @@ func (s *Service) Write(ctx context.Context, c Changes) error {
 			"value":         r.New,
 		}
 	}
+	// The readings are saved together, so one note covers them all.
+	input[0]["changeNote"] = graph.ChangeNote(ctx)
 	if err := s.graph.Do(ctx, writeMutation, map[string]any{"readings": input}, nil); err != nil {
 		return fmt.Errorf("isa95: write %s: %w", c.Equipment, err)
 	}

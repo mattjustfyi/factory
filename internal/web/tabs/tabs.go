@@ -27,6 +27,7 @@ type tab struct {
 var all = []tab{
 	{"factory-view", "Factory view"},
 	{"data-hub", "Data hub"},
+	{"audit", "Audit"},
 }
 
 // defaultTab is the one that opens first.

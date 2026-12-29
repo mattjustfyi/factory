@@ -6,25 +6,25 @@
 # Changes nothing unless every pin is there exactly once, and never moves a pin
 # to an older version.
 #
-# Usage: scripts/pin-images.sh VERSION WEBAPP_DIGEST MACHINE_SIM_DIGEST HUB_DIGEST
-#   for example: scripts/pin-images.sh 1.0.7 sha256:… sha256:… sha256:…
+# Usage: scripts/pin-images.sh VERSION WEBAPP_DIGEST MACHINE_SIM_DIGEST HUB_DIGEST AUDIT_DIGEST
+#   for example: scripts/pin-images.sh 1.0.7 sha256:… sha256:… sha256:… sha256:…
 # PIN_ROOT points it at another copy of the repo (default: this one).
 #
 # Exits 0 when the files now pin VERSION (changed or already so), 3 when a file
 # pins something newer and all were left alone, and 1 on an error.
 set -euo pipefail
 
-if [ $# -ne 4 ]; then
-  echo "Usage: $0 VERSION WEBAPP_DIGEST MACHINE_SIM_DIGEST HUB_DIGEST" >&2
+if [ $# -ne 5 ]; then
+  echo "Usage: $0 VERSION WEBAPP_DIGEST MACHINE_SIM_DIGEST HUB_DIGEST AUDIT_DIGEST" >&2
   exit 1
 fi
 
 VERSION=$1
 ROOT="${PIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 
-IMAGES=(ghcr.io/mattjustfyi/factory-webapp ghcr.io/mattjustfyi/factory-machine-sim ghcr.io/mattjustfyi/factory-hub)
-FILES=(deploy/k8s/base/webapp.yaml deploy/k8s/base/machine-sim/template/machine-sim.yaml deploy/k8s/base/hub.yaml)
-DIGESTS=("$2" "$3" "$4")
+IMAGES=(ghcr.io/mattjustfyi/factory-webapp ghcr.io/mattjustfyi/factory-machine-sim ghcr.io/mattjustfyi/factory-hub ghcr.io/mattjustfyi/factory-audit)
+FILES=(deploy/k8s/base/webapp.yaml deploy/k8s/base/machine-sim/template/machine-sim.yaml deploy/k8s/base/hub.yaml deploy/k8s/base/audit/audit.yaml)
+DIGESTS=("$2" "$3" "$4" "$5")
 
 version_re='[0-9]+\.[0-9]+\.[0-9]+'
 digest_re='sha256:[0-9a-f]{64}'

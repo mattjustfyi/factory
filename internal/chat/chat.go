@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -256,7 +257,7 @@ func (e stopError) Error() string { return "stopped early: " + string(e) }
 // has an answer. The chat remembers the question only if that works, so one
 // that fails can be asked again.
 func (c *Chats) answer(ctx context.Context, log *slog.Logger, name string, chat *conversation, role Querier, q question, send func(event)) error {
-	tool, err := queryTool(log, name, role, send)
+	tool, err := queryTool(log, name, q.Role, role, send)
 	if err != nil {
 		return err
 	}
@@ -322,8 +323,10 @@ func (c *Chats) answer(ctx context.Context, log *slog.Logger, name string, chat 
 
 // queryTool is query_graph, Claude's one tool. A failed query goes back to
 // Claude as an error, so it can fix the query and try again. Each is labelled
-// with the chat's name and the query's number, for Dgraph's audit log.
-func queryTool(log *slog.Logger, name string, role Querier, send func(event)) (anthropic.BetaTool, error) {
+// with the chat's name and the query's number, for Dgraph's audit log. A change
+// also carries a note for the audit trail, which says the role that asked but
+// not what the person typed.
+func queryTool(log *slog.Logger, name, roleName string, role Querier, send func(event)) (anthropic.BetaTool, error) {
 	type input struct {
 		Query     string         `json:"query"`
 		Variables map[string]any `json:"variables"`
@@ -337,13 +340,26 @@ func queryTool(log *slog.Logger, name string, role Querier, send func(event)) (a
 			n := count
 			mu.Unlock()
 
-			vars, _ := json.Marshal(in.Variables)
+			logged, _ := json.Marshal(in.Variables)
 			// The variables can hold what the person typed. The query itself is in
 			// the graph's span.
-			log.InfoContext(telemetry.PodOnly(ctx), "chat query", "n", n, "query", in.Query, "variables", string(vars))
+			log.InfoContext(telemetry.PodOnly(ctx), "chat query", "n", n, "query", in.Query, "variables", string(logged))
 			send(event{Type: "query", N: n, Query: in.Query, Variables: in.Variables})
 			var data json.RawMessage
-			err := role.Do(graph.WithSource(ctx, fmt.Sprintf("chat/%s/query-%d", name, n)), in.Query, in.Variables, &data)
+			vars := in.Variables
+			ctx = graph.WithSource(ctx, fmt.Sprintf("chat/%s/query-%d", name, n))
+			noted, err := checkNote(in.Query, in.Variables)
+			if noted {
+				note := graph.Note{Service: "chatbot", By: roleName, Because: fmt.Sprintf("asked in the chat (query %d)", n)}
+				vars = maps.Clone(in.Variables)
+				if vars == nil {
+					vars = map[string]any{}
+				}
+				vars[noteField] = graph.ChangeNote(graph.WithNote(ctx, note))
+			}
+			if err == nil {
+				err = role.Do(ctx, in.Query, vars, &data)
+			}
 			if err == nil && len(data) > maxResult {
 				err = fmt.Errorf("the query ran, but its result is too big to read (%d bytes). Ask for fewer fields or rows, or use aggregates", len(data))
 			}
