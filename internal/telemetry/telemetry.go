@@ -99,12 +99,20 @@ const metricsEvery = 15 * time.Second
 // nowhere.
 func Meter() metric.Meter { return otel.Meter(scope) }
 
+// statmFile is Linux's count of this program's memory, in pages.
+const statmFile = "/proc/self/statm"
+
 // reportMemory reports the memory this program holds, from Linux's count of
 // its pages in use.
 func reportMemory() error {
+	// Checked first: a callback that fails stops all the metrics being sent,
+	// and only Linux has the file.
+	if _, err := os.ReadFile(statmFile); err != nil {
+		return err
+	}
 	_, err := Meter().Int64ObservableGauge("factory.memory", metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
-			statm, err := os.ReadFile("/proc/self/statm")
+			statm, err := os.ReadFile(statmFile)
 			if err != nil {
 				return err
 			}
