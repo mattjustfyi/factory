@@ -2,13 +2,15 @@
 # Shared by the graph scripts, which source it. It picks the cluster, signs in
 # to its Dgraph as groot, Dgraph's built-in admin, and sends requests.
 #
-# Needs curl, jq and kubectl, and Dgraph forwarded: to localhost:8080 for kind
-#   kubectl --context kind-factory -n factory port-forward svc/dgraph 8080:8080
-# and to localhost:18080 for AWS (scripts/aws-graph-forward.sh). Set DGRAPH_URL
-# for any other address.
+# Needs curl, jq and kubectl. On kind, Dgraph is on port 8080 of the
+# cluster's address. For AWS, forward it to localhost:18080 with
+# scripts/aws-graph-forward.sh. Set DGRAPH_URL for any other address.
 #
 # Passwords and tokens go to other programs on standard input, through a pipe
 # or in the environment, never as arguments, where other users could see them.
+
+# shellcheck source=scripts/kind-cluster.sh
+source "$(dirname "${BASH_SOURCE[0]}")/kind-cluster.sh"
 
 # Dgraph's own password for groot, on a new database or after a reset.
 DEFAULT_GROOT_PASSWORD=password
@@ -18,8 +20,9 @@ DEFAULT_GROOT_PASSWORD=password
 graph_target() {
   case "${1:-}" in
     kind)
-      KUBE=(kubectl --context "kind-${KIND_CLUSTER:-factory}")
-      DGRAPH_URL="${DGRAPH_URL:-http://localhost:8080}"
+      kind_cluster
+      KUBE=(kubectl --context "kind-$CLUSTER")
+      DGRAPH_URL="${DGRAPH_URL:-http://$(kind_ip "$CLUSTER"):8080}"
       ;;
     aws)
       KUBE=(kubectl --kubeconfig "$HOME/.kube/factory-aws.yaml" --context factory-aws)
@@ -63,7 +66,7 @@ graph_login() {
     fi
     sleep 1
   done
-  echo "Couldn't sign in to Dgraph at $DGRAPH_URL. Is it forwarded, and is it this cluster's?" >&2
+  echo "Couldn't sign in to Dgraph at $DGRAPH_URL. Is it running (and forwarded, for AWS), and is it this cluster's?" >&2
   exit 1
 }
 

@@ -1,0 +1,211 @@
+# A fixed port on this machine for everything you'd open or call yourself, so
+# nothing needs a port-forward. kind only: on AWS only the page is public.
+#
+# deploy/kind/cluster.yaml maps each nodePort here to a port on the
+# cluster's own address, 127.0.0.1 for cluster-1 and so on. These are extra
+# Services, so the ones the pods use stay as they are in the base.
+apiVersion: v1
+kind: Service
+metadata:
+  name: dgraph-local
+spec:
+  type: NodePort
+  selector:
+    app: dgraph
+  ports:
+    - port: 8080
+      targetPort: 8080
+      nodePort: 30080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: webapp-local
+spec:
+  type: NodePort
+  selector:
+    app: webapp
+  ports:
+    - port: 8080
+      targetPort: 8080
+      nodePort: 30081
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redpanda-console-local
+spec:
+  type: NodePort
+  selector:
+    app: redpanda-console
+  ports:
+    - port: 8080
+      targetPort: 8080
+      nodePort: 30082
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mixer-1-local
+spec:
+  type: NodePort
+  selector:
+    equipment: mixer-1
+  ports:
+    - port: 8080
+      targetPort: 8080
+      nodePort: 30083
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: restate-local
+spec:
+  type: NodePort
+  selector:
+    app: restate
+  ports:
+    - port: 8080
+      targetPort: 8080
+      nodePort: 30085
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: restate-admin-local
+spec:
+  type: NodePort
+  selector:
+    app: restate
+  ports:
+    - port: 9070
+      targetPort: 9070
+      nodePort: 30070
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana-local
+spec:
+  type: NodePort
+  selector:
+    app: telemetry
+  ports:
+    - port: 3000
+      targetPort: 3000
+      nodePort: 30300
+---
+# The base's network policies let in only the pods that need each app, which
+# shuts out the ports above. These add this machine, which calls from the
+# gateway of kind's Docker network, and nothing else: another cluster's pods
+# call from its node's address on that network. 172.18.0.1 is the usual
+# gateway, and scripts/cluster.sh puts in this machine's if it's different.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dgraph-local
+spec:
+  podSelector:
+    matchLabels:
+      app: dgraph
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 172.18.0.1/32
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: webapp-local
+spec:
+  podSelector:
+    matchLabels:
+      app: webapp
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 172.18.0.1/32
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redpanda-console-local
+spec:
+  podSelector:
+    matchLabels:
+      app: redpanda-console
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 172.18.0.1/32
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mixer-1-local
+spec:
+  podSelector:
+    matchLabels:
+      equipment: mixer-1
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 172.18.0.1/32
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restate-local
+spec:
+  podSelector:
+    matchLabels:
+      app: restate
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 172.18.0.1/32
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 9070
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: telemetry-local
+spec:
+  podSelector:
+    matchLabels:
+      app: telemetry
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 172.18.0.1/32
+      ports:
+        - protocol: TCP
+          port: 3000

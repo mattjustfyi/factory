@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
-# Forward Grafana to this machine, on 127.0.0.1 only. This is the only way in:
-# Grafana has no login, so it's never on the ingress.
+# Open Grafana. It has no login, so it's never on the ingress: only this
+# machine can reach it.
 #
-#   scripts/grafana.sh kind   http://localhost:3000
-#   scripts/grafana.sh aws    http://localhost:13000, so both can be open. Needs
-#                             scripts/aws-kubeconfig.sh run once and
-#                             scripts/aws-tunnel.sh open
-#
-# Runs until you press Ctrl-C.
+#   scripts/grafana.sh kind   print its address.
+#                             Start it first, with
+#                             scripts/cluster.sh claim --with grafana
+#   scripts/grafana.sh aws    forward it to http://localhost:13000 until you
+#                             press Ctrl-C. Needs scripts/aws-kubeconfig.sh run
+#                             once and scripts/aws-tunnel.sh open
 set -euo pipefail
+
+# shellcheck source=scripts/kind-cluster.sh
+source "$(dirname "$0")/kind-cluster.sh"
 
 case "${1:-}" in
   kind)
-    port=3000
-    kube=(kubectl --context "kind-${KIND_CLUSTER:-factory}")
+    kind_cluster
+    echo "Grafana: http://$(kind_host "$CLUSTER"):3000"
+    exit
     ;;
   aws)
     port=13000

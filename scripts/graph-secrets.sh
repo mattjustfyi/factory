@@ -13,8 +13,14 @@
 # Usage: scripts/graph-secrets.sh kind|aws
 set -euo pipefail
 
+# shellcheck source=scripts/kind-cluster.sh
+source "$(dirname "$0")/kind-cluster.sh"
+
 case "${1:-}" in
-  kind) KUBE=(kubectl --context "kind-${KIND_CLUSTER:-factory}") ;;
+  kind)
+    kind_cluster
+    KUBE=(kubectl --context "kind-$CLUSTER")
+    ;;
   aws) KUBE=(kubectl --kubeconfig "$HOME/.kube/factory-aws.yaml" --context factory-aws) ;;
   *) echo "Usage: $0 kind|aws" >&2; exit 1 ;;
 esac

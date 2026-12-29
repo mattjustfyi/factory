@@ -9,6 +9,14 @@ namespace: factory
 resources:
   - ../base
   - redpanda-console.yaml
+  - ports.yaml
+# Off unless asked for, to save memory: `scripts/cluster.sh claim --with
+# grafana,console` starts them. Without Grafana, traces and logs are dropped.
+replicas:
+  - name: telemetry
+    count: 0
+  - name: redpanda-console
+    count: 0
 images:
   - name: ghcr.io/mattjustfyi/factory-audit
     newName: factory-audit

@@ -1,8 +1,34 @@
-# Local kind cluster for the factory: one control-plane node, no extras.
-# Dgraph is reached with kubectl port-forward, so no port mappings are needed.
+# A local kind cluster for the factory: one control-plane node, no extras.
+# scripts/cluster.sh fills in the name and CLUSTER_IP, which is
+# 127.0.0.1 for cluster-1, 127.0.0.2 for cluster-2 and so on.
+#
 # The node image is kind's default for its version (v0.33.0 uses Kubernetes v1.37.0).
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
-name: factory
+name: CLUSTER_NAME
 nodes:
   - role: control-plane
+    # To the Services in deploy/k8s/local/ports.yaml. Only this machine can
+    # reach them: several have no login, so keep it a 127.0.0.x address.
+    extraPortMappings:
+      - containerPort: 30080 # dgraph
+        hostPort: 8080
+        listenAddress: CLUSTER_IP
+      - containerPort: 30081 # webapp
+        hostPort: 8081
+        listenAddress: CLUSTER_IP
+      - containerPort: 30082 # redpanda-console
+        hostPort: 8082
+        listenAddress: CLUSTER_IP
+      - containerPort: 30083 # mixer-1
+        hostPort: 8083
+        listenAddress: CLUSTER_IP
+      - containerPort: 30085 # restate
+        hostPort: 8085
+        listenAddress: CLUSTER_IP
+      - containerPort: 30070 # restate-admin
+        hostPort: 9070
+        listenAddress: CLUSTER_IP
+      - containerPort: 30300 # grafana
+        hostPort: 3000
+        listenAddress: CLUSTER_IP

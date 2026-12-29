@@ -18,6 +18,17 @@ Matt runs several sessions at once and tells them apart by their titles. Title t
 
 Set the title with the session rename tool (`set_session_title` in cloud sessions). If the session has no such tool, skip this.
 
+## The kind cluster
+
+When you need to run the factory on Matt's machine, claim a cluster. Don't use another session's, or make one with `kind` yourself. Skip this in a cloud session, where it isn't set up to work.
+
+- **Claim:** `scripts/cluster.sh claim "<feature shorthand name>"`, with a 10 minute timeout. It sets up the whole factory from your branch and prints the cluster's name. Add `--with grafana` or `--with console` only if the work needs them. Claiming again gives you the same cluster.
+- **Use it:** the `kind` scripts find your cluster by themselves. Add `--context kind-<name>` to every `kubectl`, and `KUBE_CONTEXT=kind-<name>` to the scripts that take it. After a code change, run the matching `scripts/*-kind.sh`.
+- **Addresses:** every app in the cluster is already open at the cluster's name and the app's usual port, such as `http://cluster-2:8081` for the page. `claim` and `scripts/cluster.sh list` show them all. Don't use `localhost`, which is `cluster-1`, or `kubectl port-forward`.
+- **Tell Matt** the cluster's name and the page's address when you hand over for a local test. His terminal isn't this session, so commands for him need the name in them.
+- **Release:** `scripts/cluster.sh release`, as soon as Matt says he's finished testing locally, or if the work stops. Not before: it deletes everything in the cluster. Claim again if a later change needs testing.
+- **None free, or not enough memory:** show Matt the list it prints, with the session links, and ask which to release. Only use `--force` on a cluster he names.
+
 ## 1. Find the current stage
 
 It's the first stage in [docs/plan/working-plan.md](../../docs/plan/working-plan.md) whose heading has no ✅. Stages 1a to 3 have their own sections. Stage 4 onwards is only the rough numbered list, so the first item there without a ✅ is the current stage.
@@ -63,6 +74,6 @@ In the same commit as the work:
 
 Commit, push and open a **draft** PR against `main` (`gh pr create --draft`), then stop. Draft PRs aren't reviewed by the Claude review workflow, so the rounds of changes that follow don't each start a review.
 
-When Matt says the PR is ready, mark it ready for review with `gh pr ready`. That starts the review, and from then on every push is reviewed.
+When Matt says the PR is ready, release your kind cluster if you still have one, then mark it ready for review with `gh pr ready`. That starts the review, and from then on every push is reviewed.
 
 Don't start a session for the next step: Matt starts a new one himself with `/next-step`.
