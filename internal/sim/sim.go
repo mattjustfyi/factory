@@ -59,6 +59,11 @@ type Sim struct {
 	state    string
 	job      string
 	finished time.Time // when the latest job was done
+
+	// For the factory floor's panel (panel.go).
+	started      time.Time // when the latest job started
+	jobsFinished int
+	sent         []*Sent // the latest messages, oldest first
 }
 
 // New returns an idle machine.
@@ -120,9 +125,10 @@ func (s *Sim) Start(jobOrder string) error {
 		return ErrBusy
 	}
 	s.state, s.job = messages.StateRunning, jobOrder
+	started := time.Now()
+	s.started = started
 	s.mu.Unlock()
 
-	started := time.Now()
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
@@ -139,6 +145,7 @@ func (s *Sim) Start(jobOrder string) error {
 		finished := time.Now().UTC()
 		s.mu.Lock()
 		s.state, s.finished = messages.StateDone, finished
+		s.jobsFinished++
 		s.mu.Unlock()
 		s.publish(finished, messages.StateDone, jobOrder)
 	}()
@@ -157,15 +164,18 @@ func (s *Sim) publish(at time.Time, state, jobOrder string) {
 			messages.PropJobOrder: jobOrder,
 		},
 	}
+	outcome := s.record(u)
 	delay := s.cfg.RetryDelay
 	for attempt := 1; ; attempt++ {
 		ctx, cancel := context.WithTimeout(s.ctx, publishTimeout)
 		err := s.cfg.Publisher.Publish(ctx, u)
 		cancel()
 		if err == nil {
+			outcome(Confirmed)
 			return
 		}
 		if attempt >= s.cfg.Attempts || s.ctx.Err() != nil {
+			outcome(Lost)
 			slog.Error("giving up publishing", "equipment", s.cfg.Equipment,
 				"state", state, "jobOrder", jobOrder, "attempts", attempt, "err", err)
 			return
@@ -176,6 +186,7 @@ func (s *Sim) publish(at time.Time, state, jobOrder string) {
 		case <-time.After(delay):
 			delay *= 2
 		case <-s.ctx.Done():
+			outcome(Lost)
 			return
 		}
 	}

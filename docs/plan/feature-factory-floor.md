@@ -41,6 +41,8 @@ A factory floor drawn in isometric view (a 3D-looking drawing with no perspectiv
 
 Click a machine to open its panel. *(Claude's idea)*
 
+The drawing shows the state too: the mixer's spiral turns and the oven glows while running, and bread stays in a finished oven until its next job. *(Claude's idea)*
+
 No materials or stock are drawn (Matt, 2026-12-29): the view leaves out anything that belongs to the data hub.
 
 SVG keeps the plain HTML, CSS and JavaScript the other tabs use, with no new library, and works on a phone.
@@ -73,9 +75,9 @@ Only what the machine itself knows. Showing its status is Matt's idea; this list
 
 **Done when:** an order placed on another tab can be watched running on the floor, and the floor still updates with Dgraph stopped, on kind and on AWS.
 
-1. A mock-up of the drawing for Matt to look at, before the rest is built.
-2. The panel port, the fuller status and the network policy, with Go tests. On kind, check the web app's pod reaches 8081 and not 8080.
-3. The web app's address for the floor, and the tab.
+1. ✅ A mock-up of the drawing for Matt to look at, before the rest is built.
+2. ✅ The panel port, the fuller status and the network policy, with Go tests. On kind, check the web app's pod reaches 8081 and not 8080.
+3. ✅ The web app's address for the floor, and the tab.
 4. README, then AWS.
 
 **Matt will test:** place an order and watch the mixer and oven; open a machine's panel; stop Dgraph and see the floor carry on; try it on a phone.
@@ -87,6 +89,8 @@ Buttons that simulate issues are Matt's idea. Which four, and what each does, ar
 The buttons belong to a machine: clicking it opens its panel, with its buttons (Matt, 2026-12-29).
 
 **Done when:** each button produces the result below, and the factory recovers, on kind and on AWS.
+
+The buttons come with the faults in `GET /status` and the panel's list of them, and the red light for a jam.
 
 | Button | The machine | The data hub should show |
 | --- | --- | --- |

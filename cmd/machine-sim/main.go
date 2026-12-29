@@ -1,6 +1,7 @@
 // Command machine-sim simulates one machine. POST /jobs starts a job: the
 // machine reports running, waits JOB_SECONDS, then reports done, publishing
-// each update to Redpanda keyed by its equipment ID.
+// each update to Redpanda keyed by its equipment ID. A second port, which
+// can't start a job, tells the factory floor's page what the machine knows.
 package main
 
 import (
@@ -54,32 +55,42 @@ func main() {
 		Publisher: pub,
 	})
 
-	srv := &http.Server{
-		Addr:              ":" + port,
-		Handler:           machine.Handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       60 * time.Second,
+	server := func(port string, h http.Handler) *http.Server {
+		return &http.Server{
+			Addr:              ":" + port,
+			Handler:           h,
+			ReadHeaderTimeout: 5 * time.Second,
+			ReadTimeout:       10 * time.Second,
+			WriteTimeout:      10 * time.Second,
+			IdleTimeout:       60 * time.Second,
+		}
 	}
+	// Port 8080 starts jobs, so the network policy lets only the hub reach it.
+	// The panel's port lets the public web app look without that.
+	srv := server(port, machine.Handler())
+	panel := server(env("PANEL_PORT", "8081"), machine.PanelHandler())
 
 	// Stop on SIGTERM (Kubernetes) or Ctrl-C, letting requests in flight finish.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
-	go func() {
-		slog.Info("listening", "addr", srv.Addr, "equipment", equipment, "brokers", brokers)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			fatal("server stopped", "err", err)
-		}
-	}()
+	for _, s := range []*http.Server{srv, panel} {
+		go func() {
+			slog.Info("listening", "addr", s.Addr, "equipment", equipment, "brokers", brokers)
+			if err := s.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				fatal("server stopped", "err", err)
+			}
+		}()
+	}
 
 	<-ctx.Done()
 	slog.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		slog.Error("shutdown", "err", err)
+	for _, s := range []*http.Server{srv, panel} {
+		if err := s.Shutdown(shutdownCtx); err != nil {
+			slog.Error("shutdown", "addr", s.Addr, "err", err)
+		}
 	}
 	machine.Close()
 	pub.Close()

@@ -1,0 +1,80 @@
+/* The factory floor. The drawing is greys, so the stack lights stand out. */
+
+:root {
+  --soft: light-dark(#5a606b, #a9b0bd);
+  --card: light-dark(#fff, #2e333c);
+  --rule: light-dark(#c3c8d0, #4a515d);
+  --ink: light-dark(#22262d, #eceef1);
+  --bg: light-dark(#eceef1, #1c2027);
+
+  --floor: light-dark(#d9dcdf, #333943);
+  --floor-side: light-dark(#b4b9c0, #232830);
+  --lane: light-dark(#e6e8ea, #3c434e);
+  --paint: light-dark(#e0a800, #d6a514);
+  --paint-off: light-dark(#a7adb5, #636b77);
+  --shadow: rgb(0 0 0 / 0.16);
+
+  /* Three greys for the three faces that can be seen: top, front, end. */
+  --top: light-dark(#eef0f2, #c6cbd3);
+  --front: light-dark(#c9cdd3, #9da3ae);
+  --end: light-dark(#a6acb5, #777e8a);
+  --iron: light-dark(#5d646e, #464d58);
+  --inside: light-dark(#3b4048, #191d24);
+}
+h2, p, dl, dd { margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+button { font: inherit; cursor: pointer; }
+
+#stage { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+#stage.open { grid-template-columns: minmax(0, 1fr) 19rem; }
+.part { background: var(--bg); border-radius: 0.625rem; padding: 0.75rem; }
+svg { display: block; width: 100%; height: auto; max-height: max(24rem, calc(100vh - 17rem)); }
+.hint { color: var(--soft); font-size: 0.875rem; }
+#scroller { overflow-x: auto; }
+.phone { display: none; }
+
+.machine { cursor: pointer; outline: none; }
+.machine:hover .body, .machine:focus-visible .body { filter: brightness(1.08); }
+.machine.picked .ring, .machine:focus-visible .ring { stroke: #1e88e5; stroke-width: 4; }
+.ring { fill: none; stroke: transparent; }
+.spare .body { filter: saturate(0) opacity(0.6); }
+.machine.off .body { filter: brightness(0.55) saturate(0); }
+.tag rect { fill: var(--card); stroke: var(--rule); }
+.tag text { fill: var(--ink); text-anchor: middle; }
+.tag .name { font-weight: 700; }
+.tag.picked rect { stroke: #1e88e5; stroke-width: 3; }
+.painted { font-weight: 800; letter-spacing: 0.08em; }
+.spin { stroke-dasharray: 7 6; animation: spin 0.5s linear infinite; }
+@keyframes spin { to { stroke-dashoffset: -13; } }
+
+.key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.875rem; margin-top: 0.5rem; }
+.key span { display: flex; align-items: center; gap: 0.375rem; }
+.dot { width: 0.75rem; height: 0.75rem; border-radius: 50%; border: 1px solid rgb(0 0 0 / 0.35); }
+
+#panel h2 { font-size: 1.125rem; }
+#panel .dot { display: inline-block; }
+.top { display: flex; justify-content: space-between; gap: 0.5rem; }
+#close { background: none; border: 0; color: inherit; min-width: 2.75rem; min-height: 2.75rem; margin: -0.5rem -0.5rem 0 0; font-size: 1.25rem; }
+#panel dt { color: var(--soft); font-size: 0.875rem; margin-top: 0.75rem; }
+#panel dd { overflow-wrap: anywhere; }
+.bar { background: var(--card); border-radius: 3px; height: 8px; margin-top: 0.25rem; overflow: hidden; }
+.bar i { display: block; height: 100%; }
+pre { background: var(--card); border: 1px solid var(--rule); border-radius: 0.375rem; font-size: 0.75rem; margin: 0.25rem 0 0; padding: 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sent { font-size: 0.8125rem; color: var(--soft); }
+#stale { color: light-dark(#c4161c, #ff7a75); }
+#close:focus-visible { outline: 3px solid #1e88e5; }
+
+@media (max-width: 52rem) {
+  .part { padding: 0.25rem; }
+  /* Too small to read or tap if the whole floor has to fit a phone, so it's
+     wider than the screen and scrolls sideways. */
+  svg { min-width: 30rem; max-height: none; }
+  .phone { display: inline; }
+  .part.words { padding: 0.75rem; }
+  #stage.open { grid-template-columns: minmax(0, 1fr); }
+  /* On a phone the panel is a sheet along the bottom, so the floor stays in view. */
+  #panel { position: fixed; left: 0; right: 0; bottom: 0; max-height: 50vh; overflow-y: auto; border-radius: 0.875rem 0.875rem 0 0; box-shadow: 0 -4px 24px rgb(0 0 0 / 0.35); }
+  body.sheet { padding-bottom: 60vh; }
+  body:has(#floor) { padding-inline: 0.75rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
