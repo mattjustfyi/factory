@@ -84,6 +84,8 @@ Only what the machine itself knows. Showing its status is Matt's idea; this list
 
 Buttons that simulate issues are Matt's idea. Which four, and what each does, are Claude's.
 
+The buttons belong to a machine: clicking it opens its panel, with its buttons (Matt, 2026-12-29).
+
 **Done when:** each button produces the result below, and the factory recovers, on kind and on AWS.
 
 | Button | The machine | The data hub should show |
