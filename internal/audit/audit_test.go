@@ -230,6 +230,20 @@ func TestDeleted(t *testing.T) {
 		"unknown: o1-batch-01-mix deleted dispatchStatus:Waiting→none quantity:none→none")
 }
 
+func TestNewestLots(t *testing.T) {
+	s := newStore(t)
+	send(t, s,
+		event(1, 40, "set", "MaterialLot.id", "string", "flour-lot-0001"),
+		event(2, 41, "set", "MaterialLot.id", "string", "flour-lot-0002"),
+		event(3, 42, "set", "MaterialLot.id", "string", "o1-batch-01-dough"),
+		event(4, 43, "set", "MaterialLot.id", "string", "flour-lot-0001")) // again, after a reset
+	rec := httptest.NewRecorder()
+	s.Lots().ServeHTTP(rec, httptest.NewRequest("GET", "/lots", nil))
+	if got := strings.TrimSpace(rec.Body.String()); got != `["flour-lot-0001","flour-lot-0002"]` {
+		t.Errorf("got %d %s", rec.Code, got)
+	}
+}
+
 func TestReset(t *testing.T) {
 	s := newStore(t)
 	job(t, s)

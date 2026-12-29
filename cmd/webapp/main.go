@@ -69,7 +69,8 @@ func main() {
 		"Viewer":     dgraph("chat-viewer", "CHAT_VIEWER_PASSWORD"),
 		"Supervisor": dgraph("chat-supervisor", "CHAT_SUPERVISOR_PASSWORD"),
 	}, os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("CHAT_MODEL")).Handler())
-	mux.Handle("GET /api/audit/history", history.Handler(auditURL))
+	mux.Handle("GET /api/audit/history", history.Handler(auditURL, "/history"))
+	mux.Handle("GET /api/audit/lots", history.Handler(auditURL, "/lots"))
 	mux.Handle("GET /", tabs.Handler())
 
 	srv := &http.Server{

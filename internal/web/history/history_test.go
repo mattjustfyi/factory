@@ -24,7 +24,7 @@ func TestHandler(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"commits":[]}`))
 	}))
-	h := Handler(audit.URL + "/")
+	h := Handler(audit.URL+"/", "/history")
 
 	rec := get(h, "/api/audit/history?id=a%26b%2F..&readings=true&other=x")
 	if rec.Code != 200 || rec.Body.String() != `{"commits":[]}` || rec.Header().Get("Content-Type") != "application/json" {

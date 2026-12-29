@@ -11,6 +11,23 @@ import (
 // historyTimeout is how long one look-up can take.
 const historyTimeout = 10 * time.Second
 
+// Lots serves GET /lots, the IDs of the newest stock lots, so the page can offer
+// them: nobody would know the ID of a lot that someone else added.
+func (s *Store) Lots() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), historyTimeout)
+		defer cancel()
+		ids, err := s.newestLots(ctx)
+		if err != nil {
+			slog.Error("newest lots", "err", err)
+			http.Error(w, "couldn't read the audit trail", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(ids)
+	})
+}
+
 // Handler serves GET /history, which only reads: ?id= is the record, from and
 // to are times such as 2026-12-29T10:00:00Z, and readings=true includes what
 // machines reported.

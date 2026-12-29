@@ -54,6 +54,20 @@ func (s *Store) send(ctx context.Context, batch *pgx.Batch) error {
 	return nil
 }
 
+// newestLots is the IDs of the last few stock lots added, newest first, even if
+// they've since been used up or deleted. Lots that a batch made are left out, as
+// they're in their order's history.
+func (s *Store) newestLots(ctx context.Context) ([]string, error) {
+	rows, _ := s.db.Query(ctx, `SELECT id FROM names
+		WHERE type = 'MaterialLot' AND id !~ '-batch-[0-9]+-'
+		GROUP BY id ORDER BY max(n) DESC LIMIT 5`)
+	ids, err := pgx.AppendRows([]string{}, rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("audit: newest lots: %w", err)
+	}
+	return ids, nil
+}
+
 // record is a node that was already in the graph.
 type record struct {
 	uid              int64

@@ -231,18 +231,27 @@ async function load() {
   }
 }
 
-// Shortcuts to what's in the factory now.
+async function read(url) {
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+// Shortcuts to the newest orders and stock lots, and the machines. If one can't
+// be read, the others still show.
 async function suggest() {
-  try {
-    const res = await fetch("/api/state", { cache: "no-store" });
-    if (!res.ok) return;
-    const state = await res.json();
-    const orders = [state.order, ...state.waitingOrders, ...state.pastOrders].filter(Boolean);
-    const ids = [...new Set([...orders.slice(0, 3).map((o) => o.id), ...state.machines.map((m) => m.id), "flour-lot-0001"])];
-    $("suggestions").replaceChildren("Try: ", ...ids.map(link));
-  } catch {
-    // They're only shortcuts.
+  const [state, lots] = await Promise.allSettled([read("/api/state"), read("/api/audit/lots")]);
+  const rows = [];
+  if (state.status === "fulfilled") {
+    const { order, waitingOrders, pastOrders, machines } = state.value;
+    const orders = [order, ...waitingOrders, ...pastOrders].filter(Boolean);
+    rows.push(["Newest orders", orders.slice(0, 3).map((o) => o.id)], ["Machines", machines.map((m) => m.id)]);
   }
+  if (lots.status === "fulfilled") {
+    rows.push(["Newest stock lots", lots.value]);
+  }
+  $("suggestions").replaceChildren(...rows.filter(([, ids]) => ids.length)
+    .map(([label, ids]) => el("div", {}, `${label}: `, ...ids.map(link))));
 }
 
 $("search").addEventListener("submit", (event) => {

@@ -14,9 +14,9 @@ import (
 // timeout is a little longer than the audit service gives itself.
 const timeout = 12 * time.Second
 
-// Handler serves GET /api/audit/history: the audit service's /history at
+// Handler passes a GET on to path, such as /history, on the audit service at
 // auditURL, such as http://audit:8080, with the same parameters and answer.
-func Handler(auditURL string) http.Handler {
+func Handler(auditURL, path string) http.Handler {
 	client := &http.Client{Timeout: timeout}
 	auditURL = strings.TrimSuffix(auditURL, "/")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -31,7 +31,7 @@ func Handler(auditURL string) http.Handler {
 			slog.ErrorContext(r.Context(), "read history", "err", err)
 			http.Error(w, "couldn't read the audit trail", http.StatusBadGateway)
 		}
-		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, auditURL+"/history?"+params.Encode(), nil)
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, auditURL+path+"?"+params.Encode(), nil)
 		if err != nil {
 			fail(err)
 			return

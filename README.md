@@ -521,7 +521,7 @@ Things to know:
 
 ## The audit trail
 
-The *Audit* tab shows everything that happened to an order, batch, lot or machine: what changed, when, who or what changed it, and why. Type an ID, or follow an order's link from the *Data hub* tab. An order's history includes its batches, jobs and lots. Click a line to see each field, the commit and the note.
+The *Audit* tab shows everything that happened to an order, batch, lot or machine: what changed, when, who or what changed it, and why. Type an ID, pick one of the newest orders, machines or stock lots, or follow an order's link from the *Data hub* tab. An order's history includes its batches, jobs and lots. Click a line to see each field, the commit and the note.
 
 You can filter by who (the hub, the chatbot, a script or *unknown*) and by time. Machine readings are recorded too, but hidden until you tick *Show machine readings*.
 

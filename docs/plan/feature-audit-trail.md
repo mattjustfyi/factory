@@ -108,7 +108,7 @@ Open the *Audit* tab, pick an order, batch, lot or machine, and read what happen
 
 ### What you'll see
 
-- **A search box** that takes an ID. Each order in the *Data hub* tab links to its own history.
+- **A search box** that takes an ID, with links to the newest orders and stock lots, and the machines. Each order in the *Data hub* tab links to its own history.
 - **One line for each change**, as in the [example above](#why), newest or oldest first. Opening a line shows the raw fields, the commit number and the note.
 - **An order's history includes its batches, jobs and lots.** Their IDs all start with the order's ID.
 - **A machine's history** includes the jobs it was given.

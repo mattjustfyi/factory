@@ -31,6 +31,10 @@ input, select, button {
   padding: 0.25rem 0.5rem;
 }
 
+#suggestions {
+  margin: 0.75rem 0;
+}
+
 #suggestions a {
   margin-right: 0.75rem;
 }
