@@ -25,7 +25,7 @@ Feature ideas that came from Claude, the AI that wrote this plan, are marked *(C
 
 ## Stages
 
-- **[Stage 1](#stage-1-see-the-floor)**: the floor, drawn and live.
+- ✅ **[Stage 1](#-stage-1-see-the-floor)**: the floor, drawn and live.
 - **[Stage 2](#stage-2-break-things)**: buttons that simulate problems.
 
 ## The look
@@ -37,10 +37,13 @@ A factory floor drawn in isometric view (a 3D-looking drawing with no perspectiv
 - A floor with painted lane markings, and two lines side by side. *(Claude's idea)*
 - Each machine as a solid block shape, recognisably a spiral mixer or a deck oven.
 - A stack light on each machine, as real factories have: green running, amber finished and waiting, red jammed, off when there's no power. *(Claude's idea)*
-- Ingredient sacks at one end and a bread rack at the other, as scenery. *(Claude's idea)*
 - Line 2 is drawn too, since its machines exist, marked as not in use. *(Claude's idea)*
 
 Click a machine to open its panel. *(Claude's idea)*
+
+The drawing shows the state too: the mixer's spiral turns and the oven glows while running, and bread stays in a finished oven until its next job. *(Claude's idea)*
+
+No materials or stock are drawn (Matt, 2026-12-29): the view leaves out anything that belongs to the data hub.
 
 SVG keeps the plain HTML, CSS and JavaScript the other tabs use, with no new library, and works on a phone.
 
@@ -68,14 +71,14 @@ Only what the machine itself knows. Showing its status is Matt's idea; this list
 - **Its own code:** `internal/web/factoryfloor/` and `internal/web/tabs/factory-floor/`. The existing `internal/web/floor/` is the *Send job again* button and stays as it is.
 - **The list of machines and where they stand is in the page**, not read from the graph.
 
-## Stage 1: see the floor
+## ✅ Stage 1: see the floor
 
 **Done when:** an order placed on another tab can be watched running on the floor, and the floor still updates with Dgraph stopped, on kind and on AWS.
 
-1. A mock-up of the drawing for Matt to look at, before the rest is built.
-2. The panel port, the fuller status and the network policy, with Go tests. On kind, check the web app's pod reaches 8081 and not 8080.
-3. The web app's address for the floor, and the tab.
-4. README, then AWS.
+1. ✅ A mock-up of the drawing for Matt to look at, before the rest is built.
+2. ✅ The panel port, the fuller status and the network policy, with Go tests. On kind, check the web app's pod reaches 8081 and not 8080.
+3. ✅ The web app's address for the floor, and the tab.
+4. ✅ README, then AWS.
 
 **Matt will test:** place an order and watch the mixer and oven; open a machine's panel; stop Dgraph and see the floor carry on; try it on a phone.
 
@@ -83,7 +86,11 @@ Only what the machine itself knows. Showing its status is Matt's idea; this list
 
 Buttons that simulate issues are Matt's idea. Which four, and what each does, are Claude's.
 
+The buttons belong to a machine: clicking it opens its panel, with its buttons (Matt, 2026-12-29).
+
 **Done when:** each button produces the result below, and the factory recovers, on kind and on AWS.
+
+The buttons come with the faults in `GET /status` and the panel's list of them, and the red light for a jam.
 
 | Button | The machine | The data hub should show |
 | --- | --- | --- |
@@ -104,8 +111,7 @@ The simulator fakes each one itself. A button is a `POST`, and only a known mach
 
 All of these are Claude's ideas. Some build on ideas already in the working plan.
 
-- **What the hub thinks, beside what's true:** a switch that labels each machine with the data hub's version of its state, so a lost message shows as a visible disagreement. It reads the hub only when switched on.
-- **Things moving on the floor:** dough tubs waiting beside the oven, loaves filling the rack.
+- **Things moving on the floor:** dough tubs waiting beside the oven.
 - **Machine readings:** oven temperature and mixer speed, which could later feed a time-series database.
 - **Quality faults** (burnt loaves, forgotten yeast), once a batch can fail ([simulating problems](working-plan.md#additional-ideas)).
 - **Other equipment as it arrives:** the SCADA-like controller from the [dispatch topic](working-plan.md#additional-ideas) idea could stand on the floor too.
