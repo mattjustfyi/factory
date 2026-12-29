@@ -1,8 +1,16 @@
-# Local kind cluster for the factory: one control-plane node, no extras.
-# Dgraph is reached with kubectl port-forward, so no port mappings are needed.
+# A local kind cluster for the factory: one control-plane node, no extras.
+# scripts/cluster.sh fills in the name and the page's port for each cluster.
+#
+# The page is the only thing with a port here. Everything else, Dgraph
+# included, is reached with kubectl port-forward.
 # The node image is kind's default for its version (v0.33.0 uses Kubernetes v1.37.0).
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
-name: factory
+name: CLUSTER_NAME
 nodes:
   - role: control-plane
+    extraPortMappings:
+      # The web app's NodePort, set in deploy/k8s/local.
+      - containerPort: 30081
+        hostPort: PAGE_PORT
+        listenAddress: 127.0.0.1

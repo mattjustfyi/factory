@@ -12,7 +12,7 @@
 #
 # Needs Restate, the hub and Redpanda's topic up (scripts/redpanda-topics.sh).
 # Uses the current kubectl context; set KUBE_CONTEXT to pin one (for example
-# kind-factory, so an open tunnel to AWS is never touched).
+# kind-cluster-1, so an open tunnel to AWS is never touched).
 set -euo pipefail
 
 SOURCE="kafka://redpanda/machine-updates"

@@ -8,7 +8,7 @@
 # the log can't fill the disk.
 #
 # Uses the current kubectl context; set KUBE_CONTEXT to pin one (for example
-# kind-factory, so an open tunnel to AWS is never touched).
+# kind-cluster-1, so an open tunnel to AWS is never touched).
 set -euo pipefail
 
 CTX=()
