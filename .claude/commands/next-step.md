@@ -4,6 +4,19 @@ description: Work out the next unit of planned work, do only that, and open a PR
 
 Do exactly one unit of planned work, then stop. Fetch `origin/main` first and base your branch on it.
 
+## Keep the chat title current
+
+Matt runs several sessions at once and tells them apart by their titles. Title this one `<status>: <feature shorthand name>`, such as `Working: audit trail`, keep the same name throughout, and change the status as soon as it changes, including when Matt's reply puts you back to work.
+
+| Status | When |
+| --- | --- |
+| `Working` | You're working on it |
+| `Local test` | Waiting for Matt to test it locally |
+| `AWS test` | Waiting for Matt to test it on AWS |
+| `Waiting CI` | Waiting for CI, the review or the image pinning PR |
+
+Set the title with the session rename tool (`set_session_title` in cloud sessions). If the session has no such tool, skip this.
+
 ## 1. Find the current stage
 
 It's the first stage in [docs/plan/working-plan.md](../../docs/plan/working-plan.md) whose heading has no ✅. Stages 1a to 3 have their own sections. Stage 4 onwards is only the rough numbered list, so the first item there without a ✅ is the current stage.
