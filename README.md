@@ -741,8 +741,16 @@ The AWS overlay pulls the web app's image from GitHub Container Registry, pinned
 #### How a Go change reaches the server
 
 1. Merge the change to `main`. [images.yml](.github/workflows/images.yml) builds and pushes the images, if the change touched one of the paths it watches.
-2. Its `pin` job then opens a PR updating the version and digest in all four files, using [scripts/pin-images.sh](scripts/pin-images.sh). While that PR is open, later builds update it.
-3. Merge the PR, then run `scripts/aws-deploy.sh`. Nothing merges or deploys by itself.
+2. Its `pin` job then opens a PR updating the version and digest in all four files, using [scripts/pin-images.sh](scripts/pin-images.sh), and merges it.
+3. It starts [deploy.yml](.github/workflows/deploy.yml), which deploys `main` to the server ([Automatic deploys](#automatic-deploys)).
+
+To deploy by hand instead, pull `main` and run `scripts/aws-deploy.sh`.
+
+`aws-deploy.sh` first runs [scripts/check-deploy-current.sh](scripts/check-deploy-current.sh), which stops the deploy unless your checkout is the latest `main`, with no changes to `deploy/` or `scripts/`, and every pinned image was built from the current code. To deploy anyway, such as to roll back:
+
+```bash
+SKIP_DEPLOY_CHECK=1 scripts/aws-deploy.sh
+```
 
 Two things open version bump PRs:
 
@@ -756,7 +764,7 @@ Renovate came first and opened the PRs for our own images too. It runs on a sche
 - **Renovate as a fallback:** if the pin job fails, tick the "factory images" box on the repo's Dependency Dashboard issue, and Renovate opens the PR on its next run. Re-running the failed job also works.
 - **Back to Renovate only:** delete the `pin` job from `images.yml`, `dependencyDashboardApproval` from the "factory images" rule in `renovate.json5`, `scripts/pin-images.sh`, and the `github-actions[bot]` line in [claude-review.yml](.github/workflows/claude-review.yml). Then update this section and the comments that mention the job.
 - **Repo setting:** Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests" must be on, or the job can't open its PR. It uses the built-in `GITHUB_TOKEN`, so there's no secret to manage.
-- **The pin PR:** its workflows wait for "Approve workflows to run", and it gets no Claude review. The job rebuilds the `bot/pin-images` branch from `main` each time, so commits added to it by hand are lost. It never moves a pin to an older version, so to roll back, edit the pins in a PR of your own.
+- **The pin PR:** the job merges it without waiting for workflows, and it gets no Claude review. If the merge fails, merge it by hand, which starts the deploy. The job rebuilds the `bot/pin-images` branch from `main` each time, so commits added to it by hand are lost. It never moves a pin to an older version, so to roll back, edit the pins in a PR of your own.
 - **Adding or moving an image:** update the lists in `scripts/pin-images.sh`, and the matrix and digest lookup in `images.yml`.
 
 With the graph loaded (next section), the page is at `https://<your subdomain>`. Only the web app is on the ingress: `/graphql`, `/admin` and `/alter` on the subdomain reach the web app's 404, never Dgraph.
@@ -847,6 +855,40 @@ The IP and the disk survive a stop, so the subdomain, k3s and the page come back
 
 On a stop, Kubernetes stops the pods before the server shuts down, giving them up to 25 seconds (graceful node shutdown, set up by `k3s-install.sh`). If the server was set up before that, rerun the install script once to turn it on; it restarts k3s but not the pods.
 
+### Automatic deploys
+
+[deploy.yml](.github/workflows/deploy.yml) runs after a change to `deploy/` reaches `main`, and after the pin job merges. It tells the server, through AWS Systems Manager, to clone `main` and run [scripts/server-deploy.sh](scripts/server-deploy.sh), which runs `aws-deploy.sh` there and waits for every rollout. GitHub stores no AWS keys (it signs in with OpenID Connect) and no port is opened.
+
+The run's `deploy` job succeeding means the change is live. The job is skipped while the images for the latest code aren't pinned yet, and fails if the server is stopped: start it, then run the workflow again with `gh workflow run deploy.yml`.
+
+**Still by hand:** the graph schema, topics, secrets, Restate's settings and registering new hub handlers. A change that needs one of these deploys as soon as it merges, so run the step straight after.
+
+**What can deploy:** anything merged to `main`. The workflow's role can run commands as root on the server, so treat a change to a workflow with that in mind.
+
+To set it up, once:
+
+1. Create the roles, with the settings file in place. This needs permission to manage IAM:
+
+   ```bash
+   scripts/aws-tf.sh init
+   ```
+
+   ```bash
+   scripts/aws-tf.sh apply
+   ```
+
+2. Give the server the two settings a deploy needs, and `jq`, then restart its Systems Manager agent so it picks up its new role:
+
+   ```bash
+   grep -E '^(FACTORY_DOMAIN|LETSENCRYPT_EMAIL)=' ~/.config/factory/settings.env | ssh -i ~/.ssh/factory_ed25519 ubuntu@<server IP> 'sudo install -d -m 700 /etc/factory && sudo tee /etc/factory/settings.env >/dev/null'
+   ```
+
+   ```bash
+   ssh -i ~/.ssh/factory_ed25519 ubuntu@<server IP> 'sudo apt-get update && sudo apt-get install -y jq && sudo snap restart amazon-ssm-agent'
+   ```
+
+3. In the repo on GitHub, under Settings → Environments, make an environment called `production`. Under *Deployment branches and tags*, allow only `main`: without that, a workflow on any branch could take on the role. Add two secrets to the environment: `AWS_DEPLOY_ROLE_ARN` (from `scripts/aws-tf.sh output -raw deploy_role_arn`) and `AWS_REGION`.
+
 ### What it costs
 
 Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07–0.08 for each hour it runs. Left running all month, it's about $55–65 plus tax. Prices vary by region; check the EC2 pricing page for yours.
@@ -886,6 +928,6 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `build/` | The Dockerfile shared by the web app, the simulator, the hub and the audit service |
 | `.github/workflows/` | Builds and pushes the web app's, simulator's, hub's and audit service's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |
-| `scripts/` | `cluster.sh` to claim, list and release kind clusters, `kind-cluster.sh`, which the kind scripts share, load and reset scripts for the graph, `graph-secrets.sh` and `graph-users.sh` for its passwords and users, `graph-login.sh`, which they share, `webapp-kind.sh`, `machine-sim-kind.sh`, `hub-kind.sh` and `audit-kind.sh` for the images on kind, `chat-key.sh` to put the chat's API key in the cluster, `redpanda-topics.sh` to create the topics, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, `grafana.sh` to open Grafana, and the `aws-*` scripts for the server and for forwarding its graph |
+| `scripts/` | `cluster.sh` to claim, list and release kind clusters, `kind-cluster.sh`, which the kind scripts share, load and reset scripts for the graph, `graph-secrets.sh` and `graph-users.sh` for its passwords and users, `graph-login.sh`, which they share, `webapp-kind.sh`, `machine-sim-kind.sh`, `hub-kind.sh` and `audit-kind.sh` for the images on kind, `chat-key.sh` to put the chat's API key in the cluster, `redpanda-topics.sh` to create the topics, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, `check-deploy-current.sh` for the check before an AWS deploy, `grafana.sh` to open Grafana, `server-deploy.sh` for the deploy workflow to run on the server, and the `aws-*` scripts for the server and for forwarding its graph |
 | `docs/plan/` | Working plan and detailed stage plans |
 | `docs/decisions.md` | Decision log |

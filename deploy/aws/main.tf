@@ -72,9 +72,14 @@ resource "aws_instance" "factory" {
     encrypted   = true
   }
 
-  # Require IMDSv2 tokens for the instance metadata service.
+  # Lets the deploy workflow run its command here (deploy-access.tf).
+  iam_instance_profile = aws_iam_instance_profile.server.name
+
+  # Require IMDSv2 tokens for the instance metadata service, and stop the
+  # answers one hop out, so pods can't get the server's AWS credentials.
   metadata_options {
-    http_tokens = "required"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
   }
 
   tags = {
