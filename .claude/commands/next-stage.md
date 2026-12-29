@@ -14,6 +14,7 @@ Matt runs several sessions at once and tells them apart by their titles. Title t
 | Status | When |
 | --- | --- |
 | `Working` | You're working on it |
+| `Needs you` | Waiting for Matt to answer, decide, do something only he can, or mark the PR ready |
 | `Local test` | Waiting for Matt to test it locally |
 | `AWS test` | Waiting for Matt to test it on AWS |
 | `Waiting CI` | Waiting for CI, the review or the image pinning PR |
