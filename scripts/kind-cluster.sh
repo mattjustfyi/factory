@@ -18,6 +18,11 @@ kind_cluster() {
   if [[ -z "$CLUSTER" ]]; then
     CLUSTER="$("$(dirname "${BASH_SOURCE[0]}")/cluster.sh" mine)" || exit 1
   fi
+  # A mistyped name would get cluster-1's address from kind_ip.
+  if [[ ! "$CLUSTER" =~ ^cluster-[0-9]+$ ]]; then
+    echo "KIND_CLUSTER is \"$CLUSTER\", but clusters are named cluster-1, cluster-2 and so on." >&2
+    exit 1
+  fi
 }
 
 kind_ip() {

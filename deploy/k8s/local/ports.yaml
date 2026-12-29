@@ -2,8 +2,8 @@
 # nothing needs a port-forward. kind only: on AWS only the page is public.
 #
 # deploy/kind/cluster.yaml maps each nodePort here to a port on the
-# cluster's own address, 127.0.0.1 for cluster-1 and so on. These are extra Services, so the ones
-# the pods use stay as they are in the base.
+# cluster's own address, 127.0.0.1 for cluster-1 and so on. These are extra
+# Services, so the ones the pods use stay as they are in the base.
 apiVersion: v1
 kind: Service
 metadata:

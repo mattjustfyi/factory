@@ -19,9 +19,8 @@
 #
 # Clusters are cluster-1, cluster-2 and so on. claim fails if they're all in
 # use, or if this machine is short of memory. It takes a few minutes, longer
-# the first time. The clusters
-# use the same ports, each on its own address, which claim and list show. Only the cluster's
-# name goes to standard output.
+# the first time. The clusters use the same ports, each on its own address,
+# which claim and list show. Only the cluster's name goes to standard output.
 #
 # Settings, from the environment:
 #   FACTORY_MAX_CLUSTERS   how many there can be (3)
@@ -217,7 +216,11 @@ set_up() {
   KIND_CLUSTER="$CLUSTER" "$ROOT/scripts/graph-secrets.sh" kind
   # The network policies for the ports let in this machine alone, by its
   # address on kind's Docker network.
-  gateway="$(docker network inspect kind -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' | grep -m1 -F .)"
+  gateway="$(docker network inspect kind -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' | grep -m1 -F .)" || true
+  if [[ ! "$gateway" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
+    echo "Couldn't find the IPv4 gateway of kind's Docker network (got \"$gateway\")." >&2
+    exit 1
+  fi
   kubectl kustomize "$ROOT/deploy/k8s/local" | sed "s#172\.18\.0\.1/32#$gateway/32#" |
     kubectl --context "$context" apply -f -
 

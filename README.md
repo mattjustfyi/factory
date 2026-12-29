@@ -42,7 +42,7 @@ For the names to work, add them to `/etc/hosts` once:
 printf '127.0.0.%s cluster-%s\n' 1 1 2 2 3 3 | sudo tee -a /etc/hosts
 ```
 
-Without that, use the addresses: `127.0.0.1` for `cluster-1`, `127.0.0.2` for `cluster-2` and so on. Only this machine can reach them. This works on Linux; macOS needs each address after `127.0.0.1` added first.
+Without that, use the addresses: `127.0.0.1` for `cluster-1`, `127.0.0.2` for `cluster-2` and so on. Only this machine can reach them, but several have no login, so any user or program on it can use them: don't run clusters on a shared machine. This works on Linux; macOS needs each address after `127.0.0.1` added first.
 
 Grafana and Redpanda Console are off, to save memory. To start them, now or later, add `--with grafana`, `--with console` or `--with grafana,console`.
 
