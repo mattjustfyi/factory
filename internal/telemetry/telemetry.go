@@ -1,4 +1,4 @@
-// Package telemetry sends the hub's and the web app's traces and logs to the
+// Package telemetry sends the hub's and the web app's traces, logs and metrics to the
 // address in OTEL_EXPORTER_OTLP_ENDPOINT, over OpenTelemetry. With no address,
 // nothing is sent and the rest of the package does nothing.
 //
@@ -15,15 +15,19 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
+	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
@@ -38,7 +42,7 @@ const (
 	jobKey   = "factory.job"
 )
 
-// Setup starts sending traces and logs as service. Call it before anything
+// Setup starts sending traces, logs and metrics as service. Call it before anything
 // takes a copy of slog's default logger. The func it returns sends what's left.
 func Setup(ctx context.Context, service string) (func(context.Context) error, error) {
 	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" {
@@ -53,15 +57,26 @@ func Setup(ctx context.Context, service string) (func(context.Context) error, er
 	if err != nil {
 		return nil, fmt.Errorf("telemetry: logs: %w", err)
 	}
-	return start(service, sdktrace.NewBatchSpanProcessor(spans), sdklog.NewBatchProcessor(logs)), nil
+	metrics, err := otlpmetrichttp.New(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("telemetry: metrics: %w", err)
+	}
+	return start(service, sdktrace.NewBatchSpanProcessor(spans), sdklog.NewBatchProcessor(logs),
+		sdkmetric.NewPeriodicReader(metrics, sdkmetric.WithInterval(metricsEvery))), nil
 }
 
-func start(service string, spans sdktrace.SpanProcessor, logs sdklog.Processor) func(context.Context) error {
+func start(service string, spans sdktrace.SpanProcessor, logs sdklog.Processor, metrics sdkmetric.Reader) func(context.Context) error {
 	res := resource.NewSchemaless(attribute.String("service.name", service))
 	tracers := sdktrace.NewTracerProvider(sdktrace.WithResource(res),
 		sdktrace.WithSpanProcessor(labelSpans{}), sdktrace.WithSpanProcessor(spans))
 	otel.SetTracerProvider(tracers)
 	loggers := sdklog.NewLoggerProvider(sdklog.WithResource(res), sdklog.WithProcessor(logs))
+	meters := sdkmetric.NewMeterProvider(sdkmetric.WithResource(res), sdkmetric.WithReader(metrics))
+	otel.SetMeterProvider(meters)
+	// Memory is also each service's heartbeat: an alert fires when it stops.
+	if err := reportMemory(); err != nil {
+		slog.Warn("memory not reported", "err", err)
+	}
 
 	// slog's own handler writes through the log package, and SetDefault points
 	// the log package back at slog, which would go round for ever. Pointing it
@@ -73,8 +88,34 @@ func start(service string, spans sdktrace.SpanProcessor, logs sdklog.Processor) 
 	log.SetFlags(flags)
 
 	return func(ctx context.Context) error {
-		return errors.Join(tracers.Shutdown(ctx), loggers.Shutdown(ctx))
+		return errors.Join(tracers.Shutdown(ctx), loggers.Shutdown(ctx), meters.Shutdown(ctx))
 	}
+}
+
+// metricsEvery is how often the metrics are sent.
+const metricsEvery = 15 * time.Second
+
+// Meter makes the factory's metrics. Without Setup, or an address, they go
+// nowhere.
+func Meter() metric.Meter { return otel.Meter(scope) }
+
+// reportMemory reports the memory this program holds, from Linux's count of
+// its pages in use.
+func reportMemory() error {
+	_, err := Meter().Int64ObservableGauge("factory.memory", metric.WithUnit("By"),
+		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+			statm, err := os.ReadFile("/proc/self/statm")
+			if err != nil {
+				return err
+			}
+			var size, resident int64
+			if _, err := fmt.Sscan(string(statm), &size, &resident); err != nil {
+				return err
+			}
+			o.Observe(resident * int64(os.Getpagesize()))
+			return nil
+		}))
+	return err
 }
 
 type labelsKey struct{}

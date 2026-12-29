@@ -1,0 +1,39 @@
+# Added to the image's own collector settings: fetch Prometheus metrics from
+# Restate, Redpanda and Dgraph. Their network policies let this pod in. Only the
+# series the dashboard and alerts use are kept, as there are thousands.
+receivers:
+  prometheus/factory:
+    config:
+      scrape_configs:
+        - job_name: restate
+          scrape_interval: 15s
+          static_configs:
+            - targets: ["restate:5122"]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: restate_jemalloc_resident_bytes
+              action: keep
+        - job_name: redpanda
+          scrape_interval: 15s
+          metrics_path: /public_metrics
+          static_configs:
+            - targets: ["redpanda:9644"]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: redpanda_memory_allocated_memory
+              action: keep
+        - job_name: dgraph
+          scrape_interval: 15s
+          metrics_path: /debug/prometheus_metrics
+          static_configs:
+            - targets: ["dgraph:8080"]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: process_resident_memory_bytes
+              action: keep
+
+service:
+  pipelines:
+    metrics:
+      # This list replaces the image's, so it repeats its two.
+      receivers: [otlp, prometheus/collector, prometheus/factory]

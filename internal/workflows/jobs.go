@@ -51,7 +51,10 @@ type jobData struct {
 	Job *struct {
 		DispatchStatus string `json:"dispatchStatus"`
 		Quantity       int    `json:"quantity"`
-		WorkRequest    struct {
+		JobResponse    *struct {
+			StartTime time.Time `json:"startTime"`
+		} `json:"jobResponse"`
+		WorkRequest struct {
 			ID                string    `json:"id"`
 			OperationsRequest reference `json:"operationsRequest"`
 		} `json:"workRequest"`
@@ -189,6 +192,8 @@ type Finished struct {
 	// Skip is why there's nothing to write, if there isn't.
 	Skip  string `json:"skip,omitempty"`
 	Order string `json:"order,omitempty"`
+	// Started is when the machine said it started the job, if it did.
+	Started time.Time `json:"started,omitzero"`
 	// Lots are the lots to write: what's left in each one used, and the one
 	// made.
 	Lots    []Lot    `json:"lots,omitempty"`
@@ -216,6 +221,9 @@ func (s *Service) ReadFinished(ctx context.Context, e isa95.Event) (Finished, er
 	}
 	job := data.Job
 	done.Order = job.WorkRequest.OperationsRequest.ID
+	if job.JobResponse != nil {
+		done.Started = job.JobResponse.StartTime
+	}
 
 	for _, m := range job.WorkMaster.MaterialSpecifications {
 		id := m.MaterialDefinition.ID

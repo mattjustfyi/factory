@@ -1,5 +1,6 @@
-# The telemetry pod and what it shows. The dashboards go into a ConfigMap whose
-# name changes with its contents, so applying a changed one restarts the pod.
+# The telemetry pod and what it shows. The dashboards, alerts and collector
+# settings go into a ConfigMap whose name changes with its contents, so applying
+# a change restarts the pod.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: factory
@@ -9,5 +10,8 @@ resources:
 configMapGenerator:
   - name: telemetry-dashboards
     files:
+      - dashboards/factory.json
       - dashboards/order.json
+      - alerts.yaml
+      - collector.yaml
       - provider.yaml

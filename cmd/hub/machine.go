@@ -7,6 +7,7 @@ import (
 	restate "github.com/restatedev/sdk-go"
 
 	"github.com/mattjustfyi/factory/internal/dispatch"
+	"github.com/mattjustfyi/factory/internal/factorystats"
 	"github.com/mattjustfyi/factory/internal/isa95"
 	"github.com/mattjustfyi/factory/internal/telemetry"
 	"github.com/mattjustfyi/factory/internal/workflows"
@@ -153,7 +154,12 @@ func (m *Machine) finish(ctx restate.ObjectContext, e isa95.Event) (workflows.Fi
 		return done, err
 	}
 	err = stepVoid(ctx, "completed", func(rc restate.RunContext) error {
-		return m.service.MarkCompleted(rc, e, done)
+		if err := m.service.MarkCompleted(rc, e, done); err != nil {
+			return err
+		}
+		// Here so that a retried run doesn't count the job again.
+		factorystats.JobFinished(rc, e.Equipment, done.Started, e.Time)
+		return nil
 	})
 	if err != nil {
 		return done, err
