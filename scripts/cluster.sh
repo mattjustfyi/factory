@@ -215,6 +215,13 @@ set_up() {
   KUBE_CONTEXT="$context" "$ROOT/scripts/restate-install.sh"
   "${kube[@]}" rollout status statefulset/dgraph --timeout=5m
 
+  # The port can take a moment after the pod is ready. Give up if it doesn't
+  # open, as the load has no time limit of its own.
+  if ! curl -sf -o /dev/null --max-time 2 --retry 15 --retry-all-errors --retry-delay 1 \
+    "http://$(kind_ip "$CLUSTER"):8080/health"; then
+    echo "Dgraph is running, but nothing answers at $(kind_ip "$CLUSTER"):8080. Is a network policy blocking it? See deploy/k8s/local/ports.yaml." >&2
+    exit 1
+  fi
   KIND_CLUSTER="$CLUSTER" "$ROOT/scripts/graph-load.sh" kind
 
   "${kube[@]}" rollout status deployment --timeout=5m

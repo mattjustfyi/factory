@@ -94,3 +94,140 @@ spec:
     - port: 3000
       targetPort: 3000
       nodePort: 30300
+---
+# The base's network policies let in only the pods that need each app, which
+# shuts out the ports above. These add this machine: any address but a pod's.
+# kind gives pods 10.244.0.0/16, where .0.1 is the node itself.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dgraph-local
+spec:
+  podSelector:
+    matchLabels:
+      app: dgraph
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.244.0.0/16
+        - ipBlock:
+            cidr: 10.244.0.1/32
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: webapp-local
+spec:
+  podSelector:
+    matchLabels:
+      app: webapp
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.244.0.0/16
+        - ipBlock:
+            cidr: 10.244.0.1/32
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redpanda-console-local
+spec:
+  podSelector:
+    matchLabels:
+      app: redpanda-console
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.244.0.0/16
+        - ipBlock:
+            cidr: 10.244.0.1/32
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mixer-1-local
+spec:
+  podSelector:
+    matchLabels:
+      equipment: mixer-1
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.244.0.0/16
+        - ipBlock:
+            cidr: 10.244.0.1/32
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restate-local
+spec:
+  podSelector:
+    matchLabels:
+      app: restate
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.244.0.0/16
+        - ipBlock:
+            cidr: 10.244.0.1/32
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 9070
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: telemetry-local
+spec:
+  podSelector:
+    matchLabels:
+      app: telemetry
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.244.0.0/16
+        - ipBlock:
+            cidr: 10.244.0.1/32
+      ports:
+        - protocol: TCP
+          port: 3000

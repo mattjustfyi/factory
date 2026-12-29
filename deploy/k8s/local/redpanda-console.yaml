@@ -19,7 +19,7 @@ data:
         urls: ["http://redpanda:9644"]
 ---
 # No pod may reach Console: it has no login and shows every message. Requests
-# from this machine come through the node, which network policies let in. Its own label must match the pod's below, or this selects nothing.
+# from this machine come through the node, which ports.yaml lets in. Its own label must match the pod's below, or this selects nothing.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
