@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -86,8 +87,8 @@ func TestReadStateMidOrder(t *testing.T) {
 	if !reflect.DeepEqual(state.Order.Batches, wantBatches) {
 		t.Errorf("batches = %+v, want %+v", state.Order.Batches, wantBatches)
 	}
-	if !reflect.DeepEqual(state.Behind, []string{"order-curl-1"}) || state.Held != "" {
-		t.Errorf("behind = %q, held = %q", state.Behind, state.Held)
+	if !reflect.DeepEqual(state.Queued, []QueuedOrder{{"order-curl-1", 1000}}) || state.Held != "" {
+		t.Errorf("queued = %v, held = %q", state.Queued, state.Held)
 	}
 
 	if len(state.Lines) != 1 || len(state.Lines[0].Machines) != 2 {
@@ -113,11 +114,11 @@ func TestReadStateMidOrder(t *testing.T) {
 }
 
 // With nothing running, the oldest waiting order is shown, and isn't also
-// listed as behind itself.
+// queued behind itself.
 func TestReadStateWaiting(t *testing.T) {
 	state := read(t, `{"waiting": [{"id": "a"}, {"id": "b"}], "finished": [{"id": "c"}]}`)
-	if state.Order.Name != "a" || !reflect.DeepEqual(state.Behind, []string{"b"}) {
-		t.Errorf("order = %+v, behind = %q; want a, then b", state.Order, state.Behind)
+	if state.Order.Name != "a" || !reflect.DeepEqual(state.Queued, []QueuedOrder{{Name: "b"}}) {
+		t.Errorf("order = %+v, queued = %v; want a, then b", state.Order, state.Queued)
 	}
 }
 
@@ -131,7 +132,7 @@ func TestReadStateFinishedAndHeld(t *testing.T) {
 // An empty graph reads as empty lists, never null.
 func TestReadStateEmpty(t *testing.T) {
 	got, _ := json.Marshal(read(t, `{}`))
-	want := `{"lines":[],"order":null,"behind":[],"ingredients":[],"jobSeconds":5}`
+	want := `{"lines":[],"order":null,"queued":[],"ingredients":[],"jobSeconds":5}`
 	if string(got) != want {
 		t.Errorf("JSON = %s, want %s", got, want)
 	}
@@ -184,8 +185,32 @@ func TestReadTrace(t *testing.T) {
 	}
 }
 
+// A lot that went into two orders' batches: one finished, one still dough.
+func TestReadMadeFrom(t *testing.T) {
+	const actual = `{"jobResponse": {"jobOrder": {"workRequest": {"id": "%s", "operationsRequest": {"id": "%s"}, "jobOrders": [
+		{"dispatchStatus": "Completed", "workMaster": {"id": "mix-dough"}},
+		{"dispatchStatus": "%s", "workMaster": {"id": "bake-bread"}}]}}}}`
+	made, err := ReadMadeFrom(context.Background(), fakeGraph{data: `{"lot": {
+		"id": "flour-lot-0001", "quantity": 100, "unitOfMeasure": "kg", "materialDefinition": {"label": "Flour"},
+		"used": {"count": 3}, "materialActuals": [` +
+		fmt.Sprintf(actual, "b-batch-02", "b", "Waiting") + "," +
+		fmt.Sprintf(actual, "b-batch-01", "b", "Completed") + "," +
+		fmt.Sprintf(actual, "a-batch-10", "a", "Completed") + `]}}`}, "flour-lot-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &MadeFrom{Lot: "flour-lot-0001", Material: "Flour", Left: 100, Unit: "kg", Total: 3, Orders: []MadeInOrder{
+		{"b", []Batch{{"b-batch-01", 1, "finished", ""}, {"b-batch-02", 2, "dough", ""}}},
+		{"a", []Batch{{"a-batch-10", 10, "finished", ""}}},
+	}}
+	if !reflect.DeepEqual(made, want) {
+		t.Errorf("made from = %+v, want %+v", made, want)
+	}
+}
+
 func TestHandlers(t *testing.T) {
 	const trace = "/api/factory-view/batches/"
+	const lot = "/api/factory-view/lots/"
 	tests := []struct {
 		path  string
 		graph fakeGraph
@@ -197,11 +222,16 @@ func TestHandlers(t *testing.T) {
 		{trace + "nope/trace", fakeGraph{data: `{"batch": null}`}, http.StatusNotFound},
 		{trace + "a%20b/trace", fakeGraph{data: `{}`}, http.StatusBadRequest},
 		{trace + "o-batch-01/trace", fakeGraph{err: errors.New("secret detail")}, http.StatusBadGateway},
+		{lot + "flour-lot-0001/made-from", fakeGraph{data: `{"lot": {"id": "flour-lot-0001"}}`}, http.StatusOK},
+		{lot + "nope/made-from", fakeGraph{data: `{"lot": null}`}, http.StatusNotFound},
+		{lot + "a%20b/made-from", fakeGraph{data: `{}`}, http.StatusBadRequest},
+		{lot + "flour-lot-0001/made-from", fakeGraph{err: errors.New("secret detail")}, http.StatusBadGateway},
 	}
 	for _, tt := range tests {
 		mux := http.NewServeMux()
 		mux.Handle("GET /api/factory-view/state", StateHandler(tt.graph))
 		mux.Handle("GET /api/factory-view/batches/{id}/trace", TraceHandler(tt.graph))
+		mux.Handle("GET /api/factory-view/lots/{id}/made-from", MadeFromHandler(tt.graph))
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest("GET", tt.path, nil))
 		if rec.Code != tt.want {

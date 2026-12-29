@@ -57,6 +57,7 @@ func main() {
 	mux.Handle("GET /api/state", hub.StateHandler(pageState))
 	mux.Handle("GET /api/factory-view/state", factoryview.StateHandler(pageState))
 	mux.Handle("GET /api/factory-view/batches/{id}/trace", factoryview.TraceHandler(pageState))
+	mux.Handle("GET /api/factory-view/lots/{id}/made-from", factoryview.MadeFromHandler(pageState))
 	traced := func(pattern string, h http.Handler) { mux.Handle(pattern, telemetry.Handle(pattern, h)) }
 	traced("POST /api/erp/orders", erp.New(restateURL, dgraph("page-erp", "PAGE_ERP_PASSWORD")).Handler())
 	traced("POST /api/floor/jobs/{id}/send-again", floor.New(restateURL, dgraph("page-floor", "PAGE_FLOOR_PASSWORD")).Handler())
