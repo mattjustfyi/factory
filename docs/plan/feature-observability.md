@@ -193,6 +193,10 @@ Someone with a link can look at the dashboards, traces and logs in their own tim
 
 **Done when:** on AWS, someone other than Matt can open the dashboard in their own browser and go from an order to its traces, and can't edit anything or reach any other service.
 
+### What it includes
+
+- **A Grafana link from the chatbot.** Ask for more about an order, and the answer comes with a button that opens the *Order* dashboard at that order. Claude gets a tool that takes the order's ID. The web app checks the order exists and builds the address, so Claude can't get it wrong. The chat shows only plain text today, so the button is new.
+
 ### To decide then
 
 - **Open to anyone, or behind a login?** Open is easiest for visitors. A shared login keeps strangers and scripts out, and fits the [decision log](../decisions.md)'s idea of a login for each employer.
