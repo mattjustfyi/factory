@@ -25,7 +25,7 @@ Feature ideas that came from Claude, the AI that wrote this plan, are marked *(C
 
 ## Stages
 
-- **[Stage 1](#stage-1-see-the-floor)**: the floor, drawn and live.
+- ✅ **[Stage 1](#-stage-1-see-the-floor)**: the floor, drawn and live.
 - **[Stage 2](#stage-2-break-things)**: buttons that simulate problems.
 
 ## The look
@@ -71,7 +71,7 @@ Only what the machine itself knows. Showing its status is Matt's idea; this list
 - **Its own code:** `internal/web/factoryfloor/` and `internal/web/tabs/factory-floor/`. The existing `internal/web/floor/` is the *Send job again* button and stays as it is.
 - **The list of machines and where they stand is in the page**, not read from the graph.
 
-## Stage 1: see the floor
+## ✅ Stage 1: see the floor
 
 **Done when:** an order placed on another tab can be watched running on the floor, and the floor still updates with Dgraph stopped, on kind and on AWS.
 
