@@ -162,6 +162,7 @@ Pick an ingredient lot in the genealogy, and see every work request made from it
 ## Additional ideas
 
 - **Order history:** show past orders somewhere, maybe at the very bottom of the page, with pagination. The page only shows the current order and the queued ones, or the last one finished.
+- **Material lots in the ingredients section:** show the lots behind each ingredient. The section only shows the total left of each, and a lot only appears in the genealogy of a work request that used it.
 - **An ISA-95 tab:** follow one order through the model, from operations request to work requests, job orders, job responses and lots, beside the recipe. Nothing shows this yet.
 - **A services tab:** messages moving through Redpanda, Restate, the hub and Dgraph. Needs the [activity feed](working-plan.md#additional-ideas).
 - **Line 2**, once it's [switched on](working-plan.md#additional-ideas).
