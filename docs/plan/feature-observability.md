@@ -204,7 +204,9 @@ The alerts, in [alerts.yaml](../../deploy/k8s/base/telemetry/alerts.yaml):
    - The test found two faults, now fixed. With Dgraph down the hub sent no metrics at all, so it looked down too. An unanswered status check also raised *A workflow is failing*.
    - The telemetry pod's programs used about 0.6 GB.
 5. ✅ **Docs.** The README.
-6. **On AWS:** `scripts/aws-deploy.sh`, then `KUBE_CONTEXT=factory-aws scripts/restate-install.sh`, with no order running.
+6. ✅ **On AWS:** `scripts/aws-deploy.sh`, with no order running.
+   - Restate's settings didn't change in this stage, so `scripts/restate-install.sh` wasn't needed.
+   - The dashboard and four alerts loaded with nothing firing, and Dgraph, Restate, Redpanda, the hub and the web app were sending metrics. No alert has been set off on AWS yet.
 
 ### What Matt will test
 
