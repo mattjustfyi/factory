@@ -7,6 +7,20 @@ Work on the next stage of this feature: **$ARGUMENTS**
 
 Do exactly one thing, either planning a stage or building a whole one, then stop. Fetch `origin/main` first and base your branch on it.
 
+## Keep the chat title current
+
+Matt runs several sessions at once and tells them apart by their titles. Title this one `<status>: <feature shorthand name>`, such as `Working: ai chatbot`, keep the same name throughout, and change the status as soon as it changes, including when Matt's reply puts you back to work.
+
+| Status | When |
+| --- | --- |
+| `Working` | You're working on it |
+| `Needs you` | Waiting for Matt to answer, decide, do something only he can, or mark the PR ready |
+| `Local test` | Waiting for Matt to test it locally |
+| `AWS test` | Waiting for Matt to test it on AWS |
+| `Waiting CI` | Waiting for CI, the review or the image pinning PR |
+
+Set the title with the session rename tool (`set_session_title` in cloud sessions). If the session has no such tool, skip this.
+
 ## 1. Find the feature and its next stage
 
 Feature plans are `docs/plan/feature-<slug>.md`, listed under Features in [docs/plan/working-plan.md](../../docs/plan/working-plan.md). The name doesn't have to match exactly.
