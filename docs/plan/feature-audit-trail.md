@@ -4,7 +4,7 @@ Dec 28, 2026 · detailed plan for the audit trail in the [working plan](working-
 
 A permanent record of every change to the graph: what changed, when, who or what changed it, and why. Pick an order, batch, lot or machine and see everything that happened to it, on a new *Audit* tab in the web app.
 
-- **[Stage 1](#stage-1-the-history-of-anything)** records every change and shows it on the *Audit* tab.
+- **[Stage 1](#-stage-1-the-history-of-anything)** records every change and shows it on the *Audit* tab.
 - **[Stage 2](#stage-2-ask-the-chatbot-what-happened)** lets the chatbot answer from it.
 - **[Additional ideas](#additional-ideas)** is everything else, in no fixed order.
 
@@ -98,7 +98,7 @@ Suggested by Claude, and open to change.
 - **Records are kept with no time limit** for now, so watch the disk. Notes must never hold personal details, as they can't be taken out later.
 - **Only changes are recorded.** Reads and refused requests aren't, as they change nothing.
 
-## Stage 1: the history of anything
+## ✅ Stage 1: the history of anything
 
 ### Goal
 
@@ -134,10 +134,10 @@ Open the *Audit* tab, pick an order, batch, lot or machine, and read what happen
 4. ✅ **PostgreSQL and the audit service:** passwords from a script like `graph-secrets.sh`, one user that owns the table and one that can only add and read. The audit service never has the owner's password. Tests for repeated events, a missing note, a deleted node, and that the service's user is refused `UPDATE`, `DELETE` and `TRUNCATE`.
 5. ✅ **The *Audit* tab.**
 6. ✅ **Break things on purpose:** the audit service, PostgreSQL and Redpanda each down while an order runs.
-7. **On AWS**, after the merge, following [the README](../../README.md#the-audit-trail-on-aws).
-   - ✅ Deployed on 29 December 2026, with memory and disk measured and the README updated.
-   - ✅ Checked there: an order's history is complete, a flour lot the chatbot added shows who added it, and the audit service's user has no right to change or delete a record.
-   - Still to do there: a stuck job sent again, and the audit service stopped during an order. Both work on kind.
+7. ✅ **On AWS**, after the merge, following [the README](../../README.md#the-audit-trail-on-aws).
+   - Deployed on 29 December 2026, with memory and disk measured and the README updated.
+   - Checked there: an order's history is complete, a flour lot the chatbot added shows who added it, and the audit service's user has no right to change or delete a record.
+   - Also checked there: Mixer 1 was restarted during a job while the audit service was stopped for about 30 seconds. The job got stuck and was sent again, the order finished, and all 125 of its changes were in the history with their notes.
 
 ### What we found while building it
 
