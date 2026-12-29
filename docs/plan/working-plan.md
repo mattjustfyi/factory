@@ -292,7 +292,7 @@ Detailed plan: [feature-audit-trail.md](feature-audit-trail.md)
 A permanent record of every change to the graph: what changed, when, who or what changed it, and why. Built from Dgraph's change events, as Rhize's is.
 
 - ✅ **Stage 1: the history of anything.** Pick an order, batch, lot or machine and see everything that happened to it, on a new *Audit* tab. **Done when:** the tab shows why a batch was late and who added a flour lot, nothing is missing after the audit service has been stopped for a while, and its database user can't change or delete a record, on kind and on AWS.
-- **Stage 2: ask the chatbot what happened.** **Done when:** questions like "why did this order take longer?" get right answers in the chat, on kind and on AWS.
+- **[Stage 2: ask the chatbot what happened](feature-audit-trail.md#stage-2-ask-the-chatbot-what-happened).** The chatbot writes its own SQL to read the audit trail, as a database user that can only read. **Done when:** questions like "why did this order take longer?" get right answers in the chat, on kind and on AWS.
 
 ## Additional ideas
 
