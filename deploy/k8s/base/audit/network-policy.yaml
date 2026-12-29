@@ -1,0 +1,46 @@
+# Who can reach the audit trail: only the audit service reaches PostgreSQL, and
+# only the web app reaches the audit service, which only answers reads. It
+# doesn't check who's asking, as the page shows the history to anyone.
+#
+# kubectl port-forward doesn't go through the pod network, so it isn't
+# affected.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres
+spec:
+  # Must match the pod's labels in postgres.yaml: if they drift apart, this
+  # policy selects nothing and PostgreSQL is open to every pod.
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: audit
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: audit
+spec:
+  # Must match the pod's labels in audit.yaml, as above.
+  podSelector:
+    matchLabels:
+      app: audit
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: webapp
+      ports:
+        - protocol: TCP
+          port: 8080

@@ -18,6 +18,7 @@ import (
 	"github.com/mattjustfyi/factory/internal/web/erp"
 	"github.com/mattjustfyi/factory/internal/web/factoryview"
 	"github.com/mattjustfyi/factory/internal/web/floor"
+	"github.com/mattjustfyi/factory/internal/web/history"
 	"github.com/mattjustfyi/factory/internal/web/hub"
 	"github.com/mattjustfyi/factory/internal/web/tabs"
 )
@@ -45,6 +46,10 @@ func main() {
 	if restateURL == "" {
 		restateURL = "http://restate:8080"
 	}
+	auditURL := os.Getenv("AUDIT_URL")
+	if auditURL == "" {
+		auditURL = "http://audit:8080"
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -65,6 +70,8 @@ func main() {
 		"Viewer":     dgraph("chat-viewer", "CHAT_VIEWER_PASSWORD"),
 		"Supervisor": dgraph("chat-supervisor", "CHAT_SUPERVISOR_PASSWORD"),
 	}, os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("CHAT_MODEL")).Handler())
+	mux.Handle("GET /api/audit/history", history.Handler(auditURL, "/history"))
+	mux.Handle("GET /api/audit/lots", history.Handler(auditURL, "/lots"))
 	mux.Handle("GET /", tabs.Handler())
 
 	srv := &http.Server{

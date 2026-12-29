@@ -2,7 +2,7 @@
 
 Dec 28, 2026 · detailed plan for the factory view in the [working plan](working-plan.md#features)
 
-This feature shows how a custom frontend can be built on top of Rhize, for viewing and managing factory operations. It's a live drawing of the factory: batches moving through the machines, problems that need fixing, ingredients left, and what each batch was made from. It's for the people working there. It first used their words (order, batch), and [stage 3](#stage-3-a-clearer-layout) changed them to ISA-95's.
+This feature shows how a custom frontend can be built on top of Rhize, for viewing and managing factory operations. It's a live drawing of the factory: batches moving through the machines, problems that need fixing, ingredients left, and what each batch was made from. It's for the people working there. It first used their words (order, batch), and [stage 3](#-stage-3-a-clearer-layout) changed them to ISA-95's.
 
 ## Additional work: tabs
 
@@ -18,7 +18,7 @@ These need to be kept separate, so this feature also adds tabs to the page. The 
 
 - ✅ **[Stage 1](#-stage-1-tabs)** adds the tabs. It merged first, on its own, so other features can use them.
 - ✅ **[Stage 2](#-stage-2-the-factory-view)** builds the factory view in its tab.
-- **[Stage 3](#stage-3-a-clearer-layout)** rearranges it, so it reads from top to bottom.
+- ✅ **[Stage 3](#-stage-3-a-clearer-layout)** rearranges it, so it reads from top to bottom.
 
 ## Decisions
 
@@ -102,7 +102,7 @@ Decided (Matt, 2026-12-29), when starting stage 3:
 - Restart Oven 1 during a job: it goes *overdue*, dough builds up, it goes *stuck*, and *Send job again* fixes it.
 - Try it on a phone.
 
-## Stage 3: a clearer layout
+## ✅ Stage 3: a clearer layout
 
 From Matt's notes after trying stage 2 (2026-12-29).
 
@@ -150,7 +150,7 @@ Pick an ingredient lot in the genealogy, and see every work request made from it
 2. ✅ **Tracing forwards:** the smaller lots, the query and the page.
 3. ✅ **The README.**
 4. ✅ **On kind**, tested 2026-12-29 on a separate throwaway cluster, as another session was using the usual one.
-5. **On AWS**, after merging. The new lots need `scripts/graph-load.sh aws` (keeps the orders, but puts stock back to its starting amounts) or `scripts/graph-reset.sh aws` (deletes the orders too). After only a load, flour, water and yeast lot 1 also list every batch made before it.
+5. ✅ **On AWS**, deployed 2026-12-29 (images 1.0.79). The lots were added with `scripts/graph-load.sh aws`, which kept the orders, so lot 1 of each ingredient also lists every batch made before then. One order ran from start to finish on the public site, and traced both ways.
 
 ### What Matt will test
 
@@ -162,6 +162,7 @@ Pick an ingredient lot in the genealogy, and see every work request made from it
 ## Additional ideas
 
 - **Order history:** show past orders somewhere, maybe at the very bottom of the page, with pagination. The page only shows the current order and the queued ones, or the last one finished.
+- **Material lots in the ingredients section:** show the lots behind each ingredient. The section only shows the total left of each, and a lot only appears in the genealogy of a work request that used it.
 - **An ISA-95 tab:** follow one order through the model, from operations request to work requests, job orders, job responses and lots, beside the recipe. Nothing shows this yet.
 - **A services tab:** messages moving through Redpanda, Restate, the hub and Dgraph. Needs the [activity feed](working-plan.md#additional-ideas).
 - **Line 2**, once it's [switched on](working-plan.md#additional-ideas).

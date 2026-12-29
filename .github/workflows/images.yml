@@ -1,10 +1,11 @@
 name: Images
 
-# Builds the web app's, the machine simulator's and the hub's images for arm64
-# (the AWS server) and amd64 (kind on an Intel machine). On main it pushes them
-# to GitHub Container Registry, ghcr.io/<owner>/factory-webapp,
-# ghcr.io/<owner>/factory-machine-sim and ghcr.io/<owner>/factory-hub. On a
-# pull request it only builds, to check the builds still work.
+# Builds the web app's, the machine simulator's, the hub's and the audit
+# service's images for arm64 (the AWS server) and amd64 (kind on an Intel
+# machine). On main it pushes them to GitHub Container Registry, ghcr.io/<owner>/factory-webapp,
+# ghcr.io/<owner>/factory-machine-sim, ghcr.io/<owner>/factory-hub and
+# ghcr.io/<owner>/factory-audit. On a pull request it only builds, to check the
+# builds still work.
 #
 # Each image gets two tags: a version, 1.0.<run number>, and the full commit SHA.
 # The version goes up with every run, so it says which image is newer. The run
@@ -12,7 +13,7 @@ name: Images
 # the 1.0 in VERSION below if you do that.
 #
 # On main, once all the images are pushed, the pin job opens (or updates) one PR
-# that pins all three in deploy/k8s/base, using scripts/pin-images.sh. Nothing
+# that pins them all in deploy/k8s/base, using scripts/pin-images.sh. Nothing
 # merges by itself. Renovate (.github/renovate.json5) is the manual fallback. The
 # README's "How a Go change reaches the server" covers the whole path.
 #
@@ -62,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        program: [webapp, machine-sim, hub]
+        program: [webapp, machine-sim, hub, audit]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,6 +102,9 @@ jobs:
           - program: hub
             image: factory-hub
             title: Hub image
+          - program: audit
+            image: factory-audit
+            title: Audit service image
     permissions:
       contents: read
       packages: write
@@ -208,10 +212,12 @@ jobs:
           webapp=$(digest factory-webapp)
           machine_sim=$(digest factory-machine-sim)
           hub=$(digest factory-hub)
+          audit=$(digest factory-audit)
           {
             echo "webapp=$webapp"
             echo "machine-sim=$machine_sim"
             echo "hub=$hub"
+            echo "audit=$audit"
           } >> "$GITHUB_OUTPUT"
 
       - name: Open or update the pin PR
@@ -220,6 +226,7 @@ jobs:
           WEBAPP: ${{ steps.digests.outputs.webapp }}
           MACHINE_SIM: ${{ steps.digests.outputs.machine-sim }}
           HUB: ${{ steps.digests.outputs.hub }}
+          AUDIT: ${{ steps.digests.outputs.audit }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh auth setup-git
@@ -236,7 +243,7 @@ jobs:
             git archive HEAD deploy | tar -x -C "$RUNNER_TEMP/branch"
             git archive "$old" deploy | tar -x -C "$RUNNER_TEMP/branch"
             status=0
-            PIN_ROOT="$RUNNER_TEMP/branch" scripts/pin-images.sh "$VERSION" "$WEBAPP" "$MACHINE_SIM" "$HUB" || status=$?
+            PIN_ROOT="$RUNNER_TEMP/branch" scripts/pin-images.sh "$VERSION" "$WEBAPP" "$MACHINE_SIM" "$HUB" "$AUDIT" || status=$?
             if [ "$status" -eq 3 ]; then
               echo "::notice::$BRANCH already pins something newer than $VERSION. Nothing to do."
               exit 0
@@ -245,7 +252,7 @@ jobs:
           fi
 
           status=0
-          scripts/pin-images.sh "$VERSION" "$WEBAPP" "$MACHINE_SIM" "$HUB" || status=$?
+          scripts/pin-images.sh "$VERSION" "$WEBAPP" "$MACHINE_SIM" "$HUB" "$AUDIT" || status=$?
           if [ "$status" -eq 3 ]; then
             echo "::notice::main already pins something newer than $VERSION. Nothing to do."
             exit 0
@@ -271,6 +278,7 @@ jobs:
             "- \`factory-webapp:$VERSION@$WEBAPP\`" \
             "- \`factory-machine-sim:$VERSION@$MACHINE_SIM\`" \
             "- \`factory-hub:$VERSION@$HUB\`" \
+            "- \`factory-audit:$VERSION@$AUDIT\`" \
             "" \
             "Merge it, then run \`scripts/aws-deploy.sh\`. Later builds update this PR until it's merged." \
             > "$RUNNER_TEMP/body.md"

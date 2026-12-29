@@ -1,9 +1,9 @@
 # Records what's wrong with a job, only while it's unfinished and on a machine.
-mutation MarkJobProblem($jobOrder: String!, $problem: JobProblem!) {
+mutation MarkJobProblem($jobOrder: String!, $problem: JobProblem!, $note: String!) {
   updateJobOrder(
     input: {
       filter: { and: [{ id: { eq: $jobOrder } }, { has: equipment }, { not: { dispatchStatus: { eq: Completed } } }] }
-      set: { problem: $problem }
+      set: { problem: $problem, changeNote: $note }
     }
   ) {
     numUids

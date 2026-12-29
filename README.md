@@ -4,7 +4,7 @@ A small, fake bread factory running on Kubernetes, with a mini manufacturing dat
 
 The goals, architecture and staged build plan are in [docs/plan/working-plan.md](docs/plan/working-plan.md).
 
-So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which runs the data hub's Go program. The button sends an order to Restate, and the hub checks the stock, splits the order into batches and jobs, and sends the first mix job to Line 1's mixer. Restate also hands each machine message to the hub to record in the graph, so the page shows what the machines are doing. As jobs finish, the hub records what they made and used and sends the next ones, until Line 1 has made the whole order. If a job doesn't finish, the hub asks its machine what it's doing and the page says what it found, with a button to send a lost job again. A chat panel on the page [answers questions about the factory](#asking-the-factory), with Claude querying the graph. [Grafana](#seeing-what-the-hub-is-doing) shows what happened to each order, step by step, and what failed. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda, Restate and Grafana are reachable only through an SSH tunnel.
+So far the factory is a graph, a page and four machines that report into it: Dgraph, with an ISA-95-style GraphQL schema and the factory's starting data (two lines, four machines, materials, stock and the bread recipe), a small Go web app that shows the machines and orders and has an *Order 1,000 loaves* button, Redpanda, four machine simulators that publish their state to it, and Restate, which runs the data hub's Go program. The button sends an order to Restate, and the hub checks the stock, splits the order into batches and jobs, and sends the first mix job to Line 1's mixer. Restate also hands each machine message to the hub to record in the graph, so the page shows what the machines are doing. As jobs finish, the hub records what they made and used and sends the next ones, until Line 1 has made the whole order. If a job doesn't finish, the hub asks its machine what it's doing and the page says what it found, with a button to send a lost job again. A chat panel on the page [answers questions about the factory](#asking-the-factory), with Claude querying the graph. An [*Audit* tab](#the-audit-trail) lists every change to the graph, with who made it and why. [Grafana](#seeing-what-the-hub-is-doing) shows what happened to each order, step by step, and what failed. All run in a local kind cluster, and on a server on AWS running k3s, where the page is served over HTTPS at your own subdomain. On AWS, only the page is public: Dgraph, Redpanda, Restate, PostgreSQL and Grafana are reachable only through an SSH tunnel.
 
 ## Running it locally
 
@@ -16,7 +16,7 @@ You need Docker, [kind](https://kind.sigs.k8s.io/), kubectl, [Helm](https://helm
    kind create cluster --config deploy/kind/cluster.yaml
    ```
 
-2. Run Dgraph and the web app, make the passwords they sign in with, and wait for Dgraph to be ready:
+2. Run everything except Restate, make the passwords, and wait for Dgraph to be ready. Dgraph waits for Redpanda, so this can take a minute or two:
 
    ```bash
    kubectl apply -k deploy/k8s/local
@@ -70,13 +70,14 @@ Dgraph has a user for each part of the factory, and refuses what that user's gro
 | `chat-supervisor` | The chat, as Supervisor | Read everything, and add or change stock lots |
 | `page-state`, `page-erp`, `page-floor` | The refreshes on both tabs and tracing, the order button, and *Send job again* | Read everything |
 | `hub` | The data hub | Read and write everything |
+| `audit` | [The audit service](#the-audit-trail), once, to learn the IDs of what's already in the graph | Read everything |
 | `groot` | The scripts, and you | Everything, including dropping the data. It's Dgraph's built-in admin |
 
-[scripts/graph-secrets.sh](scripts/graph-secrets.sh) makes a random password for each and puts them in the cluster. It never prints them, and leaves them alone if they're there. [scripts/graph-users.sh](scripts/graph-users.sh) makes the users and groups. `graph-load.sh` runs it, and you can run it alone to add them to a graph that's already loaded. After adding a field to the schema, run either one, or nobody but `groot` can read it.
+[scripts/graph-secrets.sh](scripts/graph-secrets.sh) makes a random password for each and puts them in the cluster. It never prints them, and leaves the ones that are there alone, so run it again after an update that adds one. [scripts/graph-users.sh](scripts/graph-users.sh) makes the users and groups. `graph-load.sh` runs it, and you can run it alone to add them to a graph that's already loaded. After adding a field to the schema, run either one, or nobody but `groot` can read it.
 
-### The audit log
+### Dgraph's audit log
 
-Dgraph writes a line for each request: when, which user, and the query. A label, `source`, says where it came from: `page-erp` for an order from the button, which the hub writes as `hub`, `page-floor` for *Send job again*, and `chat/<chat>/query-<n>` for the chat, with the same chat name as in the web app's log. To see the labelled ones:
+This is the log of requests. For what changed, see [the audit trail](#the-audit-trail). Dgraph writes a line for each request: when, which user, and the query. A label, `source`, says where it came from: `page-erp` for an order from the button, which the hub writes as `hub`, `page-floor` for *Send job again*, and `chat/<chat>/query-<n>` for the chat, with the same chat name as in the web app's log. To see the labelled ones:
 
 ```bash
 kubectl --context kind-factory -n factory exec dgraph-0 -c alpha -- sh -c 'cat /dgraph/audit/*.log' | grep -F '\"source\"' | jq -r '"\(.ts) \(.user) \(.req_body[0:200])"'
@@ -101,7 +102,7 @@ kind has no domain or HTTPS, so forward the page's port and open `http://localho
 kubectl -n factory port-forward svc/webapp 8081:80
 ```
 
-The page has two tabs, each a page of its own: *Factory view* (`/factory-view`), which opens first, and *Data hub* (`/data-hub`).
+The page has three tabs, each a page of its own: *Factory view* (`/factory-view`), which opens first, *Data hub* (`/data-hub`) and [*Audit*](#the-audit-trail) (`/audit`).
 
 ### The factory view
 
@@ -123,7 +124,7 @@ It checks for updates every second, and stops while the browser tab is in the ba
 
 The order being made is the running one, or else the oldest waiting one; with neither, the page shows the last one finished. At most 4 orders can be unfinished, one being made and 3 waiting. Past that the button answers `409`, *queue full*, and sends nothing. Held orders don't count. The web app does the counting, so an order sent to Restate directly isn't limited, and several presses in the same moment can each get in.
 
-The web app reads `DGRAPH_URL` and `RESTATE_URL` (the Dgraph and Restate services inside the cluster), `PORT`, a Dgraph password for each part of the page (see [webapp.yaml](deploy/k8s/base/webapp.yaml)), and `ANTHROPIC_API_KEY` and `CHAT_MODEL` for the chat. Its container is distroless: no shell, so `kubectl exec` into it fails by design. Run the Go tests with `go test -race ./...`.
+The web app reads `DGRAPH_URL`, `RESTATE_URL` and `AUDIT_URL` (the Dgraph, Restate and audit services inside the cluster), `PORT`, a Dgraph password for each part of the page (see [webapp.yaml](deploy/k8s/base/webapp.yaml)), and `ANTHROPIC_API_KEY` and `CHAT_MODEL` for the chat. Its container is distroless: no shell, so `kubectl exec` into it fails by design. Run the Go tests with `go test -race ./...`.
 
 ## Asking the factory
 
@@ -171,9 +172,9 @@ Things to know:
 
 ## Machines and Redpanda
 
-Redpanda is the message log, a single pod with one topic, `machine-updates`. Four simulators (`mixer-1`, `oven-1`, `mixer-2` and `oven-2`) stand in for the machines: each has a "start job" endpoint, says it's *running*, waits 5 seconds, then says it's *done*. Every update is published to the topic keyed by the machine's ID. Restate reads them from there; see [Restate and the data hub](#restate-and-the-data-hub).
+Redpanda is the message log, a single pod with two topics: `machine-updates`, and `dgraph-cdc` for [the audit trail](#the-audit-trail). Four simulators (`mixer-1`, `oven-1`, `mixer-2` and `oven-2`) stand in for the machines: each has a "start job" endpoint, says it's *running*, waits 5 seconds, then says it's *done*. Every update is published to the topic keyed by the machine's ID. Restate reads them from there; see [Restate and the data hub](#restate-and-the-data-hub).
 
-Both come up with `kubectl apply -k deploy/k8s/local` (step 2 above). Create the topic once Redpanda is ready; running it again is safe:
+Both come up with `kubectl apply -k deploy/k8s/local` (step 2 above). Create the topics once Redpanda is ready; running it again is safe:
 
 ```bash
 KUBE_CONTEXT=kind-factory scripts/redpanda-topics.sh
@@ -215,7 +216,7 @@ Then open `http://localhost:8082`.
 
 ### Things to know about the machines
 
-- **Redpanda has no login here**, unlike Dgraph. Anything that reaches port 9092 can read, write or delete topics, and the admin API (9644) can change the broker's settings. It's a `ClusterIP` service behind a network policy that lets in only the simulators, Restate (port 9092 only) and, on kind, Console: never put it on the ingress.
+- **Redpanda has no login here**, unlike Dgraph. Anything that reaches port 9092 can read, write or delete topics, and the admin API (9644) can change the broker's settings. It's a `ClusterIP` service behind a network policy that lets in only the simulators, Restate, Dgraph and the audit service (port 9092 only) and, on kind, Console: never put it on the ingress.
 - **Use `rpk` inside the pod, not a client on your machine.** The broker advertises `redpanda:9092`, a name that only works inside the cluster, so a client through a port-forward connects once and then fails.
 - **Only the web app is public**, and it can't reach Redpanda or the simulators. The one pod the simulators let in is the hub.
 - **Dev-container mode skips `fsync`**, so a crash of the whole server (not just the pod) can lose the last few messages. Fine for a demo.
@@ -521,6 +522,64 @@ Things to know:
 - **The pages' refreshes aren't traced**, as they run every second or two and would bury everything else. That covers both the data hub and factory view tabs.
 - **To send it all to your own tools too**, set `OTEL_EXPORTER_OTLP_ENDPOINT` on the telemetry pod ([telemetry.yaml](deploy/k8s/base/telemetry/telemetry.yaml)) to their OpenTelemetry address.
 
+## The audit trail
+
+The *Audit* tab shows everything that happened to an order, batch, lot or machine: what changed, when, who or what changed it, and why. Type an ID, pick one of the newest orders, machines or stock lots, or follow an order's link from the *Data hub* tab. An order's history includes its batches, jobs and lots. Click a line to see each field, the commit and the note.
+
+You can filter by who (the hub, the chatbot, a script or *unknown*) and by time. Machine readings are recorded too, but hidden until you tick *Show machine readings*.
+
+How a change gets there:
+
+1. The hub or the chat writes a `changeNote` in the same mutation as the change, saying who and why.
+2. Dgraph sends every change to the Redpanda topic `dgraph-cdc`. The change and its note have the same commit number.
+3. The audit service ([cmd/audit](cmd/audit/)) saves each changed field as a row in PostgreSQL. The web app asks it for the history.
+
+### Running it on kind
+
+Create the topics, if you haven't since this was added, then build the audit service's image and load it into kind (run this again after each change to its code):
+
+```bash
+KUBE_CONTEXT=kind-factory scripts/redpanda-topics.sh
+```
+
+```bash
+scripts/audit-kind.sh
+```
+
+On a cluster from before the audit trail, first run `scripts/graph-secrets.sh kind`, `kubectl apply -k deploy/k8s/local` and `scripts/graph-load.sh kind`, with no order running, and rebuild the hub and web app. Loading the graph puts the stock back to its starting amounts.
+
+### Trying it
+
+- **A stuck job:** [restart a mixer partway through a job](#restarting-a-stuck-job), press *Send job again*, and look up the order.
+- **The chatbot:** as Supervisor, ask for a new flour lot and look up its ID.
+- **By hand:** change something as `groot`, such as [the flour stock](#placing-an-order). It's listed as *unknown*, as nothing said who did it.
+- **An outage:** stop the audit service, place an order, and start it again. It catches up.
+
+  ```bash
+  kubectl --context kind-factory -n factory scale deployment/audit --replicas=0
+  ```
+
+  ```bash
+  kubectl --context kind-factory -n factory scale deployment/audit --replicas=1
+  ```
+
+- **Deleting a record as the service's own user.** PostgreSQL refuses:
+
+  ```bash
+  kubectl --context kind-factory -n factory exec postgres-0 -- psql -U owner -d audit -c 'SET ROLE audit_service' -c 'DELETE FROM changes'
+  ```
+
+### Things to know about the audit trail
+
+- **Dgraph won't start unless Redpanda is up.** It waits, and is ready within about 20 seconds of Redpanda coming back. Once running, it can lose Redpanda: it keeps the changes and sends them later.
+- **The audit service can add and read records, but not change or delete them.** An admin with the database owner's password still can.
+- **A note is only what the writer claims.** The web app fills in the chat's, and turns back a mutation where Claude leaves it out or writes its own. Anything else that can write to the graph could write a false one.
+- **"Who" is a service or a role, not a person**, as the web app has no login.
+- **It starts from when it's switched on.** The first change to each older field shows its old value as unknown. Dgraph can also send some changes from shortly before.
+- **Resetting the graph doesn't clear it.** The reset is listed instead.
+- **The *Audit* tab is as public as the rest of the page.**
+- **Nothing is ever deleted**, so the table keeps growing: about 1,800 rows, or roughly 0.6 MB, for each order.
+
 ## Starting over
 
 To drop everything in Dgraph (including anything written since the last load) and load the starting data again:
@@ -528,6 +587,8 @@ To drop everything in Dgraph (including anything written since the last load) an
 ```bash
 scripts/graph-reset.sh kind
 ```
+
+[The audit trail](#the-audit-trail) keeps its records.
 
 The data lives on a volume, so it survives the Dgraph pod restarting. It doesn't survive the cluster: `kind delete cluster --name factory` deletes the volume too, and you'd run steps 1 to 4 again.
 
@@ -629,7 +690,7 @@ Install cert-manager once, with the Helm command at the top of [deploy/k8s/aws/c
 scripts/aws-deploy.sh
 ```
 
-Dgraph, the hub and the web app wait for their [passwords](#who-can-do-what-in-the-graph), so make those once. On a new server, do it straight after the deploy, which makes the namespace. If the server is older than the passwords, do it before:
+Dgraph, the hub, the web app, PostgreSQL and the audit service wait for their [passwords](#who-can-do-what-in-the-graph), so make those once. On a new server, do it straight after the deploy, which makes the namespace. If the server is older than the passwords, do it before:
 
 ```bash
 scripts/graph-secrets.sh aws
@@ -647,19 +708,19 @@ scripts/chat-key.sh aws
 
 ### The web app on AWS
 
-The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml), as the simulator's is in [deploy/k8s/base/machine-sim/template/machine-sim.yaml](deploy/k8s/base/machine-sim/template/machine-sim.yaml). [The build workflow](.github/workflows/images.yml) builds it, the machine simulator's and the hub's, for arm64 and amd64 and pushes them when anything under `cmd/`, `internal/` or `graph/` changes on `main`; the package is public, so the server pulls it without a login. Each image is tagged with a version, `1.0.<run number>`, and its commit. After new images are pushed, the same workflow opens a PR pinning all three; see below. The hub's pin is in [deploy/k8s/base/hub.yaml](deploy/k8s/base/hub.yaml).
+The AWS overlay pulls the web app's image from GitHub Container Registry, pinned by tag and digest in [deploy/k8s/base/webapp.yaml](deploy/k8s/base/webapp.yaml), as the simulator's is in [deploy/k8s/base/machine-sim/template/machine-sim.yaml](deploy/k8s/base/machine-sim/template/machine-sim.yaml). [The build workflow](.github/workflows/images.yml) builds it, the machine simulator's, the hub's and the audit service's, for arm64 and amd64 and pushes them when anything under `cmd/`, `internal/` or `graph/` changes on `main`; the package is public, so the server pulls it without a login. Each image is tagged with a version, `1.0.<run number>`, and its commit. After new images are pushed, the same workflow opens a PR pinning all four; see below. The hub's pin is in [deploy/k8s/base/hub.yaml](deploy/k8s/base/hub.yaml), and the audit service's in [deploy/k8s/base/audit/audit.yaml](deploy/k8s/base/audit/audit.yaml).
 
 #### How a Go change reaches the server
 
 1. Merge the change to `main`. [images.yml](.github/workflows/images.yml) builds and pushes the images, if the change touched one of the paths it watches.
-2. Its `pin` job then opens a PR updating the version and digest in all three files, using [scripts/pin-images.sh](scripts/pin-images.sh). While that PR is open, later builds update it.
+2. Its `pin` job then opens a PR updating the version and digest in all four files, using [scripts/pin-images.sh](scripts/pin-images.sh). While that PR is open, later builds update it.
 3. Merge the PR, then run `scripts/aws-deploy.sh`. Nothing merges or deploys by itself.
 
 Two things open version bump PRs:
 
 | | Covers | When | Set up in |
 |---|---|---|---|
-| The `pin` job | Our three images | Straight after each build | [images.yml](.github/workflows/images.yml), [scripts/pin-images.sh](scripts/pin-images.sh) |
+| The `pin` job | Our four images | Straight after each build | [images.yml](.github/workflows/images.yml), [scripts/pin-images.sh](scripts/pin-images.sh) |
 | [Renovate](.github/renovate.json5) (hosted app) | Other images, Go modules, GitHub Actions, Terraform providers | On its schedule, every 4 hours | [renovate.json5](.github/renovate.json5) |
 
 Renovate came first and opened the PRs for our own images too. It runs on a schedule, every 4 hours, so a pin PR didn't follow straight after a build, and the `pin` job replaced it for those. Renovate was already set up for them, so it's left in as a fallback, not because one was known to be needed; it may never be. There's no switch to turn the `pin` job off.
@@ -710,7 +771,7 @@ The data lives on a volume on the server's disk (k3s's `local-path` storage). It
 
 ### Machines and Redpanda on AWS
 
-`scripts/aws-deploy.sh` brings up Redpanda and the four simulators with the rest, pulling the simulator's image by its pinned digest. Redpanda has no login and, like Dgraph, isn't reachable from outside: no ingress, and 9092, 9644 and 8080 stay closed in the firewall. With the tunnel open, create the topic, pinned to the AWS context:
+`scripts/aws-deploy.sh` brings up Redpanda and the four simulators with the rest, pulling the simulator's image by its pinned digest. Redpanda has no login and, like Dgraph, isn't reachable from outside: no ingress, and 9092, 9644 and 8080 stay closed in the firewall. With the tunnel open, create the topics, pinned to the AWS context:
 
 ```bash
 KUBE_CONTEXT=factory-aws scripts/redpanda-topics.sh
@@ -731,6 +792,16 @@ KUBE_CONTEXT=factory-aws scripts/restate-setup.sh
 ```
 
 Run the install script again after changing [deploy/restate/values.yaml](deploy/restate/values.yaml). After deploying a hub with a new or renamed handler, run the setup script again. [Following one update](#following-one-update) and [Breaking it on purpose](#breaking-it-on-purpose) work here too, with `--context factory-aws` on each `kubectl`, and the public page in place of the forwarded one. Nothing about Restate or the hub is reachable from outside.
+
+### The audit trail on AWS
+
+`scripts/aws-deploy.sh` brings up PostgreSQL and the audit service with the rest, and neither is reachable from outside. On a new server the steps above are enough. To add it to a server that's already running, wait until no order is running and do these in order, with the tunnel open and the graph forwarded:
+
+1. Merge the PR that pins the audit service's first image. Until then its pin is a placeholder that can't be pulled. If GitHub made the new `factory-audit` package private, make it public.
+2. Make the missing passwords: `scripts/graph-secrets.sh aws`.
+3. Create the topic: `KUBE_CONTEXT=factory-aws scripts/redpanda-topics.sh`.
+4. Load the schema: `scripts/graph-load.sh aws`. This comes before the deploy, as the new hub's writes fail without the `changeNote` field. It also puts the stock back to its starting amounts.
+5. Deploy: `scripts/aws-deploy.sh`.
 
 ### Starting and stopping
 
@@ -756,7 +827,7 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 
 - **When SSH or the tunnel stops working, your IP has probably changed.** See [When your IP changes](#when-your-ip-changes).
 - **Never put Dgraph on the ingress.** It's reached only through a port-forward over the tunnel. Keep its Service `ClusterIP`, and keep 8080 and 9080 closed in the firewall.
-- **Memory:** with the graph loaded, about 6.4 GiB of the server's 7.6 GiB is free. With everything running, the whole node uses about 2.7 GiB of that 7.6 GiB: Redpanda about 330 MiB, Dgraph about 240 MiB, Restate about 220 MiB, the hub about 30 MiB, the web app 5–7 MiB and each simulator about 2 MiB. Restate keeps memory after a busy spell, so check again once it has been up a while. There's no swap, so a pod that runs out is killed rather than slowing down: give each new pod a memory limit, as Dgraph has.
+- **Memory:** with the graph loaded, about 6.4 GiB of the server's 7.6 GiB is free. With everything running, the whole node uses about 2.8 GiB of that 7.6 GiB: the telemetry pod about 570 MiB, Redpanda about 330 MiB, Dgraph about 240 MiB, Restate about 220 MiB, PostgreSQL about 55 MiB, the hub about 30 MiB, the audit service about 7 MiB, the web app 5–7 MiB and each simulator about 2 MiB. Restate keeps memory after a busy spell, so check again once it has been up a while. There's no swap, so a pod that runs out is killed rather than slowing down: give each new pod a memory limit, as Dgraph has.
 - **Never put Redpanda or the simulators on the ingress either.** Keep their Services `ClusterIP`, and 9092, 9644 and 8080 closed in the firewall.
 - **Tearing it down:** `scripts/aws-tf.sh destroy` removes everything Terraform made. The Elastic IP is protected against that, so remove `prevent_destroy` from it in [deploy/aws/main.tf](deploy/aws/main.tf) first. Then delete the A record by hand, so your subdomain doesn't point at an IP AWS has handed to someone else.
 
@@ -766,24 +837,26 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | --- | --- |
 | `deploy/kind/` | kind cluster config |
 | `deploy/aws/` | Terraform for the AWS server, the k3s install script and the example settings file |
-| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph, Redpanda, the four simulators, the web app, Restate's service account and network policy, the hub, and the telemetry pod with its dashboards) plus a `local/` overlay (the locally built images and Redpanda Console) and an `aws/` one (the base plus the web app's HTTPS ingress, the buttons' rate limit and certificate issuers) |
+| `deploy/k8s/` | Kubernetes files: `base/` (Dgraph, Redpanda, the four simulators, the web app, Restate's service account and network policy, the hub, the audit service with its PostgreSQL, and the telemetry pod with its dashboards) plus a `local/` overlay (the locally built images and Redpanda Console) and an `aws/` one (the base plus the web app's HTTPS ingress, the buttons' rate limit and certificate issuers) |
 | `deploy/restate/` | Settings for Restate's Helm chart |
 | `cmd/webapp/` | The web app's `main.go` |
 | `cmd/machine-sim/` | The machine simulator's `main.go` |
 | `cmd/hub/` | The data hub's Go program: the server and the `Equipment`, `Order`, `Machine` and `JobCheck` handlers Restate calls |
+| `cmd/audit/` | The audit service's `main.go` |
+| `internal/audit/` | The audit trail: reads Dgraph's changes from Redpanda, saves them to PostgreSQL and works out a record's history |
 | `internal/isa95/` | The mini ISA-95 service: checks a machine's update, writes it to the graph and matches it against the rules for its type of machine |
 | `internal/workflows/` | What happens to an order: the stock check and splitting into batches and jobs, picking and claiming a machine's next job, recording what a job did, and completing the order |
 | `internal/jobcheck/` | The stuck job check, an add-on to the hub: asks a job's machine what it's doing, marks what's wrong and sends a lost job again |
 | `internal/dispatch/` | Sends a job to a machine, and asks what it's doing |
 | `internal/sim/` | The simulator: its state, job timer and HTTP handlers |
 | `internal/messages/` | The machine update message type |
-| `internal/graph/` | A small GraphQL client for Dgraph, which signs in and labels requests |
+| `internal/graph/` | A small GraphQL client for Dgraph, which signs in, labels requests and writes the note saved with each change |
 | `internal/telemetry/` | Sends traces and logs to the telemetry pod, labelled with the order and job |
 | `internal/chat/` | The chat: Claude's instructions (`prompt.md`), its query tool and the chats in memory |
-| `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `factoryview/` (the factory view's state and tracing), `floor/` (the *Send job again* button) and `tabs/` (the pages, with a folder for each tab) |
-| `build/` | The Dockerfile shared by the web app, the simulator and the hub |
-| `.github/workflows/` | Builds and pushes the web app's, simulator's and hub's images, and runs the Go checks |
+| `internal/web/` | The web app's sections: `erp/` (order button), `hub/` (state query), `factoryview/` (the factory view's state and tracing), `floor/` (the *Send job again* button), `history/` (the *Audit* tab's data) and `tabs/` (the pages, with a folder for each tab) |
+| `build/` | The Dockerfile shared by the web app, the simulator, the hub and the audit service |
+| `.github/workflows/` | Builds and pushes the web app's, simulator's, hub's and audit service's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |
-| `scripts/` | Load and reset scripts for the graph, `graph-secrets.sh` and `graph-users.sh` for its passwords and users, `graph-login.sh`, which they share, `webapp-kind.sh`, `machine-sim-kind.sh` and `hub-kind.sh` for the images on kind, `chat-key.sh` to put the chat's API key in the cluster, `redpanda-topics.sh` to create the topic, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, `grafana.sh` to open Grafana, and the `aws-*` scripts for the server and for forwarding its graph |
+| `scripts/` | Load and reset scripts for the graph, `graph-secrets.sh` and `graph-users.sh` for its passwords and users, `graph-login.sh`, which they share, `webapp-kind.sh`, `machine-sim-kind.sh`, `hub-kind.sh` and `audit-kind.sh` for the images on kind, `chat-key.sh` to put the chat's API key in the cluster, `redpanda-topics.sh` to create the topics, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, `grafana.sh` to open Grafana, and the `aws-*` scripts for the server and for forwarding its graph |
 | `docs/plan/` | Working plan and detailed stage plans |
 | `docs/decisions.md` | Decision log |

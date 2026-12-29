@@ -20,6 +20,11 @@ function empty(text) {
   return el("p", { class: "empty" }, text);
 }
 
+// historyLink is an ID that opens its history on the Audit tab.
+function historyLink(id) {
+  return el("a", { href: `/audit?id=${encodeURIComponent(id)}`, title: "Show its history" }, id);
+}
+
 // Held is ISA-95's word for an order that can't go ahead; here that's only
 // ever for lack of stock.
 function orderState(state) {
@@ -42,7 +47,7 @@ function drawERP(state) {
 // orderList draws orders as a list, in the given kind of list element.
 function orderList(tag, orders) {
   return el(tag, {}, ...orders.map((o) =>
-    el("li", {}, o.label || o.id, el("span", { class: "detail" }, ` · ${o.id} · ${orderState(o.state)}`)),
+    el("li", {}, o.label || o.id, el("span", { class: "detail" }, " · ", historyLink(o.id), ` · ${orderState(o.state)}`)),
   ));
 }
 
@@ -81,7 +86,7 @@ function drawHub(state) {
   } else {
     const o = state.order;
     order.replaceChildren(
-      el("p", {}, el("strong", {}, o.label || o.id), ` · ${o.id} · ${orderState(o.state)}`),
+      el("p", {}, el("strong", {}, o.label || o.id), " · ", historyLink(o.id), ` · ${orderState(o.state)}`),
       el("ol", {}, ...o.batches.map((b) =>
         el("li", {},
           el("span", { class: `badge progress-${b.progress}` }, b.progress), " ",

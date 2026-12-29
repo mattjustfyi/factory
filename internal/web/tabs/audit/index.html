@@ -1,0 +1,35 @@
+{{define "head"}}
+  <link rel="stylesheet" href="/audit/style.css">
+  <script src="/audit/app.js" defer></script>
+{{end}}
+
+{{define "content"}}
+    <p class="intro">Everything that happened to an order, batch, lot or machine: what changed, when, who or what changed it, and why.</p>
+
+    <form id="search">
+      <label for="id">ID</label>
+      <input id="id" type="search" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="mixer-1, flour-lot-0001 or an order's ID" required>
+      <button type="submit">Show history</button>
+    </form>
+    <div id="suggestions" class="detail"></div>
+
+    <div id="filters" hidden>
+      <label>By
+        <select id="by">
+          <option value="">anyone</option>
+          <option value="hub">the data hub</option>
+          <option value="chatbot">the chatbot</option>
+          <option value="script">a script</option>
+          <option value="unknown">unknown</option>
+        </select>
+      </label>
+      <label>From <input id="from" type="datetime-local" step="1"></label>
+      <label>To <input id="to" type="datetime-local" step="1"></label>
+      <label><input id="newest" type="checkbox"> Newest first</label>
+      <label><input id="readings" type="checkbox"> Show machine readings</label>
+      <button id="refresh" type="button">Refresh</button>
+    </div>
+
+    <p id="status" role="status"></p>
+    <div id="history"></div>
+{{end}}

@@ -1,0 +1,97 @@
+# The audit service (cmd/audit): copies Dgraph's change events from Redpanda to
+# PostgreSQL, and answers the web app's questions about them. If it's down the
+# factory carries on, and it catches up afterwards.
+#
+# Locked down like the web app, to pass the "restricted" Pod Security level.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: audit
+  labels:
+    app: audit
+spec:
+  replicas: 1
+  # One copy at a time, so records go in in order.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: audit
+  template:
+    metadata:
+      labels:
+        app: audit
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        # distroless's nonroot user, as in build/go-service.Dockerfile.
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: audit
+          # Built by GitHub Actions (.github/workflows/images.yml), pinned by
+          # version and multi-platform index digest (arm64 and amd64). That
+          # workflow's pin job opens a PR to update both, by matching this
+          # line (scripts/pin-images.sh), so keep its shape. kind swaps in a
+          # locally built image (../../local/kustomization.yaml).
+          #
+          # All zeros until the first build after this is merged: there's no
+          # such image, so don't deploy to AWS before merging that PR.
+          image: ghcr.io/mattjustfyi/factory-audit:1.0.80@sha256:cc78c68b08d59570fa05136e1849d43d7c90fbba8d90bf501959826c7157ad42
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: DGRAPH_URL
+              value: http://dgraph:8080
+            # Its Dgraph user, audit (scripts/graph-users.sh), only reads.
+            - name: DGRAPH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dgraph-users
+                  key: audit
+            - name: REDPANDA_BROKER
+              value: redpanda:9092
+            - name: DATABASE_URL
+              value: postgres://audit_service@postgres:5432/audit?connect_timeout=5
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: audit-database
+                  key: audit-service
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: audit
+  labels:
+    app: audit
+spec:
+  type: ClusterIP
+  selector:
+    app: audit
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

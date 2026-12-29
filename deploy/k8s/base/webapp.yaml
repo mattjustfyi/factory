@@ -39,7 +39,7 @@ spec:
           # workflow's pin job opens a PR to update both, by matching this
           # line (scripts/pin-images.sh), so keep its shape. kind swaps in a
           # locally built image (../local/kustomization.yaml).
-          image: ghcr.io/mattjustfyi/factory-webapp:1.0.71@sha256:5cfdf240392fe2d9041ea58a682dd8d0cd60902aece7e2adaaf778673006dafc
+          image: ghcr.io/mattjustfyi/factory-webapp:1.0.80@sha256:8dbfc56ba6b3dd9a9eccc5c58a9078aaf21f02ea357b0a92fa885ea533defa47
           # Never pull an image that's already on the node: kind's local image
           # isn't in any registry.
           imagePullPolicy: IfNotPresent
@@ -78,6 +78,8 @@ spec:
                   key: chat-supervisor
             - name: RESTATE_URL
               value: http://restate:8080
+            - name: AUDIT_URL
+              value: http://audit:8080
             # Where traces and logs go. If nothing's there, they're dropped.
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://telemetry:4318
