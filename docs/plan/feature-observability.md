@@ -5,8 +5,8 @@ Dec 28, 2026 · detailed plan for observability in the [working plan](working-pl
 See what the data hub is doing, and when something breaks, find the step that failed, why it failed, and whether it recovered.
 
 - ✅ **[Stage 1](#-stage-1-follow-an-order-and-find-what-broke)** sends traces and logs to Grafana, so you can follow an order through the hub.
-- **[Stage 2](#stage-2-dashboards-and-alerts)** adds metrics, a ready-made dashboard and alerts.
-- **[Stage 3](#stage-3-let-others-see-it)** lets other people open Grafana, without you sharing your screen.
+- ✅ **[Stage 2](#-stage-2-dashboards-and-alerts)** adds metrics, a ready-made dashboard and alerts.
+- **[Stage 3](#stage-3-let-others-see-it)** opens Grafana to anyone, read-only, so they can look without you sharing your screen.
 - **[Additional ideas](#additional-ideas)** is everything else, in no fixed order.
 
 Each stage is useful without the next, so this can stop after any of them.
@@ -150,7 +150,7 @@ So the order and job IDs are what join it all up. A machine's message has its jo
 - **This image's Grafana has no login by default, and makes everyone an admin.** The network policy in step 1 keeps other pods out, and `kubectl port-forward` still gets Matt in. A login waits for [stage 3](#stage-3-let-others-see-it), when other people can reach it.
 - **Deploying it** means replacing the hub, so check that no run is in progress first, as usual. Step names and their order must stay the same.
 
-## Stage 2: dashboards and alerts
+## ✅ Stage 2: dashboards and alerts
 
 ### Goal
 
@@ -197,8 +197,8 @@ The alerts, in [alerts.yaml](../../deploy/k8s/base/telemetry/alerts.yaml):
 1. ✅ **The hub and web app's metrics:** memory, orders, job problems and finished jobs.
 2. ✅ **Collecting from the other services:** the collector settings and network policies.
 3. ✅ **The *Factory* dashboard and the alerts.**
-4. **Test on kind:** a new cluster fills in the dashboard; stopping a machine during an order, and Dgraph, each raise an alert that clears. Check the telemetry pod still starts and how much memory it uses.
-   - Tested on the existing kind cluster, not a new one. That part is still to do.
+4. ✅ **Test on kind:** a new cluster fills in the dashboard; stopping a machine during an order, and Dgraph, each raise an alert that clears. Check the telemetry pod still starts and how much memory it uses.
+   - Tested on the existing kind cluster, not a new one. Matt confirmed on 2026-12-29 that the stage is done.
    - Mixer 1 stopped during an order: *A job is stuck* fired after about a minute. Restarted, it had forgotten the job, so the alert stayed until *Send job again* was pressed, then cleared.
    - Dgraph, Restate, Redpanda and the hub stopped in turn: each raised its alert, which cleared once it was back.
    - The test found two faults, now fixed. With Dgraph down the hub sent no metrics at all, so it looked down too. An unanswered status check also raised *A workflow is failing*.
@@ -215,29 +215,67 @@ The alerts, in [alerts.yaml](../../deploy/k8s/base/telemetry/alerts.yaml):
 
 ## Stage 3: let others see it
 
-To be planned in detail when Matt picks it. It comes after stage 2, so there's a dashboard worth sharing.
-
 ### Goal
 
-Someone with a link can look at the dashboards, traces and logs in their own time, and can't change anything.
+Anyone can open Grafana from the public page, look at the dashboards, traces and logs in their own time, and change nothing.
 
 **Done when:** on AWS, someone other than Matt can open the dashboard in their own browser and go from an order to its traces, and can't edit anything or reach any other service.
 
-### What it includes
+### What you'll see
 
-- **A Grafana link from the chatbot.** Ask for more about an order, and the answer comes with a button that opens the *Order* dashboard at that order. Claude gets a tool that takes the order's ID. The web app checks the order exists and builds the address, so Claude can't get it wrong. The chat shows only plain text today, so the button is new.
+- **Grafana at `/grafana` on the page's own address**, with no login.
+- **Three ways in from the page:**
+  - A button in the chat. Ask for more about an order, and the answer comes with a button that opens the *Order* dashboard at that order.
+  - A *Trace* link beside each order, opening the same place. *(Claude's idea)*
+  - One link to the *Factory* dashboard. *(Claude's idea)*
+- **From the *Order* dashboard to a trace**, as a visitor.
 
-### To decide then
+### Decisions
 
-- **Open to anyone, or behind a login?** Open is easiest for visitors. A shared login keeps strangers and scripts out, and fits the [decision log](../decisions.md)'s idea of a login for each employer.
-- **Where is it?** On its own subdomain, or linked from a tab on our page. *View trace* links beside each order would make it easy to find.
+Decided (Matt, 2026-12-29):
+
+- **Open to anyone**, with no login. The other choices were a shared login, or one for each employer.
+- **A path on the page**, not a subdomain, so there's no DNS record to add.
+- **All three ways in** above.
+
+This replaces stage 1's *only Matt can open Grafana on AWS*.
+
+### How it works
+
+- **Visitors are anonymous Viewers.** The image makes anonymous users admins by default ([source](https://github.com/grafana/docker-otel-lgtm/blob/main/docker/run-grafana.sh)), so set the role to Viewer, and turn off the login form, password sign-in over the API, snapshots and public dashboards.
+- **No one can sign in as the built-in admin**, whose password is `admin` unless changed. Telling Grafana not to create it, or giving it a password, only works on a new database, and ours is probably already on the volume *(inferred)*. Deleting Grafana's database is fine, as dashboards and alerts come from files.
+- **That makes Matt a Viewer too**, through `scripts/grafana.sh`. Changes are made to the files, as now.
+- **Grafana serves under `/grafana`**, with its `root_url` and `serve_from_sub_path` [settings](https://grafana.com/tutorials/run-grafana-behind-a-proxy/), on kind as well, so both behave the same. The dashboards' own links and `scripts/grafana.sh` need checking under the new path.
+- **The ingress sends `/grafana` to the telemetry pod**, and its network policy lets the ingress controller reach port 3000 only. The stores and the collector stay closed.
+- **A rate limit on Grafana's queries**, shared by all visitors like the buttons' one, but high enough for a dashboard to load. The number is set while building, from how many requests each dashboard makes.
+- **Viewers can't use Grafana's Explore page** ([roles](https://grafana.com/docs/grafana/latest/administration/roles-and-permissions/)), which is where a trace ID in a table opens today *(inferred)*. If so, the *Order* dashboard gets a trace panel of its own, and clicking a trace ID shows it there.
+- **The web app builds every link**, from the order's ID and the time it was received, so the dashboard opens on the right time range. Its default is the last hour. The address of Grafana is a setting, and without it there are no links.
+- **The chat button:** Claude gets a tool that takes an order's ID. The web app checks the order exists and builds the address, so Claude can't get it wrong. The chat shows only plain text today, so the button is new.
+- **Orders older than 7 days get no link**, as their traces are gone.
 
 ### Things to know
 
-- **This image gives everyone admin rights by default**, so visitors must be made read-only first.
-- **Check what a read-only visitor can reach.** They may be able to query everything Grafana stores, not only what's on a dashboard. They may also not get Grafana's free search, so the dashboards would need to link to the traces.
-- **Read what's stored first**, including Claude's queries, as strangers will see it. The chat's traces hold the IDs of our Claude organisation and workspace, which should be taken out.
-- **It needs a rate limit**, like the order button's, as heavy searches could slow the server.
+- **Strangers can read everything Grafana stores**, not only what's on a dashboard, as a Viewer [can send any query](https://grafana.com/docs/grafana/latest/administration/data-source-management/) to a data source. That includes the graph queries Claude ran, which can repeat something from a question, such as a lot's name.
+- **So the chat panel has to say so.** Its line about questions being sent to Anthropic and logged gets a mention that the queries are public.
+- **The chat's traces hold the IDs of our Claude organisation and workspace.** The repo and page are public, so they're removed before storing, and what's already stored is deleted.
+- **Heavy searches could slow the server.** The rate limit reduces this. The pod's 2 GiB limit means the worst case for memory is Grafana restarting, while orders carry on.
+- **Deploying it** replaces the telemetry pod, web app and possibly the hub, so do it with no order running.
+
+### Steps
+
+1. **A read-only Grafana under `/grafana`, on kind.** First check what a Viewer can and can't do: open a trace, save or delete anything, sign in as admin, and delete stored data through Grafana's [data source proxy](https://grafana.com/docs/grafana/latest/developers/http_api/data_source/).
+2. **What's stored.** Read the traces, logs and metrics as a visitor would, and remove the IDs above and anything else that shouldn't be public.
+3. **The ingress, network policy and rate limit**, for AWS.
+4. **The links:** beside each order, to the *Factory* dashboard, and the chat's button. Go tests for the address the web app builds and the chat's tool.
+5. **Docs.** The README, and the comments in `telemetry.yaml`, `network-policy.yaml` and `scripts/grafana.sh` that say Grafana is never on the ingress.
+6. **On AWS**, then check from outside: a visitor can read but not change anything, and no other port or service answers.
+
+### What Matt will test
+
+- Place an order, click its *Trace* link, and open one of its runs' traces.
+- Ask the chat about that order and press the button.
+- In a private window, try to edit and save a dashboard, and to sign in as `admin`.
+- On AWS, open the page on your phone, away from your own network, and follow the link to the *Factory* dashboard.
 
 ## Additional ideas
 
