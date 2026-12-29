@@ -6,6 +6,8 @@ import (
 	_ "embed"
 	"fmt"
 	"slices"
+
+	"github.com/mattjustfyi/factory/internal/graph"
 )
 
 //go:embed next.graphql
@@ -127,7 +129,7 @@ func (s *Service) Claim(ctx context.Context, job Job) (bool, error) {
 			NumUids int `json:"numUids"`
 		} `json:"updateJobOrder"`
 	}
-	vars := map[string]any{"jobOrder": job.ID, "equipment": job.Equipment}
+	vars := map[string]any{"jobOrder": job.ID, "equipment": job.Equipment, "note": graph.ChangeNote(ctx)}
 	if err := s.graph.Do(ctx, claimMutation, vars, &out); err != nil {
 		return false, fmt.Errorf("start next: claim %s: %w", job.ID, err)
 	}
@@ -149,7 +151,7 @@ func (s *Service) Claim(ctx context.Context, job Job) (bool, error) {
 
 // Clear undoes Claim, for a job the machine didn't take.
 func (s *Service) Clear(ctx context.Context, job Job) error {
-	vars := map[string]any{"jobOrder": job.ID, "equipment": job.Equipment}
+	vars := map[string]any{"jobOrder": job.ID, "equipment": job.Equipment, "note": graph.ChangeNote(ctx)}
 	if err := s.graph.Do(ctx, clearMutation, vars, nil); err != nil {
 		return fmt.Errorf("start next: clear %s: %w", job.ID, err)
 	}

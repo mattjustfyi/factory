@@ -1,6 +1,7 @@
-// Package factoryview serves the factory view tab: what its drawing shows, and
-// what a batch was made from. It reads the graph and answers in the words the
-// people in the factory use (batch, dough, ingredients), not ISA-95's.
+// Package factoryview serves the factory view tab: what its drawing shows, what
+// a batch was made from, and what an ingredient lot was made into. The code says
+// order and batch; the page labels them with ISA-95's terms, operations request
+// and work request.
 package factoryview
 
 import (
@@ -23,6 +24,9 @@ var stateQuery string
 
 //go:embed trace.graphql
 var traceQuery string
+
+//go:embed madefrom.graphql
+var madeFromQuery string
 
 // shownLines are the production lines on the drawing. Add line-2 here once
 // it's switched on.
@@ -51,8 +55,8 @@ type State struct {
 	Lines []Line `json:"lines"`
 	// Order is the one being made, or the last one finished if none is.
 	Order *Order `json:"order"`
-	// Behind are the names of the orders waiting behind it, next first.
-	Behind []string `json:"behind"`
+	// Queued are the orders waiting behind it, next first.
+	Queued []QueuedOrder `json:"queued"`
 	// Held is the name of the order placed last, if there weren't enough
 	// ingredients to start it.
 	Held        string       `json:"held,omitempty"`
@@ -94,6 +98,12 @@ type Order struct {
 	Loaves   int     `json:"loaves"`
 	Finished int     `json:"finished"`
 	Batches  []Batch `json:"batches"`
+}
+
+// QueuedOrder is an order that hasn't started.
+type QueuedOrder struct {
+	Name   string `json:"name"`
+	Loaves int    `json:"loaves"`
 }
 
 // Batch is one of an order's batches and where it is: waiting, mixing, dough,
@@ -192,7 +202,7 @@ func ReadState(ctx context.Context, q Querier, now time.Time) (State, error) {
 	}
 
 	// Empty lists, not null, so the page needn't check.
-	state := State{Lines: []Line{}, Behind: []string{}, Ingredients: []Ingredient{}, JobSeconds: jobSeconds}
+	state := State{Lines: []Line{}, Queued: []QueuedOrder{}, Ingredients: []Ingredient{}, JobSeconds: jobSeconds}
 
 	jobs := map[string]*Job{} // unfinished jobs, by the machine that has them
 	waiting := data.Waiting
@@ -206,7 +216,7 @@ func ReadState(ctx context.Context, q Querier, now time.Time) (State, error) {
 		state.Order = data.Finished[0].order(now, jobs)
 	}
 	for _, o := range waiting {
-		state.Behind = append(state.Behind, orderName(o.ID))
+		state.Queued = append(state.Queued, QueuedOrder{orderName(o.ID), o.Quantity})
 	}
 	if len(data.Newest) > 0 && data.Newest[0].RequestState == "Held" {
 		state.Held = orderName(data.Newest[0].ID)
@@ -255,14 +265,7 @@ func (o orderData) order(now time.Time, jobs map[string]*Job) *Order {
 	order := &Order{Name: orderName(o.ID), Loaves: o.Quantity, Batches: []Batch{}}
 	for _, wr := range o.WorkRequests {
 		batch := Batch{ID: wr.ID, Number: batchNumber(wr.ID)}
-		var mix, bake string
 		for _, j := range wr.JobOrders {
-			switch j.WorkMaster.ID {
-			case mixWorkMaster:
-				mix = j.DispatchStatus
-			case bakeWorkMaster:
-				bake = j.DispatchStatus
-			}
 			if j.Equipment == nil {
 				continue
 			}
@@ -280,16 +283,33 @@ func (o orderData) order(now time.Time, jobs map[string]*Job) *Order {
 			}
 			jobs[j.Equipment.ID] = job
 		}
-		batch.Place = place(mix, bake)
+		batch.Place = place(statuses(wr.JobOrders))
 		if batch.Place == "finished" {
 			order.Finished += wr.Quantity
 		}
 		order.Batches = append(order.Batches, batch)
 	}
-	slices.SortFunc(order.Batches, func(a, b Batch) int {
+	sortBatches(order.Batches)
+	return order
+}
+
+func sortBatches(batches []Batch) {
+	slices.SortFunc(batches, func(a, b Batch) int {
 		return cmp.Or(cmp.Compare(a.Number, b.Number), cmp.Compare(a.ID, b.ID))
 	})
-	return order
+}
+
+// statuses are the statuses of a batch's mix and bake jobs.
+func statuses(jobs []jobData) (mix, bake string) {
+	for _, j := range jobs {
+		switch j.WorkMaster.ID {
+		case mixWorkMaster:
+			mix = j.DispatchStatus
+		case bakeWorkMaster:
+			bake = j.DispatchStatus
+		}
+	}
+	return mix, bake
 }
 
 // place works out where a batch is from the status of its mix and bake jobs.
@@ -419,6 +439,86 @@ func ReadTrace(ctx context.Context, q Querier, batch string) (*Trace, error) {
 	return trace, nil
 }
 
+// maxMadeFrom is how many batches ReadMadeFrom lists, as the biggest lots go into
+// thousands.
+const maxMadeFrom = 200
+
+// MadeFrom is what GET /api/factory-view/lots/{id}/made-from returns: the
+// batches an ingredient lot went into, as a recall would need.
+type MadeFrom struct {
+	Lot      string  `json:"lot"`
+	Material string  `json:"material"`
+	Left     float64 `json:"left"`
+	Unit     string  `json:"unit"`
+	// Total is how many batches used the lot. Orders has only the latest
+	// maxMadeFrom of them.
+	Total  int           `json:"total"`
+	Orders []MadeInOrder `json:"orders"`
+}
+
+// MadeInOrder is the batches of one order that used the lot.
+type MadeInOrder struct {
+	Name    string  `json:"name"`
+	Batches []Batch `json:"batches"`
+}
+
+// ReadMadeFrom reads which batches a lot went into, latest order first. It
+// returns nil if there's no such lot.
+func ReadMadeFrom(ctx context.Context, q Querier, lot string) (*MadeFrom, error) {
+	var data struct {
+		Lot *struct {
+			ID                 string  `json:"id"`
+			Quantity           float64 `json:"quantity"`
+			UnitOfMeasure      string  `json:"unitOfMeasure"`
+			MaterialDefinition struct {
+				Label string `json:"label"`
+			} `json:"materialDefinition"`
+			Used *struct {
+				Count int `json:"count"`
+			} `json:"used"`
+			MaterialActuals []struct {
+				JobResponse struct {
+					JobOrder struct {
+						WorkRequest struct {
+							ID                string    `json:"id"`
+							OperationsRequest reference `json:"operationsRequest"`
+							JobOrders         []jobData `json:"jobOrders"`
+						} `json:"workRequest"`
+					} `json:"jobOrder"`
+				} `json:"jobResponse"`
+			} `json:"materialActuals"`
+		} `json:"lot"`
+	}
+	vars := map[string]any{"lot": lot, "first": maxMadeFrom}
+	if err := q.Do(ctx, madeFromQuery, vars, &data); err != nil {
+		return nil, err
+	}
+	if data.Lot == nil {
+		return nil, nil
+	}
+
+	l := data.Lot
+	made := &MadeFrom{Lot: l.ID, Material: l.MaterialDefinition.Label, Left: l.Quantity, Unit: l.UnitOfMeasure, Orders: []MadeInOrder{}}
+	if l.Used != nil {
+		made.Total = l.Used.Count
+	}
+	byOrder := map[string]int{} // each order's place in made.Orders
+	for _, a := range l.MaterialActuals {
+		wr := a.JobResponse.JobOrder.WorkRequest
+		i, ok := byOrder[wr.OperationsRequest.ID]
+		if !ok {
+			i = len(made.Orders)
+			byOrder[wr.OperationsRequest.ID] = i
+			made.Orders = append(made.Orders, MadeInOrder{Name: orderName(wr.OperationsRequest.ID)})
+		}
+		made.Orders[i].Batches = append(made.Orders[i].Batches, Batch{ID: wr.ID, Number: batchNumber(wr.ID), Place: place(statuses(wr.JobOrders))})
+	}
+	for _, o := range made.Orders {
+		sortBatches(o.Batches)
+	}
+	return made, nil
+}
+
 // StateHandler serves GET /api/factory-view/state.
 func StateHandler(q Querier) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -431,15 +531,15 @@ func StateHandler(q Querier) http.Handler {
 	})
 }
 
-// batchID is what a batch's ID can look like. The one in the address comes
-// from the public.
-var batchID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+// publicID is what a batch's or lot's ID can look like. The one in the address
+// comes from the public.
+var publicID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
 // TraceHandler serves GET /api/factory-view/batches/{id}/trace.
 func TraceHandler(q Querier) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		if !batchID.MatchString(id) {
+		if !publicID.MatchString(id) {
 			http.Error(w, "not a batch ID", http.StatusBadRequest)
 			return
 		}
@@ -453,6 +553,27 @@ func TraceHandler(q Querier) http.Handler {
 			return
 		}
 		writeJSON(w, trace)
+	})
+}
+
+// MadeFromHandler serves GET /api/factory-view/lots/{id}/made-from.
+func MadeFromHandler(q Querier) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if !publicID.MatchString(id) {
+			http.Error(w, "not a lot ID", http.StatusBadRequest)
+			return
+		}
+		made, err := ReadMadeFrom(r.Context(), q, id)
+		if err != nil {
+			fail(w, "trace lot", err)
+			return
+		}
+		if made == nil {
+			http.Error(w, "no such lot", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, made)
 	})
 }
 

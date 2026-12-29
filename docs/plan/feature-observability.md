@@ -236,6 +236,7 @@ Someone with a link can look at the dashboards, traces and logs in their own tim
 
 ## Additional ideas
 
+- **Watch the [audit trail](feature-audit-trail.md)'s service and PostgreSQL too.** They landed while stage 2 was being built, so neither is on the dashboard or has an alert.
 - **An alert for a machine that stops while it has no job.** Today nothing notices until it's sent one.
 - **Ask the chatbot why something failed.** Give Claude a second tool that searches traces and logs, so "why is this order late?" can be answered with the cause as well as the graph's data. This could be the best demo of the lot.
 - **Logs from Restate, Redpanda and Dgraph**, with Grafana Alloy reading them from the pods. Rhize [installs Alloy too](https://docs.rhize.com/latest/deploy/install/services/).

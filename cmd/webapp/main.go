@@ -18,6 +18,7 @@ import (
 	"github.com/mattjustfyi/factory/internal/web/erp"
 	"github.com/mattjustfyi/factory/internal/web/factoryview"
 	"github.com/mattjustfyi/factory/internal/web/floor"
+	"github.com/mattjustfyi/factory/internal/web/history"
 	"github.com/mattjustfyi/factory/internal/web/hub"
 	"github.com/mattjustfyi/factory/internal/web/tabs"
 )
@@ -45,6 +46,10 @@ func main() {
 	if restateURL == "" {
 		restateURL = "http://restate:8080"
 	}
+	auditURL := os.Getenv("AUDIT_URL")
+	if auditURL == "" {
+		auditURL = "http://audit:8080"
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -57,6 +62,7 @@ func main() {
 	mux.Handle("GET /api/state", hub.StateHandler(pageState))
 	mux.Handle("GET /api/factory-view/state", factoryview.StateHandler(pageState))
 	mux.Handle("GET /api/factory-view/batches/{id}/trace", factoryview.TraceHandler(pageState))
+	mux.Handle("GET /api/factory-view/lots/{id}/made-from", factoryview.MadeFromHandler(pageState))
 	traced := func(pattern string, h http.Handler) { mux.Handle(pattern, telemetry.Handle(pattern, h)) }
 	traced("POST /api/erp/orders", erp.New(restateURL, dgraph("page-erp", "PAGE_ERP_PASSWORD")).Handler())
 	traced("POST /api/floor/jobs/{id}/send-again", floor.New(restateURL, dgraph("page-floor", "PAGE_FLOOR_PASSWORD")).Handler())
@@ -64,6 +70,8 @@ func main() {
 		"Viewer":     dgraph("chat-viewer", "CHAT_VIEWER_PASSWORD"),
 		"Supervisor": dgraph("chat-supervisor", "CHAT_SUPERVISOR_PASSWORD"),
 	}, os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("CHAT_MODEL")).Handler())
+	mux.Handle("GET /api/audit/history", history.Handler(auditURL, "/history"))
+	mux.Handle("GET /api/audit/lots", history.Handler(auditURL, "/lots"))
 	mux.Handle("GET /", tabs.Handler())
 
 	srv := &http.Server{

@@ -8,6 +8,13 @@ import (
 	"github.com/mattjustfyi/factory/internal/jobcheck"
 )
 
+// foundWhy is each problem as the audit trail's reason for marking it.
+var foundWhy = map[jobcheck.Problem]string{
+	jobcheck.Late:          "the job was taking longer than expected",
+	jobcheck.Stuck:         "its machine no longer had the job",
+	jobcheck.NotResponding: "its machine didn't answer",
+}
+
 // checkEvery is how long after a job is sent it's first checked, and the time
 // between checks.
 const checkEvery = 30 * time.Second
@@ -35,6 +42,7 @@ func (c *JobCheck) Check(ctx restate.ObjectContext) error {
 		return nil
 	}
 	ctx.Log().WarnContext(ctx, "job not finished", "jobOrder", job, "problem", found.Problem)
+	ctx = changing(ctx, "Check", foundWhy[found.Problem], job)
 	err = stepVoid(ctx, "mark", func(rc restate.RunContext) error {
 		return c.service.Mark(rc, job, found.Problem)
 	})
@@ -61,6 +69,7 @@ func (c *JobCheck) SendAgain(ctx restate.ObjectContext) error {
 	if err != nil || !sent {
 		return err
 	}
+	ctx = changing(ctx, "SendAgain", "someone pressed Send job again", job)
 	return stepVoid(ctx, "unmark", func(rc restate.RunContext) error {
 		return c.service.Unmark(labelled(rc), job)
 	})

@@ -8,6 +8,9 @@
 #   flour-lot-0001), so other services can refer to things without Dgraph uids.
 # - Two-way links are declared with @hasInverse on one side only.
 # - Fields that pages and rules filter on get @search.
+# - changeNote says who made the latest change to a record and why, as JSON
+#   (internal/graph/note.go). It's saved in the same mutation as the change, for
+#   the audit trail.
 
 # ---------------------------------------------------------------- Enums
 
@@ -103,6 +106,7 @@ type EquipmentProperty {
   equipment: Equipment!
   classProperty: EquipmentClassProperty!
   value: String @search(by: [hash])
+  changeNote: String
 }
 
 # ---------------------------------------------------------------- Materials
@@ -122,6 +126,7 @@ type MaterialLot {
   status: LotStatus! @search
   # Genealogy: the job responses that consumed or produced this lot.
   materialActuals: [MaterialActual] @hasInverse(field: materialLot)
+  changeNote: String
 }
 
 # ---------------------------------------------------------------- Recipe
@@ -159,6 +164,7 @@ type OperationsRequest {
   # time. Orders written before this field was added have none.
   receivedAt: DateTime @search
   workRequests: [WorkRequest] @hasInverse(field: operationsRequest)
+  changeNote: String
 }
 
 # A batch. Its progress is read from its job orders, not stored.
@@ -182,6 +188,7 @@ type JobOrder {
   # Set by the stuck job check. It means nothing once the job is completed.
   problem: JobProblem
   jobResponse: JobResponse @hasInverse(field: jobOrder)
+  changeNote: String
 }
 
 # What a job order actually did.
@@ -192,6 +199,7 @@ type JobResponse {
   startTime: DateTime
   endTime: DateTime
   materialActuals: [MaterialActual] @hasInverse(field: jobResponse)
+  changeNote: String
 }
 
 # A lot a job response consumed or produced: the genealogy edges.

@@ -7,6 +7,7 @@ import (
 	restate "github.com/restatedev/sdk-go"
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/mattjustfyi/factory/internal/graph"
 	"github.com/mattjustfyi/factory/internal/telemetry"
 )
 
@@ -58,6 +59,12 @@ func (c stepContext) Request() *restate.Request { return c.rc.Request() }
 // aboutOrder labels the spans and log lines made with ctx with an order's ID.
 func aboutOrder(ctx restate.ObjectContext, order string) restate.ObjectContext {
 	return restate.WrapContext(ctx, telemetry.WithOrder(ctx, order))
+}
+
+// changing says, for the audit trail, which handler makes the changes made with
+// ctx, why, and for which job, if any.
+func changing(ctx restate.ObjectContext, handler, because, job string) restate.ObjectContext {
+	return restate.WrapContext(ctx, graph.WithNote(ctx, graph.Note{Service: "hub", By: handler, Because: because, Job: job}))
 }
 
 // aboutJob labels them with a job's ID, and its order's.

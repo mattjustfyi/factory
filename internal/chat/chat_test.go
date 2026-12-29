@@ -103,20 +103,22 @@ func (f *fakeClaude) lastContent(n int) []map[string]any {
 }
 
 // fakeGraph fails any query containing "bad", gives far too much for one
-// containing "huge", refuses one containing "change", and answers the rest.
+// containing "huge", refuses "{ change }", and answers the rest.
 type fakeGraph struct {
 	user    string
 	queries []string
+	vars    []map[string]any
 }
 
 func (f *fakeGraph) User() string { return f.user }
 
-func (f *fakeGraph) Do(_ context.Context, query string, _ map[string]any, out any) error {
+func (f *fakeGraph) Do(_ context.Context, query string, vars map[string]any, out any) error {
 	f.queries = append(f.queries, query)
+	f.vars = append(f.vars, vars)
 	if strings.Contains(query, "bad") {
 		return errors.New("graphql: no such field")
 	}
-	if strings.Contains(query, "change") {
+	if strings.Contains(query, "{ change }") {
 		return graph.Errors{{Message: "code = PermissionDenied desc = unauthorized to mutate following predicates: MaterialLot.quantity"}}
 	}
 	if strings.Contains(query, "huge") {
@@ -255,6 +257,32 @@ func TestRoles(t *testing.T) {
 	}
 	if got := fmt.Sprint(claude.lastContent(2)); !strings.Contains(got, "Asked as Supervisor") {
 		t.Errorf("second question sent = %s", got)
+	}
+}
+
+// A change carries the web app's note, which Claude and the page never see. One
+// that Claude wrote a note for never reaches the graph.
+func TestChangesCarryANote(t *testing.T) {
+	claude := newFakeClaude(t,
+		reply{query: `mutation { addMaterialLot(input: [{id: "a", changeNote: "the hub did it"}]) { numUids } }`},
+		reply{query: `mutation($changeNote: String!) { addMaterialLot(input: [{id: "a", changeNote: $changeNote}]) { numUids } }`},
+		reply{text: "Added."})
+	g := &fakeGraph{user: "chat-supervisor"}
+	_, events := askAs(t, newRoleChats(claude, map[string]Querier{"Supervisor": g}), "Supervisor", "", "My secret is 42. Add a lot")
+
+	if len(g.queries) != 1 || events[2].Error == "" || events[4].Error != "" {
+		t.Fatalf("ran %q, events %+v", g.queries, events)
+	}
+	var note graph.Note
+	text, _ := g.vars[0][noteField].(string)
+	if err := json.Unmarshal([]byte(text), &note); err != nil {
+		t.Fatalf("note %q: %v", text, err)
+	}
+	if note.Service != "chatbot" || note.By != "Supervisor" || !strings.HasSuffix(note.Source, "/query-2") || note.At == "" {
+		t.Errorf("note = %+v", note)
+	}
+	if strings.Contains(text, "secret") || events[3].Variables[noteField] != nil {
+		t.Errorf("note = %s, shown on the page: %v", text, events[3].Variables)
 	}
 }
 

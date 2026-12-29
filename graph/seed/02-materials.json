@@ -34,16 +34,71 @@
         "materialDefinition": {
           "id": "flour"
         },
-        "quantity": 500000,
+        "quantity": 750,
         "unitOfMeasure": "kg",
         "status": "Available"
+      },
+      {
+        "id": "flour-lot-0002",
+        "materialDefinition": {
+          "id": "flour"
+        },
+        "quantity": 1000,
+        "unitOfMeasure": "kg",
+        "status": "Available"
+      },
+      {
+        "id": "flour-lot-0003",
+        "materialDefinition": {
+          "id": "flour"
+        },
+        "quantity": 1250,
+        "unitOfMeasure": "kg",
+        "status": "Available"
+      },
+      {
+        "id": "flour-lot-0004",
+        "materialDefinition": {
+          "id": "flour"
+        },
+        "quantity": 497000,
+        "unitOfMeasure": "kg",
+        "status": "Available",
+        "changeNote": "{\"service\": \"script\", \"by\": \"graph-load.sh\", \"because\": \"the starting data was loaded\"}"
       },
       {
         "id": "water-lot-0001",
         "materialDefinition": {
           "id": "water"
         },
-        "quantity": 350000,
+        "quantity": 875,
+        "unitOfMeasure": "kg",
+        "status": "Available"
+      },
+      {
+        "id": "water-lot-0002",
+        "materialDefinition": {
+          "id": "water"
+        },
+        "quantity": 1050,
+        "unitOfMeasure": "kg",
+        "status": "Available"
+      },
+      {
+        "id": "water-lot-0003",
+        "materialDefinition": {
+          "id": "water"
+        },
+        "quantity": 1225,
+        "unitOfMeasure": "kg",
+        "status": "Available"
+      },
+      {
+        "id": "water-lot-0004",
+        "materialDefinition": {
+          "id": "water"
+        },
+        "quantity": 346850,
         "unitOfMeasure": "kg",
         "status": "Available"
       },
@@ -52,7 +107,34 @@
         "materialDefinition": {
           "id": "yeast"
         },
-        "quantity": 10000,
+        "quantity": 12,
+        "unitOfMeasure": "kg",
+        "status": "Available"
+      },
+      {
+        "id": "yeast-lot-0002",
+        "materialDefinition": {
+          "id": "yeast"
+        },
+        "quantity": 20,
+        "unitOfMeasure": "kg",
+        "status": "Available"
+      },
+      {
+        "id": "yeast-lot-0003",
+        "materialDefinition": {
+          "id": "yeast"
+        },
+        "quantity": 20,
+        "unitOfMeasure": "kg",
+        "status": "Available"
+      },
+      {
+        "id": "yeast-lot-0004",
+        "materialDefinition": {
+          "id": "yeast"
+        },
+        "quantity": 9948,
         "unitOfMeasure": "kg",
         "status": "Available"
       }

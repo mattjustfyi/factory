@@ -1,0 +1,34 @@
+# Which batches a lot went into, latest first: the jobs that used it, and the
+# batch each job was for. IDs start with the order's time, so sorting by ID puts
+# the latest order first.
+query MadeFrom($lot: String!, $first: Int!) {
+  lot: getMaterialLot(id: $lot) {
+    id
+    quantity
+    unitOfMeasure
+    materialDefinition {
+      label
+    }
+    used: materialActualsAggregate(filter: { materialUse: { eq: Consumed } }) {
+      count
+    }
+    materialActuals(filter: { materialUse: { eq: Consumed } }, order: { desc: id }, first: $first) {
+      jobResponse {
+        jobOrder {
+          workRequest {
+            id
+            operationsRequest {
+              id
+            }
+            jobOrders {
+              dispatchStatus
+              workMaster {
+                id
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

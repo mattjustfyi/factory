@@ -201,7 +201,10 @@ func (s *Service) Write(ctx context.Context, o Order) error {
 	if o.Exists {
 		return nil
 	}
-	err := s.graph.Do(ctx, writeMutation, map[string]any{"order": orderInput(o)}, nil)
+	input := orderInput(o)
+	// Its batches and jobs are saved with it, so one note covers them all.
+	input["changeNote"] = graph.ChangeNote(ctx)
+	err := s.graph.Do(ctx, writeMutation, map[string]any{"order": input}, nil)
 	var gqlErrs graph.Errors
 	if errors.As(err, &gqlErrs) && strings.Contains(err.Error(), idTaken) {
 		return nil
