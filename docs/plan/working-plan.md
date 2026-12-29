@@ -272,7 +272,7 @@ Detailed plan: [feature-factory-floor.md](feature-factory-floor.md)
 
 A live drawing of the simulated factory floor, read from the machines directly and not through the data hub, with buttons that make things go wrong. The [detailed plan](feature-factory-floor.md#where-the-ideas-came-from) says which ideas are Matt's and which are Claude's.
 
-- ✅ **Stage 1: see the floor.** **Done when:** an order can be watched running on the floor, and the floor still updates with Dgraph stopped, on kind and on AWS.
+- **Stage 1: see the floor.** **Done when:** an order can be watched running on the floor, and the floor still updates with Dgraph stopped, on kind and on AWS.
 - **Stage 2: break things.** **Done when:** restarting, powering off, jamming and unplugging a machine each show up in the data hub, and the factory recovers, on kind and on AWS.
 
 ### Observability
