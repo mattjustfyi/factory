@@ -105,7 +105,6 @@ The simulator fakes each one itself. A button is a `POST`, and only a known mach
 
 All of these are Claude's ideas. Some build on ideas already in the working plan.
 
-- **What the hub thinks, beside what's true:** a switch that labels each machine with the data hub's version of its state, so a lost message shows as a visible disagreement. It reads the hub only when switched on.
 - **Things moving on the floor:** dough tubs waiting beside the oven.
 - **Machine readings:** oven temperature and mixer speed, which could later feed a time-series database.
 - **Quality faults** (burnt loaves, forgotten yeast), once a batch can fail ([simulating problems](working-plan.md#additional-ideas)).
