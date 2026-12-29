@@ -4,7 +4,7 @@ Dec 28, 2026 · detailed plan for the audit trail in the [working plan](working-
 
 A permanent record of every change to the graph: what changed, when, who or what changed it, and why. Pick an order, batch, lot or machine and see everything that happened to it, on a new *Audit* tab in the web app.
 
-- **[Stage 1](#stage-1-the-history-of-anything)** records every change and shows it on the *Audit* tab.
+- **[Stage 1](#-stage-1-the-history-of-anything)** records every change and shows it on the *Audit* tab.
 - **[Stage 2](#stage-2-ask-the-chatbot-what-happened)** lets the chatbot answer from it.
 - **[Additional ideas](#additional-ideas)** is everything else, in no fixed order.
 
@@ -98,7 +98,7 @@ Suggested by Claude, and open to change.
 - **Records are kept with no time limit** for now, so watch the disk. Notes must never hold personal details, as they can't be taken out later.
 - **Only changes are recorded.** Reads and refused requests aren't, as they change nothing.
 
-## Stage 1: the history of anything
+## ✅ Stage 1: the history of anything
 
 ### Goal
 
@@ -134,7 +134,10 @@ Open the *Audit* tab, pick an order, batch, lot or machine, and read what happen
 4. ✅ **PostgreSQL and the audit service:** passwords from a script like `graph-secrets.sh`, one user that owns the table and one that can only add and read. The audit service never has the owner's password. Tests for repeated events, a missing note, a deleted node, and that the service's user is refused `UPDATE`, `DELETE` and `TRUNCATE`.
 5. ✅ **The *Audit* tab.**
 6. ✅ **Break things on purpose:** the audit service, PostgreSQL and Redpanda each down while an order runs.
-7. **On AWS**, after the merge, following [the README](../../README.md#the-audit-trail-on-aws). Then measure memory and disk there. (✅ README)
+7. ✅ **On AWS**, after the merge, following [the README](../../README.md#the-audit-trail-on-aws).
+   - Deployed on 29 December 2026, with memory and disk measured and the README updated.
+   - Checked there: an order's history is complete, a flour lot the chatbot added shows who added it, and the audit service's user has no right to change or delete a record.
+   - Also checked there: Mixer 1 was restarted during a job while the audit service was stopped for about 30 seconds. The job got stuck and was sent again, the order finished, and all 125 of its changes were in the history with their notes.
 
 ### What we found while building it
 
@@ -147,7 +150,7 @@ On kind, on 29 December 2026.
 - **An order is about 1,800 records**, not the 1,000 we guessed, in about 120 commits. That's roughly 0.6 MB.
 - **Nothing was lost in any outage.** Orders placed with the audit service, then PostgreSQL, then Redpanda stopped all finished, and every change had its note afterwards.
 - **Dgraph restarted with Redpanda down** waits instead of exiting, and was ready about 20 seconds after Redpanda came back.
-- **Memory:** about 50 MB for PostgreSQL and 10 MB for the audit service.
+- **Memory:** about 50 MB for PostgreSQL and 10 MB for the audit service. The same on AWS, where the whole server uses 2.8 of its 7.6 GiB.
 
 ### What Matt will test
 
@@ -168,7 +171,7 @@ On kind, on 29 December 2026.
 - **The history is public on AWS**, like the rest of the web app, including names people give to lots.
 - **It isn't a compliance feature.** Regulated plants also need things like identified users and accurate clocks. This shows the idea.
 - **Disk:** about 1,800 records, or 0.6 MB, for each order. The topic keeps 7 days at most, as `machine-updates` does. PostgreSQL's table keeps growing.
-- **Memory:** PostgreSQL and the audit service can use up to 0.5 GiB between them, and used about 60 MB on kind. That should fit on AWS beside observability's 2 GiB.
+- **Memory:** PostgreSQL and the audit service can use up to 0.5 GiB between them, and used about 60 MB on kind and on AWS.
 - **Deploying it** replaces the hub, so check that no run is in progress first. The steps Restate records don't change. The new schema has to be loaded before the new hub starts, or the hub's writes fail.
 
 ## Stage 2: ask the chatbot what happened
@@ -190,6 +193,7 @@ To be planned in detail when Matt picks it.
 
 - **Make tampering show.** Each record includes a fingerprint (hash) of the one before, so a changed or missing record breaks the chain.
 - **Copy records to locked storage**, such as S3 with Object Lock, where even an admin can't delete them for a set time. The closest to Rhize's object store.
+- **Limit how often the history can be looked up** *(suggested by Claude's review of stage 1)*. Anyone can open the *Audit* tab on AWS, and each look-up is a database query with no limit on how many. The order button's limit at the ingress could cover these too.
 - **Archive old records**, as Rhize's [guide](https://docs.rhize.com/latest/deploy/maintain/audit/) suggests.
 - **Record queries, refusals and approvals too.** Rhize's [blog](https://rhize.com/blog/the-application-platform-for-organizations-individuals-and-agents) says its audit log has every query, write and approval, though its docs only show changes. Dgraph's audit log and the web app's log have most of this already.
 - **Live updates in the *Audit* tab.** The same topic could feed the [activity feed](working-plan.md#additional-ideas).
