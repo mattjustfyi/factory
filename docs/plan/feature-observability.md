@@ -174,14 +174,42 @@ We found no alert rules in Rhize's docs, so these are our own.
 
 ### How it works
 
-- **The hub and web app send their metrics** the same way as their traces. The hub counts inside recorded steps, so a retry doesn't normally count the same thing twice.
-- **Restate, Redpanda and Dgraph already offer Prometheus metrics.** The collector fetches them, as Rhize does with its own services. Restate's and Redpanda's network policies need to let it in, on those ports only.
-- **Restate publishes [two Grafana dashboards](https://docs.restate.dev/server/monitoring/metrics).** Try those before building our own for it.
+Changed while building, to need less code:
+
+- **Workflow numbers come from the traces.** The telemetry image already counts every span, with errors and durations, so runs, failed steps and times need nothing added to the hub.
+- **The hub reads orders and stuck jobs from the graph** every 15 seconds, so those numbers are right after a restart, and counts each finished job and its length inside the `completed` step, so a retry doesn't normally count it twice.
+- **The hub and web app report their own memory**, which also shows they're up. Restate, Redpanda and Dgraph report theirs, so no pod needs access to the Kubernetes API.
+- **The collector fetches only the memory figures** from Restate, Redpanda and Dgraph, and whether each answered. Their network policies let it in on that port only. Redpanda's is its admin port, which can also change its settings.
+- **Restate's published dashboards weren't tried.** Ours covers the workflows.
+- **The *Factory* dashboard is now Grafana's home page**, with a link to *Order*.
+
+The alerts, in [alerts.yaml](../../deploy/k8s/base/telemetry/alerts.yaml):
+
+| Alert | Fires when |
+| --- | --- |
+| A workflow is failing | A hub step or call has been failing for over a minute. A machine not answering a status check doesn't count, as that's a stuck job |
+| A job is stuck | A job is marked stuck, or its machine didn't answer. A machine that stops with no job raises nothing |
+| A service is down | Dgraph, Restate or Redpanda hasn't answered for 30 seconds |
+| The hub is down | Nothing has arrived from the hub for a minute |
+
+### Steps
+
+1. ✅ **The hub and web app's metrics:** memory, orders, job problems and finished jobs.
+2. ✅ **Collecting from the other services:** the collector settings and network policies.
+3. ✅ **The *Factory* dashboard and the alerts.**
+4. **Test on kind:** a new cluster fills in the dashboard; stopping a machine during an order, and Dgraph, each raise an alert that clears. Check the telemetry pod still starts and how much memory it uses.
+   - Tested on the existing kind cluster, not a new one. That part is still to do.
+   - Mixer 1 stopped during an order: *A job is stuck* fired after about a minute. Restarted, it had forgotten the job, so the alert stayed until *Send job again* was pressed, then cleared.
+   - Dgraph, Restate, Redpanda and the hub stopped in turn: each raised its alert, which cleared once it was back.
+   - The test found two faults, now fixed. With Dgraph down the hub sent no metrics at all, so it looked down too. An unanswered status check also raised *A workflow is failing*.
+   - The telemetry pod's programs used about 0.6 GB.
+5. ✅ **Docs.** The README.
+6. **On AWS:** `scripts/aws-deploy.sh`, then `KUBE_CONTEXT=factory-aws scripts/restate-install.sh`, with no order running.
 
 ### What Matt will test
 
 - Place three orders and watch the dashboard.
-- Stop Mixer 1, wait for the alert, start it again and see the alert clear. Then the same with Dgraph.
+- Stop Mixer 1 during an order, wait for the alert, start it again and see the alert clear. Then the same with Dgraph.
 
 ## Stage 3: let others see it
 
@@ -211,6 +239,8 @@ Someone with a link can look at the dashboards, traces and logs in their own tim
 
 ## Additional ideas
 
+- **Watch the [audit trail](feature-audit-trail.md)'s service and PostgreSQL too.** They landed while stage 2 was being built, so neither is on the dashboard or has an alert. *(Claude's idea)*
+- **An alert for a machine that stops while it has no job.** Today nothing notices until it's sent one. *(Claude's idea)*
 - **Ask the chatbot why something failed.** Give Claude a second tool that searches traces and logs, so "why is this order late?" can be answered with the cause as well as the graph's data. This could be the best demo of the lot.
 - **Logs from Restate, Redpanda and Dgraph**, with Grafana Alloy reading them from the pods. Rhize [installs Alloy too](https://docs.rhize.com/latest/deploy/install/services/).
 - **A debug switch that records each step's data** in its span. Rhize has [one](https://docs.rhize.com/latest/how-to/bpmn/debug-workflows/). Until then, Restate's own page shows what each step returned.

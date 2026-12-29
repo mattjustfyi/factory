@@ -22,6 +22,9 @@ query ReadJob($equipment: String!, $jobOrder: String!, $bake: String!) {
   job: getJobOrder(id: $jobOrder) {
     dispatchStatus
     quantity
+    jobResponse {
+      startTime
+    }
     workRequest {
       id
       operationsRequest {

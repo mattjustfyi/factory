@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
@@ -42,14 +43,16 @@ func (*logRecorder) ForceFlush(context.Context) error                       { re
 func record(t *testing.T) (*tracetest.SpanRecorder, *logRecorder) {
 	t.Helper()
 	logger, tracers, out, flags := slog.Default(), otel.GetTracerProvider(), log.Writer(), log.Flags()
+	meters := otel.GetMeterProvider()
 	t.Cleanup(func() {
 		slog.SetDefault(logger)
 		otel.SetTracerProvider(tracers)
+		otel.SetMeterProvider(meters)
 		log.SetOutput(out)
 		log.SetFlags(flags)
 	})
 	spans, logs := tracetest.NewSpanRecorder(), &logRecorder{}
-	start("test", spans, logs)
+	start("test", spans, logs, sdkmetric.NewManualReader())
 	return spans, logs
 }
 

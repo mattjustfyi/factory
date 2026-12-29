@@ -11,9 +11,10 @@ metadata:
     app: restate
 automountServiceAccountToken: false
 ---
-# Who can reach Restate: the web app, on 8080 only, to send orders. Every other
-# pod is refused. Restate has no login, and its admin port (9070) can register
-# services, cancel work and read everything.
+# Who can reach Restate: the web app, on 8080 only, to send orders, and the
+# telemetry pod, on 5122 only, to fetch its metrics. Every other pod is refused.
+# Restate has no login, and its admin port (9070) can register services, cancel
+# work and read everything.
 #
 # kubectl port-forward and kubectl exec don't go through the pod network, so
 # they aren't affected.
@@ -37,3 +38,10 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    - from:
+        - podSelector:
+            matchLabels:
+              app: telemetry
+      ports:
+        - protocol: TCP
+          port: 5122

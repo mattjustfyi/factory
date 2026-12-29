@@ -100,7 +100,10 @@ spec:
                 -backend-worker.compaction.block-retention=168h
                 -reporting.enabled=false
             - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
-              value: /factory-dashboards/order.json
+              value: /factory-dashboards/factory.json
+            # Our collector settings, on top of the image's (collector.yaml).
+            - name: OTELCOL_EXTRA_ARGS
+              value: --config=file:/factory-collector/collector.yaml
             # No usage data to Grafana Labs, here and in the arguments above.
             - name: GF_ANALYTICS_REPORTING_ENABLED
               value: "false"
@@ -132,6 +135,18 @@ spec:
             - name: data
               mountPath: /var/tempo
               subPath: tempo-live
+            - name: dashboards
+              mountPath: /factory-dashboards/factory.json
+              subPath: factory.json
+              readOnly: true
+            - name: dashboards
+              mountPath: /factory-collector/collector.yaml
+              subPath: collector.yaml
+              readOnly: true
+            - name: dashboards
+              mountPath: /otel-lgtm/grafana/conf/provisioning/alerting/factory.yaml
+              subPath: alerts.yaml
+              readOnly: true
             - name: dashboards
               mountPath: /factory-dashboards/order.json
               subPath: order.json

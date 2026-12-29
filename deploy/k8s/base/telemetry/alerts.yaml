@@ -1,0 +1,143 @@
+# The factory's alerts. They show in Grafana only: on the Factory dashboard and
+# under Alerting. Grafana doesn't send them anywhere. Changes here replace the
+# rules when the pod restarts.
+apiVersion: 1
+groups:
+- orgId: 1
+  name: factory
+  folder: Factory
+  interval: 10s
+  rules:
+  - uid: factory-workflow-failing
+    title: A workflow is failing
+    condition: C
+    for: 1m
+    noDataState: OK
+    execErrState: Error
+    annotations:
+      summary: The hub's {{ $labels.span_name }} step has been failing for over a minute. See the Order
+        dashboard.
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 300
+        to: 0
+      model:
+        refId: A
+        expr: sum by (span_name) (increase(traces_spanmetrics_calls_total{service="hub", status_code="STATUS_CODE_ERROR", span_name!~"Dgraph|ask status of .*"}[2m]))
+        instant: true
+        range: false
+    - refId: C
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+  - uid: factory-job-stuck
+    title: A job is stuck
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    annotations:
+      summary: '{{ $labels.equipment }} has a job marked {{ $labels.problem }}.'
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 300
+        to: 0
+      model:
+        refId: A
+        expr: sum by (equipment, problem) (factory_jobs_problem{problem=~"Stuck|NotResponding"})
+        instant: true
+        range: false
+    - refId: C
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+  - uid: factory-service-down
+    title: A service is down
+    condition: C
+    for: 30s
+    noDataState: OK
+    execErrState: Error
+    annotations:
+      summary: '{{ $labels.job }} isn''t answering.'
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 300
+        to: 0
+      model:
+        refId: A
+        expr: up{job=~"dgraph|redpanda|restate"}
+        instant: true
+        range: false
+    - refId: C
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 1
+  - uid: factory-hub-down
+    title: The hub is down
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    annotations:
+      summary: Nothing has arrived from the hub for a minute.
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 300
+        to: 0
+      model:
+        refId: A
+        expr: absent_over_time(factory_memory_bytes{job="hub"}[1m])
+        instant: true
+        range: false
+    - refId: C
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0

@@ -19,6 +19,7 @@ import (
 	"github.com/restatedev/sdk-go/server"
 
 	"github.com/mattjustfyi/factory/internal/dispatch"
+	"github.com/mattjustfyi/factory/internal/factorystats"
 	"github.com/mattjustfyi/factory/internal/graph"
 	"github.com/mattjustfyi/factory/internal/isa95"
 	"github.com/mattjustfyi/factory/internal/jobcheck"
@@ -77,7 +78,11 @@ func main() {
 	if err != nil {
 		fatal("telemetry", "err", err)
 	}
-	srv, err := newServer(":"+port, graph.New(dgraphURL, "hub", os.Getenv("DGRAPH_PASSWORD")))
+	g := graph.New(dgraphURL, "hub", os.Getenv("DGRAPH_PASSWORD"))
+	if err := factorystats.Watch(g); err != nil {
+		fatal("factory stats", "err", err)
+	}
+	srv, err := newServer(":"+port, g)
 	if err != nil {
 		fatal("restate", "err", err)
 	}

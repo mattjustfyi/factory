@@ -1,0 +1,26 @@
+# The factory's state, for the dashboard and alerts: how many orders are in
+# each state, the machines, and what's wrong with the jobs still to finish.
+query FactoryStats {
+  waiting: aggregateOperationsRequest(filter: { requestState: { eq: Waiting } }) {
+    count
+  }
+  running: aggregateOperationsRequest(filter: { requestState: { eq: Running } }) {
+    count
+  }
+  completed: aggregateOperationsRequest(filter: { requestState: { eq: Completed } }) {
+    count
+  }
+  held: aggregateOperationsRequest(filter: { requestState: { eq: Held } }) {
+    count
+  }
+  machines: queryEquipment(filter: { equipmentLevel: { eq: WorkUnit } }) {
+    id
+  }
+  # Only unfinished orders have these, and the queue limit keeps them few.
+  open: queryJobOrder(filter: { dispatchStatus: { in: [Waiting, Running] } }) {
+    problem
+    equipment {
+      id
+    }
+  }
+}

@@ -1,7 +1,8 @@
 # Who can reach Redpanda: the machine simulators (and Redpanda Console on
 # kind), on the Kafka (9092) and admin (9644) ports. On the Kafka port only:
 # Restate, which reads the machines' messages, Dgraph, which sends its changes,
-# and the audit service, which reads them. Everything else is refused,
+# and the audit service, which reads them. On the admin port only: the telemetry
+# pod, which fetches its metrics. Everything else is refused,
 # including the web app, so a bug in the one public pod can't write to the log
 # or change the broker's settings.
 #
@@ -52,3 +53,10 @@ spec:
       ports:
         - protocol: TCP
           port: 9092
+    - from:
+        - podSelector:
+            matchLabels:
+              app: telemetry
+      ports:
+        - protocol: TCP
+          port: 9644
