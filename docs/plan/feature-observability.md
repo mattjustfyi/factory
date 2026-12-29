@@ -236,8 +236,8 @@ Someone with a link can look at the dashboards, traces and logs in their own tim
 
 ## Additional ideas
 
-- **Watch the [audit trail](feature-audit-trail.md)'s service and PostgreSQL too.** They landed while stage 2 was being built, so neither is on the dashboard or has an alert.
-- **An alert for a machine that stops while it has no job.** Today nothing notices until it's sent one.
+- **Watch the [audit trail](feature-audit-trail.md)'s service and PostgreSQL too.** They landed while stage 2 was being built, so neither is on the dashboard or has an alert. *(Claude's idea)*
+- **An alert for a machine that stops while it has no job.** Today nothing notices until it's sent one. *(Claude's idea)*
 - **Ask the chatbot why something failed.** Give Claude a second tool that searches traces and logs, so "why is this order late?" can be answered with the cause as well as the graph's data. This could be the best demo of the lot.
 - **Logs from Restate, Redpanda and Dgraph**, with Grafana Alloy reading them from the pods. Rhize [installs Alloy too](https://docs.rhize.com/latest/deploy/install/services/).
 - **A debug switch that records each step's data** in its span. Rhize has [one](https://docs.rhize.com/latest/how-to/bpmn/debug-workflows/). Until then, Restate's own page shows what each step returned.
