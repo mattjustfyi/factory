@@ -109,8 +109,8 @@ A live drawing of the factory, for the people working there. It's an example of 
 
 It reads from top to bottom in the order things happen, and uses ISA-95's names: an *operations request* is an order, a *work request* is a batch, and a *job order* is a batch's mix or bake.
 
-- **Ingredients left**, and how many more orders each would cover.
 - **Operations requests:** the current one with its progress, and the queued ones. They go by the last 4 characters of their ID.
+- **Ingredients left**, and how many more orders each would cover.
 - **Work requests**, for the current order only, move from queued, through the mixer and the oven, to finished.
 - **Machines** show their job order and how far through the job they are. A job more than 2 seconds past its time shows as *overdue*. Once the hub finds that the machine has lost it, it's *stuck*, with a *Send job again* button ([try it](#restarting-a-stuck-job)). A job sent again still counts from its first start, so it shows as *overdue* until it's done.
 - **Genealogy:** pick a work request to see its bread lot, the dough it was baked from and the ingredient lots in that, with the machines and times. Then pick an ingredient lot to see every work request made from it, as a recall would need. The first lots of flour, water and yeast are small, so they run out within the first few orders and the next lots take over.

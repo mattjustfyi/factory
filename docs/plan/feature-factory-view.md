@@ -112,12 +112,12 @@ From Matt's notes after trying stage 2 (2026-12-29).
 
 - **The *Waiting* section mixes two things:** the current order's batches, and the orders behind it.
 - **The hierarchy is wrong.** The current order's name and progress sit outside the grey drawing area, while the next orders are inside it. That makes the next orders look like part of the current one.
-- **Ingredients are at the bottom**, but they come first in the flow.
+- **Ingredients are at the bottom**, but they're used before anything is made.
 
 ### The new order, top to bottom
 
-1. **Ingredients left.**
-2. **Orders:** the current one with its progress, and the queued ones, side by side as equals. The *Order 1,000 loaves* button is beside this section's heading, so it stays put however many orders there are.
+1. **Orders:** the current one with its progress, and the queued ones, side by side as equals. The *Order 1,000 loaves* button is beside this section's heading, so it stays put however many orders there are.
+2. **Ingredients left.** Below the orders, as they only change once there is one (Matt, 2026-12-29).
 3. **The current order:** a heading naming it, then the drawing, with its queued batches → Line 1 → finished. No other orders in here.
 4. **Genealogy:** what the picked batch was made from.
 

@@ -7,11 +7,6 @@
 {{define "content"}}
     <p id="stale" role="status" hidden></p>
 
-    <section class="part" aria-labelledby="ingredients-heading">
-      <h2 id="ingredients-heading">Ingredients left</h2>
-      <dl id="ingredients"></dl>
-    </section>
-
     <section class="part" aria-labelledby="orders-heading">
       <div id="orders-top">
         <h2 id="orders-heading">Operations requests</h2>
@@ -20,6 +15,11 @@
       </div>
       <p id="held" hidden></p>
       <ul id="orders"><li class="soft">Loading…</li></ul>
+    </section>
+
+    <section class="part" aria-labelledby="ingredients-heading">
+      <h2 id="ingredients-heading">Ingredients left</h2>
+      <dl id="ingredients"></dl>
     </section>
 
     <section class="part" aria-labelledby="current-heading">

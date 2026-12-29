@@ -264,7 +264,7 @@ Shows how a custom frontend can be built on top of Rhize, for viewing and managi
 
 - ✅ **Stage 1: tabs.** Additional work, to keep the app's different purposes separate. The existing content, including the chatbot, goes in one tab and the factory view in a second. Merged first, so other features can use them. **Done when:** the page has working tabs, on kind and on AWS.
 - ✅ **Stage 2: the factory view.** Batches moving through the line, machine problems, ingredients left and tracing. **Done when:** you can follow an order from waiting to finished on the drawing, and trace any of its batches, on kind and on AWS.
-- **Stage 3: a clearer layout.** Ingredients first, then orders, the drawing and genealogy, with ISA-95 terms, and tracing forwards from an ingredient lot. **Done when:** the page reads from top to bottom in the order things happen, on kind and on AWS.
+- **Stage 3: a clearer layout.** Orders first, then ingredients, the drawing and genealogy, with ISA-95 terms, and tracing forwards from an ingredient lot. **Done when:** the page reads from top to bottom in the order things happen, on kind and on AWS.
   - ✅ On kind.
   - Still to do: AWS.
 
