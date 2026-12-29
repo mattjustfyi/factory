@@ -5,25 +5,28 @@
 {{end}}
 
 {{define "content"}}
-    <div id="top">
-      <div>
-        <h2 id="order-name">Loading…</h2>
-        <p id="order-progress"></p>
-      </div>
-      <div id="order-controls">
-        <button id="order-button" type="button">Order 1,000 loaves</button>
-        <p id="result" role="status"></p>
-      </div>
-    </div>
     <p id="stale" role="status" hidden></p>
-    <p id="held" hidden></p>
 
-    <section id="floor" aria-label="The factory">
+    <section class="part" aria-labelledby="ingredients-heading">
+      <h2 id="ingredients-heading">Ingredients left</h2>
+      <dl id="ingredients"></dl>
+    </section>
+
+    <div id="order-controls" class="part">
+      <button id="order-button" type="button">Order 1,000 loaves</button>
+      <p id="result" role="status"></p>
+    </div>
+
+    <section class="part" aria-labelledby="orders-heading">
+      <h2 id="orders-heading">Operations requests</h2>
+      <p id="held" hidden></p>
+      <ul id="orders"><li class="soft">Loading…</li></ul>
+    </section>
+
+    <section id="floor" class="part" aria-label="The factory">
       <div class="tray">
-        <h3>Waiting</h3>
+        <h3>Work requests queued</h3>
         <div class="slot" id="slot-waiting"></div>
-        <h4>Next orders</h4>
-        <ul id="behind"></ul>
       </div>
       <div id="lines"></div>
       <div class="tray">
@@ -33,13 +36,9 @@
       </div>
     </section>
 
-    <section id="trace" class="panel" aria-labelledby="trace-heading">
-      <h3 id="trace-heading">What a batch was made from</h3>
-      <div id="trace-body"><p class="soft">Pick a numbered batch above to see its bread, dough and ingredients.</p></div>
-    </section>
-
-    <section class="panel" aria-labelledby="ingredients-heading">
-      <h3 id="ingredients-heading">Ingredients left</h3>
-      <dl id="ingredients"></dl>
+    <section id="trace" class="part" aria-labelledby="trace-heading">
+      <h2 id="trace-heading">Genealogy</h2>
+      <div id="trace-body"><p class="soft">Pick a numbered work request above to see its bread, dough and ingredients.</p></div>
+      <div id="made-from" role="status" hidden></div>
     </section>
 {{end}}

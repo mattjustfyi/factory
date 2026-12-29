@@ -1,4 +1,6 @@
 // Asks the web app where everything is once a second and redraws the factory.
+// The code says order, batch and job. The page says operations request, work
+// request and job order, which are ISA-95's names for them.
 // Everything from the graph goes in as text, never as HTML.
 
 const POLL_MS = 1000;
@@ -111,10 +113,10 @@ function drawMachines() {
     }
     setText(status, says);
     const shown = Math.floor(late ? seconds : Math.min(seconds, state.jobSeconds));
-    setText(detail, !job ? "No job"
-      : !started ? `Batch ${job.batch}`
-      : late ? `Batch ${job.batch}, ${number(shown)} s (should be ${state.jobSeconds})`
-      : `Batch ${job.batch}, ${shown} of ${state.jobSeconds} s`);
+    setText(detail, !job ? "No job order"
+      : !started ? `Job order: work request ${job.batch}`
+      : late ? `Job order: work request ${job.batch}, ${number(shown)}\u00a0s (should be\u00a0${state.jobSeconds})`
+      : `Job order: work request ${job.batch}, ${shown}\u00a0of\u00a0${state.jobSeconds}\u00a0s`);
     fill.style.width = `${Math.min(100, (seconds / state.jobSeconds) * 100)}%`;
     button.hidden = job?.problem !== "Stuck";
     button.dataset.job = job?.id ?? "";
@@ -126,7 +128,7 @@ function drawMachines() {
 const tokens = new Map(); // the batches' buttons, by batch ID
 let picked; // the ID of the batch being traced
 
-const PLACES = { waiting: "waiting", mixing: "being mixed", dough: "dough, waiting for the oven", baking: "in the oven", finished: "finished" };
+const PLACES = { waiting: "queued", mixing: "being mixed", dough: "dough, waiting for the oven", baking: "in the oven", finished: "finished" };
 
 // slotFor finds where a batch goes on the drawing now.
 function slotFor(batch) {
@@ -176,7 +178,7 @@ function drawBatches() {
     const look = `batch ${b.place}`;
     if (token.className !== look) {
       token.className = look;
-      token.setAttribute("aria-label", `Batch ${b.number}, ${PLACES[b.place]}`);
+      token.setAttribute("aria-label", `Work request ${b.number}, ${PLACES[b.place]}`);
     }
     token.setAttribute("aria-pressed", b.id === picked);
   }
@@ -196,22 +198,40 @@ function slide(before) {
   }
 }
 
-// ---- The order and ingredients
+// ---- The orders and ingredients
 
-function drawOrder() {
+// The current order and the queued ones, as cards of the same kind.
+function drawOrders() {
   const o = state.order;
-  setText($("order-name"), o ? `Order ${o.name}` : "No orders yet");
-  setText($("order-progress"), !o ? "Press the button to start one."
-    : o.finished >= o.loaves ? `Complete: ${number(o.loaves)} loaves`
-    : `${number(o.finished)} of ${number(o.loaves)} loaves finished`);
   setText($("loaves"), o ? plural(o.finished, "loaf", "loaves") : "");
-
-  const behind = state.behind.length > 0 ? state.behind : ["None"];
-  if ($("behind").textContent !== behind.join("")) {
-    $("behind").replaceChildren(...behind.map((name) => el("li", {}, name)));
-  }
   $("held").hidden = !state.held;
-  setText($("held"), state.held ? `Order ${state.held} can't start: there aren't enough ingredients.` : "");
+  setText($("held"), state.held ? `Operations request ${state.held} can't start: there aren't enough ingredients.` : "");
+
+  const key = JSON.stringify([o && [o.name, o.loaves, o.finished, underway(o)], state.queued]);
+  const list = $("orders");
+  if (list.dataset.key === key) {
+    return;
+  }
+  list.dataset.key = key;
+  if (!o) {
+    list.replaceChildren(el("li", { class: "soft" }, "None yet. Press the button to start one."));
+    return;
+  }
+  const status = o.finished >= o.loaves ? "Completed" : underway(o) ? "Running" : "Waiting";
+  const bar = el("i");
+  bar.style.width = `${(o.finished / o.loaves) * 100}%`;
+  list.replaceChildren(
+    orderCard(o.name, status, `${number(o.finished)} of ${number(o.loaves)} loaves`, el("div", { class: "bar" }, bar)),
+    ...state.queued.map((q, i) => orderCard(q.name, i === 0 ? "Queued, next" : "Queued", plural(q.loaves, "loaf", "loaves"))),
+  );
+}
+
+// underway says whether any of an order's batches have reached a machine.
+const underway = (o) => o.batches.some((b) => b.place !== "waiting" || b.line);
+
+function orderCard(name, status, loaves, ...more) {
+  return el("li", { class: `order ${status.split(",")[0].toLowerCase()}` },
+    el("h3", {}, name, " ", el("span", { class: "status" }, status)), el("p", {}, loaves), ...more);
 }
 
 function drawIngredients() {
@@ -224,7 +244,7 @@ function drawIngredients() {
   list.replaceChildren(...state.ingredients.map((i) => el("div", { class: i.orders === 0 ? "short" : "" },
     el("dt", {}, i.label),
     el("dd", {}, `${number(i.left)} ${i.unit}`),
-    el("dd", { class: "soft" }, i.orders === 0 ? "Not enough for an order" : `Enough for ${plural(i.orders, "more order", "more orders")}`),
+    el("dd", { class: "soft" }, i.orders === 0 ? "Not enough for an operations request" : `Enough for ${plural(i.orders, "more operations request", "more operations requests")}`),
   )));
 }
 
@@ -233,6 +253,10 @@ function drawIngredients() {
 let traced; // what the trace on the page was drawn for
 
 function pick(id) {
+  if (id !== picked) {
+    pickedLot = undefined;
+    drawMadeFrom();
+  }
   picked = id;
   drawBatches();
   drawTrace();
@@ -261,17 +285,27 @@ async function drawTrace() {
   } catch (err) {
     if (key === traced) {
       traced = undefined; // try again with the next answer
-      $("trace-body").replaceChildren(el("p", { class: "error" }, `Couldn't trace the batch: ${err.message}`));
+      $("trace-body").replaceChildren(el("p", { class: "error" }, `Couldn't read the genealogy: ${err.message}`));
     }
   }
 }
 
 const time = (t) => new Date(t).toLocaleTimeString("en-GB");
 
-function lots(list) {
+function lots(list, name = (l) => el("span", { class: "lot" }, l.id)) {
   return el("ul", {}, ...list.map((l) => el("li", {},
     `${number(l.quantity)} ${l.unit === "loaf" && l.quantity !== 1 ? "loaves" : l.unit}${l.unit === "loaf" ? "" : ` ${l.material.toLowerCase()}`}`,
-    el("span", { class: "lot" }, l.id))));
+    name(l))));
+}
+
+// lotButton is an ingredient lot's name, which traces it forwards when pressed.
+function lotButton({ id }) {
+  const button = el("button", { type: "button", class: "lot", "data-lot": id, "aria-pressed": id === pickedLot }, id);
+  button.addEventListener("click", () => {
+    pickedLot = id === pickedLot ? undefined : id;
+    drawMadeFrom(true);
+  });
+  return button;
 }
 
 // ranOn says where and when a job ran.
@@ -287,19 +321,81 @@ function ranOn(job, verb) {
 // Backwards: the bread, the dough it was baked from, and the ingredients that
 // went into the dough.
 function showTrace({ order, batch, mix, bake }) {
-  setText($("trace-heading"), `Order ${order}, batch ${batch}: what it was made from`);
+  setText($("trace-heading"), `Genealogy: operations request ${order}, work request ${batch}`);
   if (!mix) {
-    $("trace-body").replaceChildren(el("p", { class: "soft" }, "Nothing to trace yet: it's still waiting to be mixed."));
+    $("trace-body").replaceChildren(el("p", { class: "soft" }, "Nothing here yet: it's still waiting to be mixed."));
     return;
   }
   // The dough lot the bread was baked from, or until then the one that was made.
   const dough = bake?.used.length ? bake.used : mix.made;
   $("trace-body").replaceChildren(el("ol", {},
-    el("li", { class: "bread" }, el("h4", {}, "Bread"), lots(bake?.made ?? []), ranOn(bake, "baked")),
-    el("li", { class: "dough-step" }, el("h4", {}, "Dough"), lots(dough), ranOn(mix, "mixed")),
-    el("li", {}, el("h4", {}, "Ingredients"), lots(mix.used),
-      mix.used.length ? "" : el("p", { class: "soft" }, "Recorded once the dough is mixed")),
+    el("li", { class: "bread" }, el("h3", {}, "Bread"), lots(bake?.made ?? []), ranOn(bake, "baked")),
+    el("li", { class: "dough-step" }, el("h3", {}, "Dough"), lots(dough), ranOn(mix, "mixed")),
+    el("li", {}, el("h3", {}, "Ingredients"), lots(mix.used, lotButton),
+      el("p", { class: "soft" }, mix.used.length ? "Pick a lot to see everything made from it." : "Recorded once the dough is mixed")),
   ));
+}
+
+// ---- Tracing forwards, from an ingredient lot to every batch made from it
+
+let pickedLot; // the ID of the lot being traced
+let lotTraced; // what the list on the page was drawn for
+
+// Reads the picked lot's batches when it's picked, and again each time a batch
+// moves on.
+async function drawMadeFrom(pressed = false) {
+  for (const button of document.querySelectorAll("#trace [data-lot]")) {
+    button.setAttribute("aria-pressed", button.dataset.lot === pickedLot);
+  }
+  const box = $("made-from");
+  if (!pickedLot) {
+    lotTraced = undefined;
+    box.hidden = true;
+    box.replaceChildren();
+    return;
+  }
+  const key = JSON.stringify([pickedLot, state.order?.name, state.order?.batches.map((b) => b.place)]);
+  if (key === lotTraced) {
+    return;
+  }
+  lotTraced = key;
+  try {
+    const res = await fetch(`/api/factory-view/lots/${encodeURIComponent(pickedLot)}/made-from`, { cache: "no-store" });
+    if (!res.ok) {
+      throw new Error(`${res.status} ${res.statusText}`);
+    }
+    const made = await res.json();
+    if (key !== lotTraced) { // another lot was picked meanwhile
+      return;
+    }
+    showMadeFrom(made);
+  } catch (err) {
+    if (key !== lotTraced) {
+      return;
+    }
+    lotTraced = undefined; // try again with the next answer
+    box.replaceChildren(el("p", { class: "error" }, `Couldn't trace the lot: ${err.message}`));
+  }
+  box.hidden = false;
+  if (pressed) {
+    box.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });
+  }
+}
+
+function showMadeFrom({ lot, material, left, unit, total, orders }) {
+  const listed = orders.reduce((n, o) => n + o.batches.length, 0);
+  $("made-from").replaceChildren(
+    el("h3", {}, `Made from ${lot}`),
+    el("p", { class: "soft" }, `${plural(total, "work request", "work requests")} used this ${material.toLowerCase()}. `
+      + (left > 0 ? `${number(left)} ${unit} of it is left.` : "It's all used up.")
+      + (listed < total ? ` These are the latest ${number(listed)}.` : "")),
+    el("ul", {}, ...orders.map((o) => el("li", {},
+      el("h4", {}, o.name),
+      el("ul", { class: "slot", "aria-label": `Work requests of ${o.name}` }, ...o.batches.map((b) =>
+        el("li", { class: `batch ${b.place}`, title: PLACES[b.place] },
+          String(b.number), el("span", { class: "unseen" }, `, ${PLACES[b.place]}`)))),
+    ))),
+  );
 }
 
 // ---- Buttons
@@ -338,17 +434,17 @@ async function press(button, url, { sending, refused, sent }) {
 }
 
 $("order-button").addEventListener("click", () => press($("order-button"), "/api/erp/orders", {
-  sending: "Sending order…",
-  refused: "Queue full. Try again when an order finishes.",
-  sent: "Order sent.",
+  sending: "Sending operations request…",
+  refused: "Queue full. Try again when an operations request finishes.",
+  sent: "Operations request sent.",
 }));
 
 // The hub clears the problem once it has sent the job, which hides the button.
 function sendAgain({ button }) {
   press(button, `/api/floor/jobs/${encodeURIComponent(button.dataset.job)}/send-again`, {
-    sending: "Sending job…",
-    refused: "That job isn't stuck any more.",
-    sent: "Asked to send the job again.",
+    sending: "Sending job order…",
+    refused: "That job order isn't stuck any more.",
+    sent: "Asked to send the job order again.",
   });
 }
 
@@ -374,9 +470,10 @@ async function poll() {
     drawLines();
     drawMachines();
     drawBatches();
-    drawOrder();
+    drawOrders();
     drawIngredients();
     drawTrace();
+    drawMadeFrom();
     $("stale").hidden = true;
   } catch (err) {
     // Keep the last drawing on screen and say it's stale.

@@ -107,12 +107,15 @@ The page has two tabs, each a page of its own: *Factory view* (`/factory-view`),
 
 A live drawing of the factory, for the people working there. It's an example of a custom frontend built on the data hub.
 
-- **Batches** move from waiting, through the mixer and the oven, to finished. Orders go by the last 4 characters of their ID.
-- **Machines** show their batch and how far through the job they are. A job more than 2 seconds past its time shows as *overdue*. Once the hub finds that the machine has lost it, it's *stuck*, with a *Send job again* button ([try it](#restarting-a-stuck-job)). A job sent again still counts from its first start, so it shows as *overdue* until it's done.
-- **Tracing:** pick a batch to see its bread lot, the dough it was baked from and the ingredient lots in that, with the machines and times.
-- **Ingredients left**, and how many more orders each would cover.
+It reads from top to bottom in the order things happen, and uses ISA-95's names: an *operations request* is an order, a *work request* is a batch, and a *job order* is a batch's mix or bake.
 
-It checks for updates every second, and stops while the browser tab is in the background. It reads two addresses of its own, `/api/factory-view/state` and `/api/factory-view/batches/<batch ID>/trace`, and its buttons use the same ones as the *Data hub* tab. To show another line, add it to `shownLines` in [internal/web/factoryview/factoryview.go](internal/web/factoryview/factoryview.go).
+- **Ingredients left**, and how many more orders each would cover.
+- **Operations requests:** the current one with its progress, and the queued ones. They go by the last 4 characters of their ID.
+- **Work requests**, for the current order only, move from queued, through the mixer and the oven, to finished.
+- **Machines** show their job order and how far through the job they are. A job more than 2 seconds past its time shows as *overdue*. Once the hub finds that the machine has lost it, it's *stuck*, with a *Send job again* button ([try it](#restarting-a-stuck-job)). A job sent again still counts from its first start, so it shows as *overdue* until it's done.
+- **Genealogy:** pick a work request to see its bread lot, the dough it was baked from and the ingredient lots in that, with the machines and times. Then pick an ingredient lot to see every work request made from it, as a recall would need. The first lots of flour, water and yeast are small, so they run out within the first few orders and the next lots take over.
+
+It checks for updates every second, and stops while the browser tab is in the background. It reads three addresses of its own, `/api/factory-view/state`, `/api/factory-view/batches/<batch ID>/trace` and `/api/factory-view/lots/<lot ID>/made-from`, and its buttons use the same ones as the *Data hub* tab. To show another line, add it to `shownLines` in [internal/web/factoryview/factoryview.go](internal/web/factoryview/factoryview.go).
 
 ### The data hub tab
 
@@ -333,13 +336,13 @@ kubectl -n factory exec statefulset/restate -- restate invocations list Order/or
 To see an order held, lower the flour stock, which the forward to Dgraph from [Running it locally](#running-it-locally) is needed for, and place an order with a new ID:
 
 ```bash
-curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' -d '{"query": "mutation { updateMaterialLot(input: {filter: {id: {eq: \"flour-lot-0001\"}}, set: {quantity: 100}}) { numUids } }"}' http://localhost:8080/graphql
+curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' -d '{"query": "mutation { updateMaterialLot(input: {filter: {id: {in: [\"flour-lot-0001\", \"flour-lot-0002\", \"flour-lot-0003\", \"flour-lot-0004\"]}}, set: {quantity: 100}}) { numUids } }"}' http://localhost:8080/graphql
 ```
 
-Then set it back:
+Then load the starting data again, which puts every ingredient lot back to its starting amount and keeps the orders:
 
 ```bash
-curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' -d '{"query": "mutation { updateMaterialLot(input: {filter: {id: {eq: \"flour-lot-0001\"}}, set: {quantity: 500000}}) { numUids } }"}' http://localhost:8080/graphql
+scripts/graph-load.sh kind
 ```
 
 ### Following an order
