@@ -12,27 +12,29 @@
       <dl id="ingredients"></dl>
     </section>
 
-    <div id="order-controls" class="part">
-      <button id="order-button" type="button">Order 1,000 loaves</button>
-      <p id="result" role="status"></p>
-    </div>
-
     <section class="part" aria-labelledby="orders-heading">
-      <h2 id="orders-heading">Operations requests</h2>
+      <div id="orders-top">
+        <h2 id="orders-heading">Operations requests</h2>
+        <p id="result" role="status"></p>
+        <button id="order-button" type="button">Order 1,000 loaves</button>
+      </div>
       <p id="held" hidden></p>
       <ul id="orders"><li class="soft">Loading…</li></ul>
     </section>
 
-    <section id="floor" class="part" aria-label="The factory">
-      <div class="tray">
-        <h3>Work requests queued</h3>
-        <div class="slot" id="slot-waiting"></div>
-      </div>
-      <div id="lines"></div>
-      <div class="tray">
-        <h3>Finished</h3>
-        <div class="slot" id="slot-finished"></div>
-        <p id="loaves"></p>
+    <section class="part" aria-labelledby="current-heading">
+      <h2 id="current-heading">Current operations request</h2>
+      <div id="floor">
+        <div class="tray">
+          <h3>Work requests queued</h3>
+          <div class="slot" id="slot-waiting"></div>
+        </div>
+        <div id="lines"></div>
+        <div class="tray">
+          <h3>Finished</h3>
+          <div class="slot" id="slot-finished"></div>
+          <p id="loaves"></p>
+        </div>
       </div>
     </section>
 

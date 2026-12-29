@@ -117,10 +117,11 @@ From Matt's notes after trying stage 2 (2026-12-29).
 ### The new order, top to bottom
 
 1. **Ingredients left.**
-2. **The *Order 1,000 loaves* button.**
-3. **Orders:** the current one with its progress, and the queued ones, side by side as equals.
-4. **The drawing:** the current order's queued batches → Line 1 → finished. No orders in here.
-5. **Genealogy:** what the picked batch was made from.
+2. **Orders:** the current one with its progress, and the queued ones, side by side as equals. The *Order 1,000 loaves* button is beside this section's heading, so it stays put however many orders there are.
+3. **The current order:** a heading naming it, then the drawing, with its queued batches → Line 1 → finished. No other orders in here.
+4. **Genealogy:** what the picked batch was made from.
+
+Each is a panel with the same background and size of heading, with space between them (Matt, 2026-12-29, after trying it).
 
 ### ISA-95 terms
 

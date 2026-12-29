@@ -203,6 +203,8 @@ function slide(before) {
 // The current order and the queued ones, as cards of the same kind.
 function drawOrders() {
   const o = state.order;
+  setText($("current-heading"), !o ? "Current operations request"
+    : `${o.finished >= o.loaves ? "Last" : "Current"} operations request: ${o.name}`);
   setText($("loaves"), o ? plural(o.finished, "loaf", "loaves") : "");
   $("held").hidden = !state.held;
   setText($("held"), state.held ? `Operations request ${state.held} can't start: there aren't enough ingredients.` : "");
