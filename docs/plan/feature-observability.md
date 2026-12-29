@@ -4,7 +4,7 @@ Dec 28, 2026 · detailed plan for observability in the [working plan](working-pl
 
 See what the data hub is doing, and when something breaks, find the step that failed, why it failed, and whether it recovered.
 
-- **[Stage 1](#stage-1-follow-an-order-and-find-what-broke)** sends traces and logs to Grafana, so you can follow an order through the hub.
+- ✅ **[Stage 1](#-stage-1-follow-an-order-and-find-what-broke)** sends traces and logs to Grafana, so you can follow an order through the hub.
 - **[Stage 2](#stage-2-dashboards-and-alerts)** adds metrics, a ready-made dashboard and alerts.
 - **[Stage 3](#stage-3-let-others-see-it)** lets other people open Grafana, without you sharing your screen.
 - **[Additional ideas](#additional-ideas)** is everything else, in no fixed order.
@@ -81,7 +81,7 @@ Say if any of these are wrong.
 - **Dashboards and alerts are files in the repo**, so a new cluster gets them automatically.
 - **It runs on kind and on AWS**, as part of the shared setup. The telemetry pod is never on the ingress in stages 1 and 2.
 
-## Stage 1: follow an order, and find what broke
+## ✅ Stage 1: follow an order, and find what broke
 
 ### Goal
 
@@ -121,7 +121,7 @@ So the order and job IDs are what join it all up. A machine's message has its jo
 ### Steps
 
 1. ✅ **The telemetry pod and its network policy, on kind.** The policy lets the hub, web app and Restate send telemetry, and lets no pod open Grafana or the stores behind it. Check that from a pod with the web app's label. Also check the telemetry pod passes the restricted pod security level, set how long data is kept, and measure its memory. If it needs more than 2 GiB, talk to Matt about the other choices.
-   - Its programs use 0.5 to 0.7 GB with orders running, and up to 1.6 GB counting disk cache, which is given back when needed. Measured over about 10 minutes, so check it again after a day.
+   - Its programs use 0.5 to 0.7 GB with orders running, and up to 1.6 GB counting disk cache, which is given back when needed. After 16 hours on kind, its programs still used about 0.6 GB, with a peak of 1.8 GiB counting disk cache.
    - It passes the restricted level as user 10001. Tempo also needs a folder of its own on the volume, `/var/tempo`, or it won't start.
 2. ✅ **Restate's traces.** Add the setting to `deploy/restate/values.yaml`.
 3. ✅ **The hub and web app:** the package, the step helper, and spans and logs with order and job IDs. Go tests for the helper, and for nothing being sent when no address is set.
@@ -131,7 +131,10 @@ So the order and job IDs are what join it all up. A machine's message has its jo
    - Mixer 1 down: the dashboard shows the call it didn't answer.
    - Telemetry pod down: the order finished at its normal speed, and the hub and Restate could both restart.
 6. ✅ **Docs.** A script for opening Grafana (`scripts/grafana.sh`), and the README.
-7. **On AWS**, then measure memory again. Once the images are pinned, run `scripts/aws-deploy.sh`, then `KUBE_CONTEXT=factory-aws scripts/restate-install.sh`, which restarts Restate, so do it with no order running.
+7. ✅ **On AWS**, deployed 2026-12-29 (images 1.0.71) with `scripts/aws-deploy.sh`, then `KUBE_CONTEXT=factory-aws scripts/restate-install.sh`. The second restarts Restate, so do it with no order running.
+   - Dgraph stopped: the order's trace showed `read` failing three times because it couldn't reach Dgraph, then the same run working once Dgraph was back. The order finished.
+   - Grafana can't be reached from a pod that isn't on the network policy's list, by the Service or the pod's own address, or from the internet.
+   - Memory: the telemetry pod's programs used about 0.6 GB, and the whole server about 2.8 of its 7.6 GiB. Measured a few minutes after deploying.
 
 ### What Matt will test
 
@@ -143,7 +146,7 @@ So the order and job IDs are what join it all up. A machine's message has its jo
 
 ### Things to know
 
-- **Memory on AWS.** The server uses about 2.7 of its 7.6 GiB with everything running, so 2 GiB more should fit. The limits of all pods together would then be more than the server has. That only matters if several reach their limit at once.
+- **Memory on AWS.** The server uses about 2.8 of its 7.6 GiB with everything running, the telemetry pod included. The limits of all pods together are more than the server has. That only matters if several reach their limit at once.
 - **This image's Grafana has no login by default, and makes everyone an admin.** The network policy in step 1 keeps other pods out, and `kubectl port-forward` still gets Matt in. A login waits for [stage 3](#stage-3-let-others-see-it), when other people can reach it.
 - **Deploying it** means replacing the hub, so check that no run is in progress first, as usual. Step names and their order must stay the same.
 
@@ -189,6 +192,10 @@ To be planned in detail when Matt picks it. It comes after stage 2, so there's a
 Someone with a link can look at the dashboards, traces and logs in their own time, and can't change anything.
 
 **Done when:** on AWS, someone other than Matt can open the dashboard in their own browser and go from an order to its traces, and can't edit anything or reach any other service.
+
+### What it includes
+
+- **A Grafana link from the chatbot.** Ask for more about an order, and the answer comes with a button that opens the *Order* dashboard at that order. Claude gets a tool that takes the order's ID. The web app checks the order exists and builds the address, so Claude can't get it wrong. The chat shows only plain text today, so the button is new.
 
 ### To decide then
 
