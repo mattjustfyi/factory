@@ -97,14 +97,15 @@ func TestWatch(t *testing.T) {
 }
 
 // While the graph is down, its numbers are left out rather than reported as 0.
+// The read's error mustn't reach the reader, which would then send nothing.
 func TestWatchGraphDown(t *testing.T) {
 	r := reader(t)
 	if err := Watch(&fakeGraph{err: errors.New("down")}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := collect(t, r)
-	if err == nil {
-		t.Error("want the read's error")
+	if err != nil {
+		t.Errorf("collect: %v, want no error", err)
 	}
 	if len(got) != 0 {
 		t.Errorf("reported %v, want nothing", got)

@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -63,7 +64,10 @@ func Watch(g Querier) error {
 		defer cancel()
 		var s state
 		if err := g.Do(graph.WithSource(ctx, source), stateQuery, nil, &s); err != nil {
-			return fmt.Errorf("factory stats: %w", err)
+			// Not returned: an error here would stop all the hub's metrics
+			// being sent, and it would look down.
+			slog.Warn("factory stats not read", "err", err)
+			return nil
 		}
 		for name, c := range map[string]count{
 			"Waiting": s.Waiting, "Running": s.Running, "Completed": s.Completed, "Held": s.Held,

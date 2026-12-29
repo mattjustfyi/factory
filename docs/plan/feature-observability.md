@@ -187,20 +187,23 @@ The alerts, in [alerts.yaml](../../deploy/k8s/base/telemetry/alerts.yaml):
 
 | Alert | Fires when |
 | --- | --- |
-| A workflow is failing | A hub step or call has been failing for over a minute |
+| A workflow is failing | A hub step or call has been failing for over a minute. A machine not answering a status check doesn't count, as that's a stuck job |
 | A job is stuck | A job is marked stuck, or its machine didn't answer. A machine that stops with no job raises nothing |
 | A service is down | Dgraph, Restate or Redpanda hasn't answered for 30 seconds |
 | The hub is down | Nothing has arrived from the hub for a minute |
 
 ### Steps
 
-Written, with Go tests passing, but **none of it has run on a cluster yet**, so no step is ticked.
-
-1. **The hub and web app's metrics:** memory, orders, job problems and finished jobs.
-2. **Collecting from the other services:** the collector settings and network policies.
-3. **The *Factory* dashboard and the alerts.**
+1. ✅ **The hub and web app's metrics:** memory, orders, job problems and finished jobs.
+2. ✅ **Collecting from the other services:** the collector settings and network policies.
+3. ✅ **The *Factory* dashboard and the alerts.**
 4. **Test on kind:** a new cluster fills in the dashboard; stopping a machine during an order, and Dgraph, each raise an alert that clears. Check the telemetry pod still starts and how much memory it uses.
-5. **Docs.** The README.
+   - Tested on the existing kind cluster, not a new one. That part is still to do.
+   - Mixer 1 stopped during an order: *A job is stuck* fired after about a minute. Restarted, it had forgotten the job, so the alert stayed until *Send job again* was pressed, then cleared.
+   - Dgraph, Restate, Redpanda and the hub stopped in turn: each raised its alert, which cleared once it was back.
+   - The test found two faults, now fixed. With Dgraph down the hub sent no metrics at all, so it looked down too. An unanswered status check also raised *A workflow is failing*.
+   - The telemetry pod's programs used about 0.6 GB.
+5. ✅ **Docs.** The README.
 6. **On AWS:** `scripts/aws-deploy.sh`, then `KUBE_CONTEXT=factory-aws scripts/restate-install.sh`, with no order running.
 
 ### What Matt will test

@@ -25,7 +25,7 @@ groups:
         to: 0
       model:
         refId: A
-        expr: sum by (span_name) (increase(traces_spanmetrics_calls_total{service="hub", status_code="STATUS_CODE_ERROR"}[2m]))
+        expr: sum by (span_name) (increase(traces_spanmetrics_calls_total{service="hub", status_code="STATUS_CODE_ERROR", span_name!~"Dgraph|ask status of .*"}[2m]))
         instant: true
         range: false
     - refId: C
