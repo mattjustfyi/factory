@@ -125,7 +125,8 @@
         "classProperty": {
           "id": "mixer-state"
         },
-        "value": "idle"
+        "value": "idle",
+        "changeNote": "{\"service\": \"script\", \"by\": \"graph-load.sh\", \"because\": \"the starting data was loaded\"}"
       },
       {
         "id": "mixer-1-jobOrder",

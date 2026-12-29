@@ -123,6 +123,11 @@ spec:
             # most lines are the page's refresh, over and over.
             - name: DGRAPH_ALPHA_AUDIT
               value: output=/dgraph/audit;days=3;size=100;compress=true
+            # Sends every change to the topic dgraph-cdc, a name that can't be
+            # changed, for the audit trail. Alpha won't start until it can reach
+            # Redpanda. After that it keeps what it can't send, and tries again.
+            - name: DGRAPH_ALPHA_CDC
+              value: kafka=redpanda:9092
             # Keep the cache well inside the container's memory limit.
             - name: DGRAPH_ALPHA_CACHE
               value: size-mb=512

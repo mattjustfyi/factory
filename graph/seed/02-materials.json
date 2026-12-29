@@ -63,7 +63,8 @@
         },
         "quantity": 497000,
         "unitOfMeasure": "kg",
-        "status": "Available"
+        "status": "Available",
+        "changeNote": "{\"service\": \"script\", \"by\": \"graph-load.sh\", \"because\": \"the starting data was loaded\"}"
       },
       {
         "id": "water-lot-0001",

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mattjustfyi/factory/internal/dispatch"
+	"github.com/mattjustfyi/factory/internal/graph"
 	"github.com/mattjustfyi/factory/internal/messages"
 )
 
@@ -127,7 +128,7 @@ func (s *Service) Look(ctx context.Context, job string) (Finding, error) {
 // Mark puts a problem on a job, unless the job has finished or left its machine
 // since it was looked at. Doing it twice is harmless.
 func (s *Service) Mark(ctx context.Context, job string, problem Problem) error {
-	vars := map[string]any{"jobOrder": job, "problem": problem}
+	vars := map[string]any{"jobOrder": job, "problem": problem, "note": graph.ChangeNote(ctx)}
 	if err := s.graph.Do(ctx, markMutation, vars, nil); err != nil {
 		return fmt.Errorf("check job: mark %s: %w", job, err)
 	}
@@ -158,7 +159,7 @@ func (s *Service) SendAgain(ctx context.Context, job string) (bool, error) {
 
 // Unmark takes the problem off a job. Doing it twice is harmless.
 func (s *Service) Unmark(ctx context.Context, job string) error {
-	if err := s.graph.Do(ctx, unmarkMutation, map[string]any{"jobOrder": job}, nil); err != nil {
+	if err := s.graph.Do(ctx, unmarkMutation, map[string]any{"jobOrder": job, "note": graph.ChangeNote(ctx)}, nil); err != nil {
 		return fmt.Errorf("check job: unmark %s: %w", job, err)
 	}
 	return nil

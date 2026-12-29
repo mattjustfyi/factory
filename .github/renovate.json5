@@ -61,7 +61,7 @@
     {
       description: "The kind overlay's images are built locally. Don't look for them on Docker Hub",
       matchManagers: ["kustomize"],
-      matchPackageNames: ["factory-webapp", "factory-machine-sim", "factory-hub"],
+      matchPackageNames: ["factory-webapp", "factory-machine-sim", "factory-hub", "factory-audit"],
       enabled: false,
     },
   ],

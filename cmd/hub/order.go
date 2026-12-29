@@ -57,6 +57,11 @@ func (o *Order) Start(ctx restate.ObjectContext, req StartRequest) error {
 		return nil
 	}
 	order.ReceivedAt = received
+	because := "new order"
+	if order.Held() {
+		because = "new order, but not enough stock"
+	}
+	ctx = changing(ctx, "Start", because, "")
 	err = stepVoid(ctx, "write", func(rc restate.RunContext) error {
 		return o.service.Write(labelled(rc), order)
 	})
@@ -89,6 +94,7 @@ func (o *Order) Complete(ctx restate.ObjectContext) error {
 		ctx.Log().InfoContext(ctx, "order not completed", "order", id, "reason", done.Skip)
 		return nil
 	}
+	ctx = changing(ctx, "Complete", "every batch is done", "")
 	err = stepVoid(ctx, "completed", func(rc restate.RunContext) error {
 		return o.service.CompleteOrder(rc, id)
 	})

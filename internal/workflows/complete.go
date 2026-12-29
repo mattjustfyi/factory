@@ -5,6 +5,8 @@ import (
 	_ "embed"
 	"fmt"
 	"slices"
+
+	"github.com/mattjustfyi/factory/internal/graph"
 )
 
 //go:embed order.graphql
@@ -75,7 +77,7 @@ func (s *Service) ReadCompletion(ctx context.Context, id string) (Completion, er
 
 // CompleteOrder marks the order completed. Doing it twice is harmless.
 func (s *Service) CompleteOrder(ctx context.Context, id string) error {
-	if err := s.graph.Do(ctx, orderCompletedMutation, map[string]any{"order": id}, nil); err != nil {
+	if err := s.graph.Do(ctx, orderCompletedMutation, map[string]any{"order": id, "note": graph.ChangeNote(ctx)}, nil); err != nil {
 		return fmt.Errorf("complete order %s: %w", id, err)
 	}
 	return nil

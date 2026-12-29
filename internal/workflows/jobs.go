@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/mattjustfyi/factory/internal/graph"
 	"github.com/mattjustfyi/factory/internal/isa95"
 )
 
@@ -110,8 +111,8 @@ func (d jobData) oven() string {
 }
 
 // jobVars are the variables for the two mutations that move a job on.
-func jobVars(e isa95.Event, order string) map[string]any {
-	return map[string]any{"equipment": e.Equipment, "jobOrder": e.JobOrder, "order": order}
+func jobVars(ctx context.Context, e isa95.Event, order string) map[string]any {
+	return map[string]any{"equipment": e.Equipment, "jobOrder": e.JobOrder, "order": order, "note": graph.ChangeNote(ctx)}
 }
 
 func responseID(job string) string { return job + "-response" }
@@ -120,9 +121,10 @@ func responseID(job string) string { return job + "-response" }
 // for field, and is left out if it has none.
 func (s *Service) writeResponse(ctx context.Context, e isa95.Event, field string, actuals []Actual) error {
 	response := map[string]any{
-		"id":        responseID(e.JobOrder),
-		"jobOrder":  map[string]any{"id": e.JobOrder},
-		"equipment": map[string]any{"id": e.Equipment},
+		"id":         responseID(e.JobOrder),
+		"jobOrder":   map[string]any{"id": e.JobOrder},
+		"equipment":  map[string]any{"id": e.Equipment},
+		"changeNote": graph.ChangeNote(ctx),
 	}
 	if !e.Time.IsZero() {
 		response[field] = e.Time.UTC().Format(time.RFC3339Nano)
@@ -160,7 +162,7 @@ func (s *Service) Running(ctx context.Context, e isa95.Event) (string, error) {
 		return "", err
 	}
 	order := data.Job.WorkRequest.OperationsRequest.ID
-	if err := s.graph.Do(ctx, runningMutation, jobVars(e, order), nil); err != nil {
+	if err := s.graph.Do(ctx, runningMutation, jobVars(ctx, e, order), nil); err != nil {
 		return "", fmt.Errorf("mark %s running: %w", e.JobOrder, err)
 	}
 	return "", nil
@@ -282,6 +284,8 @@ func (s *Service) WriteLots(ctx context.Context, f Finished) error {
 			"status":             status,
 		}
 	}
+	// The lots are saved together, so one note covers them all.
+	input[0]["changeNote"] = graph.ChangeNote(ctx)
 	if err := s.graph.Do(ctx, lotsMutation, map[string]any{"lots": input}, nil); err != nil {
 		return fmt.Errorf("write lots: %w", err)
 	}
@@ -296,7 +300,7 @@ func (s *Service) WriteResponse(ctx context.Context, e isa95.Event, f Finished) 
 // MarkCompleted is the last write for a done job: until it's made, a repeat of
 // the machine's message records the job again.
 func (s *Service) MarkCompleted(ctx context.Context, e isa95.Event, f Finished) error {
-	if err := s.graph.Do(ctx, completedMutation, jobVars(e, f.Order), nil); err != nil {
+	if err := s.graph.Do(ctx, completedMutation, jobVars(ctx, e, f.Order), nil); err != nil {
 		return fmt.Errorf("mark %s completed: %w", e.JobOrder, err)
 	}
 	return nil

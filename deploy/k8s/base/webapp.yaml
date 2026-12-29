@@ -78,6 +78,8 @@ spec:
                   key: chat-supervisor
             - name: RESTATE_URL
               value: http://restate:8080
+            - name: AUDIT_URL
+              value: http://audit:8080
             # Where traces and logs go. If nothing's there, they're dropped.
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://telemetry:4318

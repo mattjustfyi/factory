@@ -1,6 +1,8 @@
 # Takes the problem off a job that has been sent again.
-mutation UnmarkJobProblem($jobOrder: String!) {
-  updateJobOrder(input: { filter: { id: { eq: $jobOrder } }, remove: { problem: null } }) {
+mutation UnmarkJobProblem($jobOrder: String!, $note: String!) {
+  updateJobOrder(
+    input: { filter: { id: { eq: $jobOrder } }, set: { changeNote: $note }, remove: { problem: null } }
+  ) {
     numUids
   }
 }
