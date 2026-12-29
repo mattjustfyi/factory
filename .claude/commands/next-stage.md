@@ -27,6 +27,7 @@ When you need to run the factory on Matt's machine, claim a cluster. Don't use a
 
 - **Claim:** `scripts/cluster.sh claim "<feature shorthand name>"`, with a 10 minute timeout. It sets up the whole factory from your branch and prints the cluster's name. Add `--with grafana` or `--with console` only if the work needs them. Claiming again gives you the same cluster.
 - **Use it:** the `kind` scripts find your cluster by themselves. Add `--context kind-<name>` to every `kubectl`, and `KUBE_CONTEXT=kind-<name>` to the scripts that take it. After a code change, run the matching `scripts/*-kind.sh`.
+- **Addresses:** every app in the cluster is already open at the cluster's name and the app's usual port, such as `http://cluster-2:8081` for the page. `claim` and `scripts/cluster.sh list` show them all. Don't use `localhost`, which is `cluster-1`, or `kubectl port-forward`.
 - **Tell Matt** the cluster's name and the page's address when you hand over for a local test. His terminal isn't this session, so commands for him need the name in them.
 - **Release:** `scripts/cluster.sh release`, as soon as Matt says he's finished testing locally, or if the work stops. Not before: it deletes everything in the cluster. Claim again if a later change needs testing.
 - **None free, or not enough memory:** show Matt the list it prints, with the session links, and ask which to release. Only use `--force` on a cluster he names.

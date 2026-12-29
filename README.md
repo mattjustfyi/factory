@@ -18,11 +18,25 @@ scripts/cluster.sh claim "what it's for"
 
 It takes a few minutes, longer the first time. There can be three at once, `cluster-1` to `cluster-3`. If they're all in use, or less than 3 GB of memory is available, it stops and shows who has them. Set `FACTORY_MAX_CLUSTERS` or `FACTORY_MIN_MEMORY_GB` to change either limit.
 
-| | `cluster-1` | `cluster-2` | `cluster-3` |
-| --- | --- | --- | --- |
-| The page, always open | 8081 | 8091 | 8101 |
-| Dgraph, once [forwarded](#querying-the-graph) | 8080 | 8090 | 8100 |
-| Grafana, once [forwarded](#seeing-what-the-hub-is-doing) | 3000 | 3010 | 3020 |
+Everything you'd open is already on this machine, with nothing to forward. Each app has the same port in every cluster, on the cluster's own name, such as `http://cluster-2:8081`:
+
+| | Port |
+| --- | --- |
+| The page | 8081 |
+| Dgraph | 8080 |
+| Restate's admin page | 9070 |
+| Restate, for sending calls | 8085 |
+| `mixer-1` | 8083 |
+| Grafana | 3000 |
+| Redpanda Console | 8082 |
+
+For the names to work, add them to `/etc/hosts` once:
+
+```bash
+printf '127.0.0.%s cluster-%s\n' 1 1 2 2 3 3 | sudo tee -a /etc/hosts
+```
+
+Without that, use the addresses: `127.0.0.1` for `cluster-1`, `127.0.0.2` for `cluster-2` and so on. Only this machine can reach them. This works on Linux; macOS needs each address after `127.0.0.1` added first.
 
 Grafana and Redpanda Console are off, to save memory. To start them, now or later, add `--with grafana`, `--with console` or `--with grafana,console`.
 
@@ -52,15 +66,9 @@ Claiming a cluster doesn't make it kubectl's default, so a plain `kubectl` in th
 kubectl config use-context kind-cluster-1
 ```
 
-The commands below are for `cluster-1`. For another, change the name and the ports.
+The commands below are for `cluster-1`. For another, change the name.
 
 ## Querying the graph
-
-In a separate terminal, forward Dgraph's HTTP port and leave it running:
-
-```bash
-kubectl --context kind-cluster-1 -n factory port-forward svc/dgraph 8080:8080
-```
 
 Dgraph refuses anything without a sign-in, so get a token first. This signs in as `groot`, Dgraph's admin, and keeps the token in `TOKEN` for the curl commands in this README. It lasts 6 hours, and only in this terminal:
 
@@ -70,10 +78,10 @@ source scripts/graph-login.sh && graph_target kind && graph_login
 
 If it can't sign in, it closes the shell it's run in, so use a spare terminal. It also sets `DGRAPH_URL`, so open another one for AWS.
 
-The GraphQL endpoint is `http://localhost:8080/graphql`. Point any GraphQL client (Altair, Insomnia or similar) at it, with the token in an `X-Dgraph-AccessToken` header, or use curl. The example queries in [graph/queries/](graph/queries/) show the factory layout, one machine, materials and stock, the recipe, [what a bread lot was made from](#following-an-order) and [jobs that haven't finished](#restarting-a-stuck-job). To run one with curl:
+The GraphQL endpoint is `http://cluster-1:8080/graphql`. Point any GraphQL client (Altair, Insomnia or similar) at it, with the token in an `X-Dgraph-AccessToken` header, or use curl. The example queries in [graph/queries/](graph/queries/) show the factory layout, one machine, materials and stock, the recipe, [what a bread lot was made from](#following-an-order) and [jobs that haven't finished](#restarting-a-stuck-job). To run one with curl:
 
 ```bash
-jq -Rs '{query: .}' graph/queries/factory-layout.graphql | curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/graphql | jq
+jq -Rs '{query: .}' graph/queries/factory-layout.graphql | curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' --data-binary @- http://cluster-1:8080/graphql | jq
 ```
 
 ### Who can do what in the graph
@@ -112,7 +120,7 @@ On kind, the web app runs from an image built on your machine. After each change
 scripts/webapp-kind.sh
 ```
 
-The page is at `http://localhost:8081`. kind has no domain or HTTPS.
+The page is at `http://cluster-1:8081`. kind has no domain or HTTPS.
 
 The page has three tabs, each a page of its own: *Factory view* (`/factory-view`), which opens first, *Data hub* (`/data-hub`) and [*Audit*](#the-audit-trail) (`/audit`).
 
@@ -206,25 +214,15 @@ In one terminal, watch the topic from inside the Redpanda pod:
 kubectl -n factory exec statefulset/redpanda -c redpanda -- rpk topic consume machine-updates -f '%k %v\n'
 ```
 
-In another, forward a simulator's port and start a job:
+In another, start a job on `mixer-1`:
 
 ```bash
-kubectl -n factory port-forward svc/mixer-1 8083:8080
-```
-
-```bash
-curl -sS -X POST -H 'Content-Type: application/json' -d '{"jobOrder": "test-job-1"}' http://localhost:8083/jobs
+curl -sS -X POST -H 'Content-Type: application/json' -d '{"jobOrder": "test-job-1"}' http://cluster-1:8083/jobs
 ```
 
 The consumer shows *running* straight away and *done* 5 seconds later, both keyed `mixer-1`. A different job sent while it's running gets `409`. Sending the latest job again gets `202` but runs nothing, so a caller that lost the answer can safely retry: change the job ID each time you want a new run. A simulator forgets its latest job when it restarts. `GET /status` shows the machine's current state. `jobOrder` is 1–128 letters, digits, `-`, `_` or `.`; anything else, an unknown field or a body over 1 KiB gets `400`. A simulator accepts any job ID. The data hub records one it doesn't know all the same, with a warning in its log, since the machine really is running it.
 
-To browse the same messages in Redpanda Console (kind only, it's not deployed to AWS), start it with `scripts/cluster.sh claim --with console`, or `kubectl -n factory scale deployment/redpanda-console --replicas=1` in your own terminal. Then:
-
-```bash
-kubectl -n factory port-forward svc/redpanda-console 8082:8080
-```
-
-Then open `http://localhost:8082`.
+To browse the same messages in Redpanda Console (kind only, it's not deployed to AWS), start it with `scripts/cluster.sh claim --with console`, or `kubectl -n factory scale deployment/redpanda-console --replicas=1` in your own terminal. Then open `http://cluster-1:8082`.
 
 ### Things to know about the machines
 
@@ -288,11 +286,7 @@ If the script has already run, delete its subscription first (`restate subscript
 [Start a job](#starting-a-job-and-watching-the-messages) on `mixer-1`, with the page open. The machine shows *running*, then *done* 5 seconds later. To see each stop on the way:
 
 - **Redpanda:** the `rpk topic consume` command above, or Console.
-- **Restate:** forward its admin port and open `http://localhost:9070`, which lists each call and its recorded `read` and `write` steps.
-
-  ```bash
-  kubectl -n factory port-forward statefulset/restate 9070:9070
-  ```
+- **Restate:** open `http://cluster-1:9070`, which lists each call and its recorded `read` and `write` steps.
 
   The same from the command line, where `journal` takes an ID from the list:
 
@@ -328,14 +322,10 @@ The handler then asks for the mixer's next job, by calling `Machine/mixer-1/Star
 
 From there each machine message moves the order on. A *running* one marks the job as running. A *done* one records the job's lots and takes ingredients off stock, then asks for the next jobs. After the last batch is baked the order is completed, and the oldest waiting one starts.
 
-You can be the ERP yourself. Forward Restate's request port in a separate terminal:
+You can be the ERP yourself. Send Restate an order:
 
 ```bash
-kubectl -n factory port-forward svc/restate 8085:8080
-```
-
-```bash
-curl -sS -X POST -H 'Content-Type: application/json' -H 'idempotency-key: order-curl-1' -d '{"quantity": 1000}' http://localhost:8085/restate/send/Order/order-curl-1/Start
+curl -sS -X POST -H 'Content-Type: application/json' -H 'idempotency-key: order-curl-1' -d '{"quantity": 1000}' http://cluster-1:8085/restate/send/Order/order-curl-1/Start
 ```
 
 Restate answers `Accepted`, and the order shows on the page. The same request again answers `PreviouslyAccepted` and does nothing: Restate remembers the key for 24 hours, so change the ID in all three places for a new order. A graph reset doesn't make Restate forget it. The quantity can be 1 to 10,000.
@@ -349,7 +339,7 @@ kubectl -n factory exec statefulset/restate -- restate invocations list Order/or
 To see an order held, lower the flour stock, which the forward to Dgraph from [Running it locally](#running-it-locally) is needed for, and place an order with a new ID:
 
 ```bash
-curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' -d '{"query": "mutation { updateMaterialLot(input: {filter: {id: {in: [\"flour-lot-0001\", \"flour-lot-0002\", \"flour-lot-0003\", \"flour-lot-0004\"]}}, set: {quantity: 100}}) { numUids } }"}' http://localhost:8080/graphql
+curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' -d '{"query": "mutation { updateMaterialLot(input: {filter: {id: {in: [\"flour-lot-0001\", \"flour-lot-0002\", \"flour-lot-0003\", \"flour-lot-0004\"]}}, set: {quantity: 100}}) { numUids } }"}' http://cluster-1:8080/graphql
 ```
 
 Then load the starting data again, which puts every ingredient lot back to its starting amount and keeps the orders:
@@ -375,13 +365,13 @@ kubectl -n factory exec statefulset/restate -- restate invocations list Machine/
 Afterwards, [trace a bread lot](graph/queries/trace-bread-lot.graphql) back to its dough, and that dough to its flour, water and yeast, with Dgraph forwarded as in [Running it locally](#running-it-locally):
 
 ```bash
-jq -Rs '{query: .}' graph/queries/trace-bread-lot.graphql | curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/graphql | jq
+jq -Rs '{query: .}' graph/queries/trace-bread-lot.graphql | curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' --data-binary @- http://cluster-1:8080/graphql | jq
 ```
 
 [The same trace in DQL](graph/queries/trace-bread-lot.dql), Dgraph's own query language, follows the links however far back they go:
 
 ```bash
-curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/dql' --data-binary @graph/queries/trace-bread-lot.dql http://localhost:8080/query | jq
+curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/dql' --data-binary @graph/queries/trace-bread-lot.dql http://cluster-1:8080/query | jq
 ```
 
 ### Restarting a stuck job
@@ -418,20 +408,16 @@ On AWS, add `--context factory-aws` to each `kubectl`, and use port 18080 for Dg
 - **A job sits unfinished and the page says nothing:** no check is running for it, for example because someone killed it in Restate. With Dgraph forwarded, list the jobs that have a machine and aren't completed:
 
   ```bash
-  jq -Rs '{query: .}' graph/queries/unfinished-jobs.graphql | curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/graphql | jq
+  jq -Rs '{query: .}' graph/queries/unfinished-jobs.graphql | curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' --data-binary @- http://cluster-1:8080/graphql | jq
   ```
 
-  Look in Restate with the command above. If that explains nothing, send the job by hand. Restart its machine first, as above, since a simulator that still remembers the job would accept it again and run nothing. Then forward the machine's port in a separate terminal:
+  Look in Restate with the command above. If that explains nothing, send the job by hand. Restart its machine first, as above, since a simulator that still remembers the job would accept it again and run nothing. Then, for `mixer-1`, send it the same job, with the job's ID from the list:
 
   ```bash
-  kubectl -n factory port-forward svc/mixer-1 8083:8080
+  curl -sS -X POST -H 'Content-Type: application/json' -d '{"jobOrder": "<job ID>"}' http://cluster-1:8083/jobs
   ```
 
-  And send it the same job, with the job's ID from the list:
-
-  ```bash
-  curl -sS -X POST -H 'Content-Type: application/json' -d '{"jobOrder": "<job ID>"}' http://localhost:8083/jobs
-  ```
+  Any other machine, and AWS, need a forward first, such as `kubectl -n factory port-forward svc/oven-1 8084:8080`.
 
 ### Breaking it on purpose
 
@@ -446,8 +432,6 @@ Restate keeps retrying, and you can watch it in its page or with `restate invoca
 ```bash
 kubectl -n factory scale statefulset/dgraph --replicas=1
 ```
-
-A port-forward to Dgraph stops when its pod goes, so start it again if you had one.
 
 Send a message for a machine that doesn't exist:
 
@@ -500,7 +484,7 @@ Open Grafana, which starts on the *Order* dashboard:
 scripts/grafana.sh kind
 ```
 
-Then open `http://localhost:3000`. On kind it's off until you start it, with `scripts/cluster.sh claim --with grafana` or, in your own terminal, `kubectl -n factory scale deployment/telemetry --replicas=1`. Traces and logs from before then are gone. For AWS, open the tunnel, use `scripts/grafana.sh aws` and open `http://localhost:13000`.
+Then open `http://cluster-1:3000`. On kind it's off until you start it, with `scripts/cluster.sh claim --with grafana` or, in your own terminal, `kubectl -n factory scale deployment/telemetry --replicas=1`. Traces and logs from before then are gone. For AWS, open the tunnel, use `scripts/grafana.sh aws` and open `http://localhost:13000`.
 
 Click an order under *Latest orders*, or type any order's ID at the top. Below it are:
 
@@ -604,11 +588,11 @@ scripts/graph-reset.sh kind
 
 The data lives on a volume, so it survives the Dgraph pod restarting. It doesn't survive the cluster: `scripts/cluster.sh release` deletes the volume too.
 
-Both scripts take `kind` or `aws`, and talk to `http://localhost:8080` for `cluster-1` on kind and `http://localhost:18080` for AWS. Set `DGRAPH_URL` to use another address.
+Both scripts take `kind` or `aws`, and talk to port 8080 of the cluster on kind and `http://localhost:18080` for AWS. Set `DGRAPH_URL` to use another address.
 
 ## Things to know
 
-- **Never expose Dgraph.** It asks for a sign-in, but its `/admin` endpoint can drop everything. Reach it only through a port-forward.
+- **Never expose Dgraph.** It asks for a sign-in, but its `/admin` endpoint can drop everything. On kind only this machine can reach it, and on AWS only a port-forward can.
 - **Schema changes aren't migrations.** Posting a new schema leaves old data behind under the old field names. After changing [graph/schema.graphql](graph/schema.graphql), run `scripts/graph-reset.sh` rather than patching.
 
 ## Running it on AWS
@@ -765,7 +749,7 @@ In a third terminal, load the schema and starting data. Running it again is safe
 scripts/graph-load.sh aws
 ```
 
-Query it the same way as on kind, with `graph_target aws` when signing in, and `localhost:18080` in place of `localhost:8080`. Point a GraphQL client at `http://localhost:18080/graphql`, or use curl:
+Query it the same way as on kind, with `graph_target aws` when signing in, and `localhost:18080` in place of `cluster-1:8080`. Point a GraphQL client at `http://localhost:18080/graphql`, or use curl:
 
 ```bash
 jq -Rs '{query: .}' graph/queries/factory-layout.graphql | curl -sS -H "X-Dgraph-AccessToken: $TOKEN" -H 'Content-Type: application/json' --data-binary @- http://localhost:18080/graphql | jq
@@ -789,7 +773,7 @@ The data lives on a volume on the server's disk (k3s's `local-path` storage). It
 KUBE_CONTEXT=factory-aws scripts/redpanda-topics.sh
 ```
 
-Then watch and start jobs as on kind, with `--context factory-aws` on each `kubectl`. Redpanda Console isn't deployed there; `rpk` inside the pod is enough.
+Then watch and start jobs as on kind, with `--context factory-aws` on each `kubectl`, after forwarding the simulator's port: `kubectl --context factory-aws -n factory port-forward svc/mixer-1 18083:8080`, and `18083` in place of `8083`. Redpanda Console isn't deployed there; `rpk` inside the pod is enough.
 
 ### Restate and the hub on AWS
 
@@ -803,7 +787,7 @@ KUBE_CONTEXT=factory-aws scripts/restate-install.sh
 KUBE_CONTEXT=factory-aws scripts/restate-setup.sh
 ```
 
-Run the install script again after changing [deploy/restate/values.yaml](deploy/restate/values.yaml). After deploying a hub with a new or renamed handler, run the setup script again. [Following one update](#following-one-update) and [Breaking it on purpose](#breaking-it-on-purpose) work here too, with `--context factory-aws` on each `kubectl`, and the public page in place of the forwarded one. Nothing about Restate or the hub is reachable from outside.
+Run the install script again after changing [deploy/restate/values.yaml](deploy/restate/values.yaml). After deploying a hub with a new or renamed handler, run the setup script again. [Following one update](#following-one-update) and [Breaking it on purpose](#breaking-it-on-purpose) work here too, with `--context factory-aws` on each `kubectl`, and the public page in place of the local one. The fixed ports are kind's only, so forward what you need, such as `kubectl --context factory-aws -n factory port-forward statefulset/restate 19070:9070`. Nothing about Restate or the hub is reachable from outside.
 
 ### The audit trail on AWS
 

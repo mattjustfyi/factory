@@ -1,7 +1,7 @@
 # Redpanda Console, a web page for browsing topics and messages. Kind only, as
 # a learning aid: it's not in the base, so it never goes to AWS (there, rpk
-# inside the Redpanda pod is enough). It has no login, so keep it a ClusterIP
-# service and reach it with kubectl port-forward, never on an ingress.
+# inside the Redpanda pod is enough). It has no login, so never put
+# it on an ingress: ports.yaml opens it to this machine only.
 #
 # Its label must match the one listed in redpanda-network-policy.yaml, or its
 # connections to Redpanda hang with no error.
@@ -18,9 +18,8 @@ data:
         enabled: true
         urls: ["http://redpanda:9644"]
 ---
-# Nothing may reach Console over the pod network: it has no login and shows
-# every message. kubectl port-forward bypasses network policies, so it still
-# works. Its own label must match the pod's below, or this selects nothing.
+# No pod may reach Console: it has no login and shows every message. Requests
+# from this machine come through the node, which network policies let in. Its own label must match the pod's below, or this selects nothing.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

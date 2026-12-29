@@ -5,9 +5,13 @@
 # Claude session claimed with scripts/cluster.sh. Exits if there's neither,
 # rather than guess and change another session's cluster.
 #
-# kind_port BASE CLUSTER: prints that cluster's port on this machine for
-# something that's on BASE for cluster-1. Each cluster's ports are 10 higher
-# than the last one's, so they can all be open at once.
+# kind_ip CLUSTER: prints that cluster's own address on this machine:
+# 127.0.0.1 for cluster-1, 127.0.0.2 for cluster-2 and so on. Every cluster
+# uses the same ports, each on its own address, so they can all be open at
+# once.
+#
+# kind_host CLUSTER: prints the cluster's name if /etc/hosts has it (see the
+# README), or else its address.
 
 kind_cluster() {
   CLUSTER="${KIND_CLUSTER:-}"
@@ -16,10 +20,20 @@ kind_cluster() {
   fi
 }
 
-kind_port() {
-  local n="${2#cluster-}"
+kind_ip() {
+  local n="${1#cluster-}"
   [[ "$n" =~ ^[1-9][0-9]*$ ]] || n=1
-  echo $(($1 + (n - 1) * 10))
+  echo "127.0.0.$n"
+}
+
+kind_host() {
+  local ip
+  ip="$(kind_ip "$1")"
+  if grep -qE "^${ip}[[:space:]](.*[[:space:]])?$1([[:space:]]|\$)" /etc/hosts; then
+    echo "$1"
+  else
+    echo "$ip"
+  fi
 }
 
 # kind_load PROGRAM: loads factory-PROGRAM:CLUSTER into the cluster as

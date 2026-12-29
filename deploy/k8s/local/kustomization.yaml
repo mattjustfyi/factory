@@ -9,19 +9,7 @@ namespace: factory
 resources:
   - ../base
   - redpanda-console.yaml
-patches:
-  # So the page is on this machine without a port-forward. deploy/kind maps
-  # this port to one on 127.0.0.1.
-  - target:
-      kind: Service
-      name: webapp
-    patch: |-
-      - op: replace
-        path: /spec/type
-        value: NodePort
-      - op: add
-        path: /spec/ports/0/nodePort
-        value: 30081
+  - ports.yaml
 # Off unless asked for, to save memory: `scripts/cluster.sh claim --with
 # grafana,console` starts them. Without Grafana, traces and logs are dropped.
 replicas:

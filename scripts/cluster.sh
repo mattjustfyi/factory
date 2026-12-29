@@ -19,7 +19,9 @@
 #
 # Clusters are cluster-1, cluster-2 and so on. claim fails if they're all in
 # use, or if this machine is short of memory. It takes a few minutes, longer
-# the first time. Only the cluster's name goes to standard output.
+# the first time. The clusters
+# use the same ports, each on its own address, which claim and list show. Only the cluster's
+# name goes to standard output.
 #
 # Settings, from the environment:
 #   FACTORY_MAX_CLUSTERS   how many there can be (3)
@@ -75,6 +77,19 @@ session_link() {
   fi
 }
 
+# Prints where to reach everything in a cluster. The ports are in
+# deploy/kind/cluster.yaml.
+addresses() {
+  local host
+  host="$(kind_host "$1")"
+  echo "  page:        http://$host:8081"
+  echo "  Dgraph:      http://$host:8080"
+  echo "  Restate:     http://$host:9070, and $host:8085 to send calls"
+  echo "  mixer-1:     http://$host:8083"
+  echo "  Grafana:     http://$host:3000, if started"
+  echo "  Console:     http://$host:8082, if started"
+}
+
 # When a session last did something, from its transcript on this machine.
 last_active() {
   local file
@@ -101,7 +116,7 @@ list() {
     found=1
     echo "$name: $(field "$name" label)"
     echo "  state:       $(if [[ ! -f "$CLAIMS/$name/ready" ]]; then echo "being set up"; elif exists "$name"; then echo "ready"; else echo "gone, but still claimed"; fi)"
-    echo "  page:        http://localhost:$(kind_port 8081 "$name")"
+    addresses "$name"
     echo "  branch:      $(field "$name" branch)"
     echo "  claimed:     $(field "$name" claimed)"
     echo "  session:     $(field "$name" link)"
@@ -155,7 +170,7 @@ delete_cluster() {
 }
 
 set_up() {
-  local context="kind-$CLUSTER" previous image program port
+  local context="kind-$CLUSTER" previous image program
   local -a pinned
   local kube=(kubectl --context "$context" -n factory)
 
@@ -165,7 +180,7 @@ set_up() {
   (
     flock 9
     previous="$(kubectl config current-context 2>/dev/null || true)"
-    sed -e "s/CLUSTER_NAME/$CLUSTER/" -e "s/PAGE_PORT/$(kind_port 8081 "$CLUSTER")/" "$ROOT/deploy/kind/cluster.yaml" |
+    sed -e "s/CLUSTER_NAME/$CLUSTER/" -e "s/CLUSTER_IP/$(kind_ip "$CLUSTER")/" "$ROOT/deploy/kind/cluster.yaml" |
       kind create cluster --config -
     if [[ -n "$previous" ]]; then
       kubectl config use-context "$previous"
@@ -200,21 +215,7 @@ set_up() {
   KUBE_CONTEXT="$context" "$ROOT/scripts/restate-install.sh"
   "${kube[@]}" rollout status statefulset/dgraph --timeout=5m
 
-  # Forward Dgraph just for the load.
-  port="$(kind_port 8080 "$CLUSTER")"
-  "${kube[@]}" port-forward --address 127.0.0.1 svc/dgraph "$port:8080" >/dev/null &
-  FORWARD=$!
-  for _ in $(seq 1 20); do
-    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then break; fi
-    sleep 0.5
-  done
-  if ! kill -0 "$FORWARD" 2>/dev/null; then
-    echo "Couldn't forward Dgraph to port $port. Is something else using it?" >&2
-    exit 1
-  fi
-  DGRAPH_URL="http://localhost:$port" KIND_CLUSTER="$CLUSTER" "$ROOT/scripts/graph-load.sh" kind
-  kill "$FORWARD"
-  FORWARD=
+  KIND_CLUSTER="$CLUSTER" "$ROOT/scripts/graph-load.sh" kind
 
   "${kube[@]}" rollout status deployment --timeout=5m
   KUBE_CONTEXT="$context" "$ROOT/scripts/restate-setup.sh"
@@ -275,9 +276,7 @@ claim() {
   fi
 
   # If anything below fails or is stopped, leave nothing half made.
-  FORWARD=
-  trap 'if [[ -n "$FORWARD" ]]; then kill "$FORWARD" 2>/dev/null || true; fi
-    if [[ ! -f "$CLAIMS/$CLUSTER/ready" ]]; then
+  trap 'if [[ ! -f "$CLAIMS/$CLUSTER/ready" ]]; then
       echo "Setting up $CLUSTER failed, so it was deleted." >&2
       delete_cluster "$CLUSTER" >&2
     fi' EXIT
@@ -294,7 +293,7 @@ claim() {
   set_up >&2
   start_extras ${extras[@]+"${extras[@]}"} >&2
   touch "$CLAIMS/$CLUSTER/ready"
-  echo "$CLUSTER is ready. Page: http://localhost:$(kind_port 8081 "$CLUSTER")" >&2
+  { echo "$CLUSTER is ready."; addresses "$CLUSTER"; } >&2
   echo "$CLUSTER"
 }
 
