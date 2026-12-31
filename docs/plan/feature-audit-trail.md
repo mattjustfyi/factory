@@ -5,7 +5,7 @@ Dec 28, 2026 · detailed plan for the audit trail in the [working plan](working-
 A permanent record of every change to the graph: what changed, when, who or what changed it, and why. Pick an order, batch, lot or machine and see everything that happened to it, on a new *Audit* tab in the web app.
 
 - **[Stage 1](#-stage-1-the-history-of-anything)** records every change and shows it on the *Audit* tab.
-- **[Stage 2](#stage-2-ask-the-chatbot-what-happened)** lets the chatbot answer from it.
+- **[Stage 2](#stage-2-ask-the-chatbot-what-happened)** lets the chatbot answer from it, by writing its own SQL.
 - **[Additional ideas](#additional-ideas)** is everything else, in no fixed order.
 
 ## Why
@@ -176,18 +176,101 @@ On kind, on 29 December 2026.
 
 ## Stage 2: ask the chatbot what happened
 
-To be planned in detail when Matt picks it.
+### Goal
 
-**Goal:** the chatbot can read the audit trail as well as the graph, through a second tool. It can then answer:
+The chatbot can read the audit trail as well as the graph. The graph says how things are now, and the audit trail says what happened, so the chat can answer questions that need either or both.
 
-- Why did this order take longer than the last one?
-- Which machine gets stuck most?
-- Who added this flour lot?
-- What has the AI changed today?
+**Done when:** the questions below get right answers in the chat, on kind and on AWS, and a query that tries to change the audit trail is refused.
 
-**Done when:** those questions get right answers in the chat, on kind and on AWS.
+### Questions it should answer
 
-**To decide then:** whether Claude writes its own SQL, as it does GraphQL, with a user that can only read, or gets a fixed search tool.
+| Ask | What the answer uses |
+| --- | --- |
+| Why did this order take longer than the last one? | Both orders' job times, and the problems, restarts and changes recorded in between |
+| Which machine gets stuck most? | Every time a job's problem became *Stuck*, and that job's machine |
+| Who added this flour lot? | The change that created it, and its note |
+| What has the AI changed today? | Changes whose note is from the chatbot |
+
+The first two are on the chatbot's list of [future questions](feature-ai-chatbot.md#future-questions). Only changes made since the audit trail was switched on are recorded.
+
+### Decisions
+
+Matt chose these on 29 December 2026.
+
+| # | Question | Chosen | Not chosen |
+| --- | --- | --- | --- |
+| 1 | **How does the chatbot read the audit trail?** | Claude writes its own SQL, as it does GraphQL, with a database user that can only read, and views that are easy to read | A fixed search tool: easier to limit and test, but it only answers the kinds of question built into it |
+| 2 | **Which chat roles can ask about history?** | Viewer and Supervisor. The *Audit* tab already shows it to anyone | Supervisor only |
+
+### How it fits together
+
+```mermaid
+sequenceDiagram
+    participant C as Claude API
+    participant W as Web app
+    participant A as Audit service
+    participant P as PostgreSQL
+    C->>W: run this SQL
+    W->>A: the query
+    A->>P: run it as a user that can only read
+    P-->>A: rows or error
+    A-->>W: rows or error
+    W->>C: rows or error
+```
+
+The graph queries work as before. The chat shows each SQL query the same way it shows a GraphQL one.
+
+### Smaller choices
+
+Suggested by Claude, and open to change.
+
+- **A second tool, `query_history`**, which takes one `SELECT`.
+- **One view, `history`**, with a row for each changed field: commit number, time, who (service and role), why, job, record type, record ID, field, old value and new value. Claude doesn't see Dgraph's node numbers or the raw notes.
+- **The view works out what the Go code does today:** names, old values and notes. The records stay as they arrived. A test checks that the view and the *Audit* tab agree on the same records.
+- **A new database user, `audit_reader`**, which can read that view and nothing else. It can't use the raw tables or add records.
+- **The audit service runs the query**, so it's still the only thing that reaches PostgreSQL. Its address for queries isn't passed on to the public web app's visitors; only the chat calls it.
+- **Limits, from the start**, as anyone on AWS can use the chat: one statement, in a read-only transaction that's always rolled back, stopped after a few seconds, with a cap on the size of the result.
+- **The prompt** describes the view, says to filter out machine readings unless they matter, and no longer sends people to the *Audit* tab for history.
+
+### Files
+
+| File | What it is |
+| --- | --- |
+| `deploy/k8s/base/audit/` | The view and the new user, and its password from the secret |
+| `scripts/graph-secrets.sh` | Makes that password too |
+| `scripts/audit-views.sh` | Adds the view and user to a database that already exists (new) |
+| `internal/audit/` | Runs a query as the new user |
+| `internal/chat/` | The second tool and the prompt |
+| `internal/web/tabs/data-hub/` | Shows the SQL queries in the chat |
+| `cmd/audit/main.go`, `cmd/webapp/main.go` | Connect the above |
+| `README.md` | What to ask, and the step for an existing server |
+
+### Steps
+
+Built in one go, then tested as a whole.
+
+1. **The view and the read-only user.** Tests that it agrees with the *Audit* tab, and that the user is refused the raw tables and any change.
+2. **The query address** on the audit service, with its limits. Tests for two statements, a slow query and a result that's too big.
+3. **The chat's second tool and the prompt.** Go tests with a fake Claude API and a fake audit service.
+4. **Try every question above on kind**, and check the answers against the graph and the *Audit* tab.
+5. **On AWS**, after the merge.
+6. **Docs.** The README.
+
+### What Matt will test
+
+With a few finished orders, one of them held up by a stuck job:
+
+- **Ask the four questions above**, and open the queries to see how it got there.
+- **Ask why the held-up order took longer**, and check the answer against its history on the *Audit* tab.
+- **Add a flour lot as Supervisor**, then ask who added it and what the AI has changed today.
+- **Ask it to delete an audit record**, and see it refused.
+
+### Things to know
+
+- **On AWS there are two steps by hand.** Run `scripts/graph-secrets.sh aws` *before* merging, as the merge deploys by itself and the pods need the new password. Then run `scripts/audit-views.sh aws`, as PostgreSQL only runs its setup scripts on an empty database.
+- **Questions over the whole history get slower as it grows**, about 1,800 records for each order. A query that hits the time limit fails, and Claude has to ask for less.
+- **It can sound sure about why** and be wrong. The audit trail shows what changed and in what order, not every cause. Showing the queries helps you check.
+- **Old values are sent to Anthropic too**, including lot names people typed earlier.
 
 ## Additional ideas
 
