@@ -56,4 +56,4 @@ make_secret() {
 
 make_secret dgraph-acl hmac-secret
 make_secret dgraph-users groot hub page-state page-erp page-floor chat-viewer chat-supervisor audit
-make_secret audit-database owner audit-service
+make_secret audit-database owner audit-service audit-reader

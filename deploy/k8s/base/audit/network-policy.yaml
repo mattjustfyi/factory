@@ -1,6 +1,7 @@
 # Who can reach the audit trail: only the audit service reaches PostgreSQL, and
 # only the web app reaches the audit service, which only answers reads. It
-# doesn't check who's asking, as the page shows the history to anyone.
+# doesn't check who's asking, as the page shows the history to anyone, and the
+# chat's queries run as a database user that can only read.
 #
 # kubectl port-forward doesn't go through the pod network, so it isn't
 # affected.

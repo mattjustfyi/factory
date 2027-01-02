@@ -35,7 +35,7 @@ function queryBox(e) {
   const hasVariables = Object.keys(e.variables ?? {}).length > 0;
   const text = hasVariables ? `${e.query}\n\n${JSON.stringify(e.variables, null, 2)}` : e.query;
   return el("details", { class: "chat-query" },
-    el("summary", {}, `Query ${e.n}: `, el("span", {}, "running…")),
+    el("summary", {}, `${e.history ? "History query" : "Query"} ${e.n}: `, el("span", {}, "running…")),
     el("pre", {}, text),
   );
 }
@@ -110,7 +110,7 @@ async function ask(question) {
           paragraph = null;
           queries[e.n] = queryBox(e);
           chatAppend(answer, queries[e.n]);
-          setChatStatus("Querying the graph…", false);
+          setChatStatus(e.history ? "Reading the audit trail…" : "Querying the graph…", false);
           break;
         case "result": {
           const state = queries[e.n].querySelector("summary span");

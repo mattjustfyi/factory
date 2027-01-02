@@ -176,7 +176,7 @@ The web app reads `DGRAPH_URL`, `RESTATE_URL` and `AUDIT_URL` (the Dgraph, Resta
 
 ## Asking the factory
 
-The *Ask the factory* panel on the *Data hub* tab takes questions in plain English. Claude writes its own GraphQL queries, the web app runs them on Dgraph, and the answer appears as it's written. Each query it ran is listed above the answer: click one to see it. It can try to change the graph too, if you ask it to.
+The *Ask the factory* panel on the *Data hub* tab takes questions in plain English. Claude writes its own GraphQL queries, which the web app runs on Dgraph, and SQL queries on [the audit trail](#the-audit-trail) for questions about what happened. The answer appears as it's written. Each query it ran is listed above the answer: click one to see it. It can try to change the graph too, if you ask it to.
 
 *Ask as* picks a role, **Viewer** or **Supervisor**, and you can switch in the middle of a chat. Dgraph refuses what the role isn't allowed to do, and the chat says so: a viewer can't change anything, and a supervisor can add and change stock lots but nothing else. Try asking for a new flour lot as each.
 
@@ -194,6 +194,9 @@ Without a key the rest of the page still works, and the chat says it isn't set u
 - Which machines are hardly used? How could we make more bread?
 - What went into the last loaf we baked? Which others came from the same dough?
 - Add a new 10,000 kg flour lot, and mark the old one as used up.
+- Why did the latest order take longer than the one before it?
+- Which machine gets stuck most?
+- Who added the newest flour lot? What has the AI changed today?
 
 The model is Claude Opus 5.6. To try another on kind, such as Haiku 5.5, which costs far less:
 
@@ -561,6 +564,7 @@ How a change gets there:
 1. The hub or the chat writes a `changeNote` in the same mutation as the change, saying who and why.
 2. Dgraph sends every change to the Redpanda topic `dgraph-cdc`. The change and its note have the same commit number.
 3. The audit service ([cmd/audit](cmd/audit/)) saves each changed field as a row in PostgreSQL. The web app asks it for the history.
+4. [The chat](#asking-the-factory) reads it too. The audit service runs Claude's SQL as a database user, `audit_reader`, that can only read one view, `history` ([views.sql](deploy/k8s/base/audit/views.sql)).
 
 ### Running it on kind
 
@@ -575,6 +579,28 @@ scripts/audit-kind.sh
 ```
 
 On a cluster from before the audit trail, first run `scripts/graph-secrets.sh kind`, `kubectl apply -k deploy/k8s/local` and `scripts/graph-load.sh kind`, with no order running, and rebuild the hub and web app. Loading the graph puts the stock back to its starting amounts.
+
+A cluster from before the chat could read the audit trail needs the new password, view and images:
+
+```bash
+scripts/graph-secrets.sh kind
+```
+
+```bash
+kubectl --context kind-cluster-1 apply -k deploy/k8s/local
+```
+
+```bash
+scripts/audit-views.sh kind
+```
+
+```bash
+scripts/audit-kind.sh
+```
+
+```bash
+scripts/webapp-kind.sh
+```
 
 ### Trying it
 
@@ -605,7 +631,8 @@ On a cluster from before the audit trail, first run `scripts/graph-secrets.sh ki
 - **"Who" is a service or a role, not a person**, as the web app has no login.
 - **It starts from when it's switched on.** The first change to each older field shows its old value as unknown. Dgraph can also send some changes from shortly before.
 - **Resetting the graph doesn't clear it.** The reset is listed instead.
-- **The *Audit* tab is as public as the rest of the page.**
+- **The *Audit* tab is as public as the rest of the page**, and so is asking the chat about it.
+- **The chat's queries have limits:** one `SELECT`, 5 seconds, 1,000 rows and 200 KB. Their memory isn't limited, so one built to use a lot could restart PostgreSQL.
 - **Nothing is ever deleted**, so the table keeps growing: about 1,800 rows, or roughly 0.6 MB, for each order.
 
 ## Starting over
@@ -839,6 +866,12 @@ Run the install script again after changing [deploy/restate/values.yaml](deploy/
 4. Load the schema: `scripts/graph-load.sh aws`. This comes before the deploy, as the new hub's writes fail without the `changeNote` field. It also puts the stock back to its starting amounts.
 5. Deploy: `scripts/aws-deploy.sh`.
 
+To let the chat read the audit trail on a server that already has it:
+
+1. **Before merging**, make the new password: `scripts/graph-secrets.sh aws`. The merge deploys by itself, and PostgreSQL and the audit service wait for it.
+2. After that deploy, add the view and its user: `scripts/audit-views.sh aws`, with the tunnel open.
+3. Merge the PR that pins the new images.
+
 ### Starting and stopping
 
 The server is meant to run only while you're working on it:
@@ -928,6 +961,6 @@ Roughly $6 a month while stopped (the Elastic IP and the disk), plus about $0.07
 | `build/` | The Dockerfile shared by the web app, the simulator, the hub and the audit service |
 | `.github/workflows/` | Builds and pushes the web app's, simulator's, hub's and audit service's images, and runs the Go checks |
 | `graph/` | GraphQL schema, seed data and example queries |
-| `scripts/` | `cluster.sh` to claim, list and release kind clusters, `kind-cluster.sh`, which the kind scripts share, load and reset scripts for the graph, `graph-secrets.sh` and `graph-users.sh` for its passwords and users, `graph-login.sh`, which they share, `webapp-kind.sh`, `machine-sim-kind.sh`, `hub-kind.sh` and `audit-kind.sh` for the images on kind, `chat-key.sh` to put the chat's API key in the cluster, `redpanda-topics.sh` to create the topics, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, `check-deploy-current.sh` for the check before an AWS deploy, `grafana.sh` to open Grafana, `server-deploy.sh` for the deploy workflow to run on the server, and the `aws-*` scripts for the server and for forwarding its graph |
+| `scripts/` | `cluster.sh` to claim, list and release kind clusters, `kind-cluster.sh`, which the kind scripts share, load and reset scripts for the graph, `graph-secrets.sh` and `graph-users.sh` for its passwords and users, `audit-views.sh` for the chat's view of the audit trail, `graph-login.sh`, which they share, `webapp-kind.sh`, `machine-sim-kind.sh`, `hub-kind.sh` and `audit-kind.sh` for the images on kind, `chat-key.sh` to put the chat's API key in the cluster, `redpanda-topics.sh` to create the topics, `restate-install.sh` and `restate-setup.sh` for Restate, `check-no-runs.sh` for the check before a hub deploy, `check-deploy-current.sh` for the check before an AWS deploy, `grafana.sh` to open Grafana, `server-deploy.sh` for the deploy workflow to run on the server, and the `aws-*` scripts for the server and for forwarding its graph |
 | `docs/plan/` | Working plan and detailed stage plans |
 | `docs/decisions.md` | Decision log |

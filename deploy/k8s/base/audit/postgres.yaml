@@ -1,8 +1,9 @@
 # PostgreSQL, which keeps the audit trail. One pod, with one database.
 #
 # The audit service signs in as a user that can add records and read them, but
-# not change or delete one (schema.sql). The owner's password is only here, for
-# an admin. scripts/graph-secrets.sh makes both.
+# not change or delete one (schema.sql), and runs the chat's queries as one that
+# can only read (views.sql). The owner's password is only here, for an admin.
+# scripts/graph-secrets.sh makes all three.
 apiVersion: v1
 kind: Service
 metadata:
@@ -69,6 +70,11 @@ spec:
                 secretKeyRef:
                   name: audit-database
                   key: audit-service
+            - name: AUDIT_READER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: audit-database
+                  key: audit-reader
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
