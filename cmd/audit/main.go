@@ -1,6 +1,7 @@
 // Command audit is the audit service. It copies every change that Dgraph sends
 // to Redpanda into PostgreSQL, and answers the web app's questions about what
-// happened to an order, batch, lot or machine. If it stops, the factory carries
+// happened to an order, batch, lot or machine. It also runs the chat's own
+// queries, as a database user that can only read. If it stops, the factory carries
 // on, and it catches up afterwards.
 package main
 
@@ -42,10 +43,17 @@ func main() {
 	}
 	defer store.Close()
 
+	reader, err := audit.NewReader(env("READER_DATABASE_URL", "postgres://audit_reader@postgres:5432/audit?connect_timeout=5"),
+		os.Getenv("AUDIT_READER_PASSWORD"))
+	if err != nil {
+		fatal("database", err)
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	mux.Handle("GET /history", store.Handler())
 	mux.Handle("GET /lots", store.Lots())
+	mux.Handle("POST /query", reader.Handler())
 	srv := &http.Server{Addr: ":" + env("PORT", "8080"), Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		slog.Info("listening", "addr", srv.Addr)

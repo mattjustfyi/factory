@@ -60,6 +60,13 @@ func newStore(t *testing.T) *Store {
 	const role = "CREATE ROLE audit_service LOGIN;"
 	sql := strings.Replace(string(schema), role, "DO $$ BEGIN "+role+" EXCEPTION WHEN duplicate_object THEN END $$;", 1)
 	exec(at.String(), sql+"ALTER ROLE audit_service PASSWORD 'test'")
+	views, err := os.ReadFile("../../deploy/k8s/base/audit/views.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Twice, as it's run again to update an existing database.
+	exec(at.String(), string(views))
+	exec(at.String(), string(views)+"ALTER ROLE audit_reader PASSWORD 'test'")
 	at.User = url.UserPassword("audit_service", "test")
 	s, err := Open(ctx, at.String())
 	if err != nil {

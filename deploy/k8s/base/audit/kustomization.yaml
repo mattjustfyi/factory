@@ -9,7 +9,8 @@ configMapGenerator:
   - name: postgres-init
     files:
       - 1-schema.sql=schema.sql
-      - 2-set-password.sh=set-password.sh
+      - 2-views.sql=views.sql
+      - 3-set-password.sh=set-password.sh
 generatorOptions:
   # A new name would restart PostgreSQL, which wouldn't run them again anyway.
   disableNameSuffixHash: true

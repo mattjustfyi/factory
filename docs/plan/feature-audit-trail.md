@@ -236,10 +236,11 @@ Suggested by Claude, and open to change.
 
 | File | What it is |
 | --- | --- |
-| `deploy/k8s/base/audit/` | The view and the new user, and its password from the secret |
+| `deploy/k8s/base/audit/` | `views.sql` (the view and the new user), and its password from the secret |
 | `scripts/graph-secrets.sh` | Makes that password too |
 | `scripts/audit-views.sh` | Adds the view and user to a database that already exists (new) |
 | `internal/audit/` | Runs a query as the new user |
+| `internal/web/history/` | The web app's side of the query address |
 | `internal/chat/` | The second tool and the prompt |
 | `internal/web/tabs/data-hub/` | Shows the SQL queries in the chat |
 | `cmd/audit/main.go`, `cmd/webapp/main.go` | Connect the above |
@@ -249,12 +250,20 @@ Suggested by Claude, and open to change.
 
 Built in one go, then tested as a whole.
 
-1. **The view and the read-only user.** Tests that it agrees with the *Audit* tab, and that the user is refused the raw tables and any change.
-2. **The query address** on the audit service, with its limits. Tests for two statements, a slow query and a result that's too big.
-3. **The chat's second tool and the prompt.** Go tests with a fake Claude API and a fake audit service.
-4. **Try every question above on kind**, and check the answers against the graph and the *Audit* tab.
+1. ✅ **The view and the read-only user.** Tests that it agrees with the *Audit* tab, and that the user is refused the raw tables and any change.
+2. ✅ **The query address** on the audit service, with its limits. Tests for two statements, a slow query and a result that's too big.
+3. ✅ **The chat's second tool and the prompt.** Go tests with a fake Claude API and a fake audit service.
+4. ✅ **Try every question above on kind**, and check the answers against the graph and the *Audit* tab.
 5. **On AWS**, after the merge.
-6. **Docs.** The README.
+6. ✅ **Docs.** The README.
+
+### What we found while building it
+
+On kind, on 31 December 2026.
+
+- **All four questions got right answers**, with an order held up by a stuck job.
+- **Claude's API sometimes cut off a request to delete a record**, in 2 of 4 tries, probably as it looked like covering tracks. The prompt now says the factory is a demo where people check this, and 6 of 6 tries after that got a proper answer. It could still happen.
+- **Speed:** with about 620,000 records (300 orders, mostly copies), each query tried took under 1.6 seconds. The limit is 5.
 
 ### What Matt will test
 
@@ -271,6 +280,7 @@ With a few finished orders, one of them held up by a stuck job:
 - **Questions over the whole history get slower as it grows**, about 1,800 records for each order. A query that hits the time limit fails, and Claude has to ask for less.
 - **It can sound sure about why** and be wrong. The audit trail shows what changed and in what order, not every cause. Showing the queries helps you check.
 - **Old values are sent to Anthropic too**, including lot names people typed earlier.
+- **A query's memory isn't limited.** PostgreSQL has no setting for it, so a query built to use a lot could restart PostgreSQL. No records would be lost, as the audit service catches up.
 
 ## Additional ideas
 

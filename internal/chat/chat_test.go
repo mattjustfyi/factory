@@ -17,11 +17,12 @@ import (
 	"github.com/mattjustfyi/factory/internal/graph"
 )
 
-// reply is one scripted reply from the fake Claude: text, or a query to run,
-// or a failure with just a status.
+// reply is one scripted reply from the fake Claude: text, a query to run on the
+// graph or the audit trail, or a failure with just a status.
 type reply struct {
 	text   string
 	query  string
+	sql    string
 	stop   string // instead of the usual stop reason
 	status int
 }
@@ -79,6 +80,12 @@ func newFakeClaude(t *testing.T, replies ...reply) *fakeClaude {
 			partial, _ := json.Marshal(string(in))
 			send("content_block_start", fmt.Sprintf(`"index":0,"content_block":{"type":"tool_use","id":"toolu_%d","name":"query_graph","input":{}}`, len(f.requests)))
 			send("content_block_delta", fmt.Sprintf(`"index":0,"delta":{"type":"input_json_delta","partial_json":%s}`, partial))
+		} else if next.sql != "" {
+			stop = "tool_use"
+			in, _ := json.Marshal(map[string]any{"sql": next.sql})
+			partial, _ := json.Marshal(string(in))
+			send("content_block_start", fmt.Sprintf(`"index":0,"content_block":{"type":"tool_use","id":"toolu_%d","name":"query_history","input":{}}`, len(f.requests)))
+			send("content_block_delta", fmt.Sprintf(`"index":0,"delta":{"type":"input_json_delta","partial_json":%s}`, partial))
 		} else {
 			send("content_block_start", `"index":0,"content_block":{"type":"text","text":""}`)
 			for _, word := range strings.SplitAfter(next.text, " ") {
@@ -127,12 +134,28 @@ func (f *fakeGraph) Do(_ context.Context, query string, vars map[string]any, out
 	return json.Unmarshal([]byte(`{"flour":500}`), out)
 }
 
+// fakeHistory refuses a query containing "DELETE", and answers the rest.
+type fakeHistory struct{ queries []string }
+
+func (f *fakeHistory) Query(_ context.Context, sql string) (json.RawMessage, error) {
+	f.queries = append(f.queries, sql)
+	if strings.Contains(sql, "DELETE") {
+		return nil, refusal{}
+	}
+	return json.RawMessage(`{"rows":[{"record_id":"flour-lot-0002"}]}`), nil
+}
+
+type refusal struct{}
+
+func (refusal) Error() string { return "refused: only a SELECT is run" }
+func (refusal) Refused() bool { return true }
+
 func newChats(f *fakeClaude, g Querier) *Chats {
 	return newRoleChats(f, map[string]Querier{"Viewer": g})
 }
 
 func newRoleChats(f *fakeClaude, roles map[string]Querier) *Chats {
-	return New(roles, "test-key", "", option.WithBaseURL(f.URL), option.WithMaxRetries(0))
+	return New(roles, &fakeHistory{}, "test-key", "", option.WithBaseURL(f.URL), option.WithMaxRetries(0))
 }
 
 // ask sends a question and returns the status and, for a stream, its events.
@@ -368,7 +391,7 @@ func TestRefusedBeforeAsking(t *testing.T) {
 	if status, _ := ask(t, c, id, "Hello?"); status != http.StatusConflict {
 		t.Errorf("busy chat: %d, want 409", status)
 	}
-	if status, _ := ask(t, New(map[string]Querier{"Viewer": &fakeGraph{}}, "", ""), "", "Hello?"); status != http.StatusServiceUnavailable {
+	if status, _ := ask(t, New(map[string]Querier{"Viewer": &fakeGraph{}}, &fakeHistory{}, "", ""), "", "Hello?"); status != http.StatusServiceUnavailable {
 		t.Errorf("no key: %d, want 503", status)
 	}
 }
@@ -409,5 +432,30 @@ func TestTimeNote(t *testing.T) {
 		if got := timeNote(now, zone); !strings.Contains(got, "23:30:00 +00:00 (UTC)") {
 			t.Errorf("%q: %s", zone, got)
 		}
+	}
+}
+
+func TestHistoryQuery(t *testing.T) {
+	claude := newFakeClaude(t, reply{query: "{ flour }"}, reply{sql: "DELETE FROM history"},
+		reply{sql: "SELECT record_id FROM history"}, reply{text: "Lot 2."})
+	history := &fakeHistory{}
+	c := New(map[string]Querier{"Viewer": &fakeGraph{}}, history, "test-key", "", option.WithBaseURL(claude.URL), option.WithMaxRetries(0))
+	_, events := ask(t, c, "", "Who added the flour?")
+
+	if got, want := types(events), "chat query result query result query result text done"; got != want {
+		t.Fatalf("events = %q, want %q", got, want)
+	}
+	// The two kinds of query are numbered together.
+	if q := events[3]; !q.History || q.N != 2 || q.Query != "DELETE FROM history" {
+		t.Errorf("history query event = %+v", q)
+	}
+	if events[1].History || !events[4].Refused || events[6].Error != "" {
+		t.Errorf("events = %+v", events)
+	}
+	if len(history.queries) != 2 {
+		t.Errorf("history queries run = %q", history.queries)
+	}
+	if got := fmt.Sprint(claude.lastContent(3)); !strings.Contains(got, "flour-lot-0002") {
+		t.Errorf("result sent = %s", got)
 	}
 }

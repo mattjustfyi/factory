@@ -59,6 +59,14 @@ spec:
               value: redpanda:9092
             - name: DATABASE_URL
               value: postgres://audit_service@postgres:5432/audit?connect_timeout=5
+            # For the chat's queries, as a user that can only read.
+            - name: READER_DATABASE_URL
+              value: postgres://audit_reader@postgres:5432/audit?connect_timeout=5
+            - name: AUDIT_READER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: audit-database
+                  key: audit-reader
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:

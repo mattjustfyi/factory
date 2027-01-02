@@ -1,6 +1,7 @@
 // Package chat is the chatbot: it answers questions about the factory by
-// letting Claude write and run its own GraphQL. Claude never reaches Dgraph
-// itself: the web app runs each query and sends back the result.
+// letting Claude write and run its own GraphQL, and SQL on the audit trail.
+// Claude never reaches either database itself: the web app has each query run
+// and sends back the result.
 package chat
 
 import (
@@ -75,15 +76,33 @@ type Querier interface {
 	Do(ctx context.Context, query string, vars map[string]any, out any) error
 }
 
+const historyDescription = `Runs one PostgreSQL SELECT on the audit trail, the record of every change to the graph, and returns its rows as JSON, or the error if it fails. Its one table is the view history. Use it for what happened: why something took longer, what was stuck, who changed a record and when.`
+
+const historySchema = `{
+  "type": "object",
+  "properties": {
+    "sql": {"type": "string", "description": "One SELECT statement on the view history."}
+  },
+  "required": ["sql"]
+}`
+
+// History runs one SELECT on the audit trail and returns its rows as JSON. Its
+// error has a Refused method if the query tried to do more than read.
+// *history.Querier is one.
+type History interface {
+	Query(ctx context.Context, sql string) (json.RawMessage, error)
+}
+
 // Chats holds the chats people are having. They're only in memory, so
 // restarting the web app ends them all.
 type Chats struct {
-	roles  map[string]Querier
-	claude anthropic.Client
-	model  string
-	ready  bool // there's an API key
-	system string
-	now    func() time.Time
+	roles   map[string]Querier
+	history History
+	claude  anthropic.Client
+	model   string
+	ready   bool // there's an API key
+	system  string
+	now     func() time.Time
 
 	mu    sync.Mutex
 	chats map[string]*conversation
@@ -102,9 +121,10 @@ type conversation struct {
 
 // New returns Chats that ask model, using apiKey. roles are the roles a person
 // can pick, each with the graph as the Dgraph user that role's queries run as.
-// What a role can do is up to Dgraph, not the chat.
+// What a role can do is up to Dgraph, not the chat. Every role can read history,
+// the audit trail.
 // With no key every question is answered with 503. opts are for tests.
-func New(roles map[string]Querier, apiKey, model string, opts ...option.RequestOption) *Chats {
+func New(roles map[string]Querier, history History, apiKey, model string, opts ...option.RequestOption) *Chats {
 	if model == "" {
 		model = DefaultModel
 	}
@@ -116,13 +136,14 @@ func New(roles map[string]Querier, apiKey, model string, opts ...option.RequestO
 		option.WithOpenTelemetryTracesContentMode(option.OpenTelemetryContentModeMetadataOnly),
 	}, opts...)
 	return &Chats{
-		roles:  roles,
-		claude: anthropic.NewClient(opts...),
-		model:  model,
-		ready:  apiKey != "",
-		system: systemPrompt(),
-		now:    time.Now,
-		chats:  map[string]*conversation{},
+		roles:   roles,
+		history: history,
+		claude:  anthropic.NewClient(opts...),
+		model:   model,
+		ready:   apiKey != "",
+		system:  systemPrompt(),
+		now:     time.Now,
+		chats:   map[string]*conversation{},
 	}
 }
 
@@ -163,7 +184,8 @@ type event struct {
 	// Type is one of:
 	//   chat   the chat's ID, always first
 	//   text   the next piece of the answer
-	//   query  Claude is running a query
+	//   query  Claude is running a query, on the graph, or on the audit trail
+	//          if History is true
 	//   result that query finished, with Error if it failed, and Refused if
 	//          that's because the role isn't allowed to do it
 	//   done   the answer is complete, always last if nothing went wrong
@@ -173,6 +195,7 @@ type event struct {
 	Text      string         `json:"text,omitempty"`
 	N         int            `json:"n,omitempty"` // which query
 	Query     string         `json:"query,omitempty"`
+	History   bool           `json:"history,omitempty"`
 	Variables map[string]any `json:"variables,omitempty"`
 	Error     string         `json:"error,omitempty"`
 	Refused   bool           `json:"refused,omitempty"`
@@ -257,7 +280,12 @@ func (e stopError) Error() string { return "stopped early: " + string(e) }
 // has an answer. The chat remembers the question only if that works, so one
 // that fails can be asked again.
 func (c *Chats) answer(ctx context.Context, log *slog.Logger, name string, chat *conversation, role Querier, q question, send func(event)) error {
-	tool, err := queryTool(log, name, q.Role, role, send)
+	count := &counter{}
+	graphTool, err := queryTool(log, name, q.Role, role, count, send)
+	if err != nil {
+		return err
+	}
+	auditTool, err := historyTool(log, c.history, count, send)
 	if err != nil {
 		return err
 	}
@@ -267,7 +295,7 @@ func (c *Chats) answer(ctx context.Context, log *slog.Logger, name string, chat 
 		anthropic.NewBetaTextBlock(q.Question),
 		anthropic.NewBetaTextBlock("(Asked as "+q.Role+". "+timeNote(c.now(), q.TimeZone)+")"),
 	)
-	runner := c.claude.Beta.Messages.NewToolRunnerStreaming([]anthropic.BetaTool{tool}, anthropic.BetaToolRunnerParams{
+	runner := c.claude.Beta.Messages.NewToolRunnerStreaming([]anthropic.BetaTool{graphTool, auditTool}, anthropic.BetaToolRunnerParams{
 		BetaMessageNewParams: anthropic.BetaMessageNewParams{
 			Model:     anthropic.Model(c.model),
 			MaxTokens: maxTokens,
@@ -321,24 +349,32 @@ func (c *Chats) answer(ctx context.Context, log *slog.Logger, name string, chat 
 	return nil
 }
 
-// queryTool is query_graph, Claude's one tool. A failed query goes back to
+// counter numbers one answer's queries, of both kinds.
+type counter struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (c *counter) next() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.n++
+	return c.n
+}
+
+// queryTool is query_graph. A failed query goes back to
 // Claude as an error, so it can fix the query and try again. Each is labelled
 // with the chat's name and the query's number, for Dgraph's audit log. A change
 // also carries a note for the audit trail, which says the role that asked but
 // not what the person typed.
-func queryTool(log *slog.Logger, name, roleName string, role Querier, send func(event)) (anthropic.BetaTool, error) {
+func queryTool(log *slog.Logger, name, roleName string, role Querier, count *counter, send func(event)) (anthropic.BetaTool, error) {
 	type input struct {
 		Query     string         `json:"query"`
 		Variables map[string]any `json:"variables"`
 	}
-	var mu sync.Mutex
-	count := 0
 	return toolrunner.NewBetaToolFromBytes("query_graph", toolDescription, []byte(toolSchema),
 		func(ctx context.Context, in input) (anthropic.BetaToolResultBlockParamContentUnion, error) {
-			mu.Lock()
-			count++
-			n := count
-			mu.Unlock()
+			n := count.next()
 
 			logged, _ := json.Marshal(in.Variables)
 			// The variables can hold what the person typed. The query itself is in
@@ -366,6 +402,33 @@ func queryTool(log *slog.Logger, name, roleName string, role Querier, send func(
 			if err != nil {
 				refused := graph.Refused(err)
 				log.WarnContext(ctx, "chat query failed", "n", n, "refused", refused, "err", err)
+				send(event{Type: "result", N: n, Error: err.Error(), Refused: refused})
+				return anthropic.BetaToolResultBlockParamContentUnion{}, err
+			}
+			send(event{Type: "result", N: n})
+			return anthropic.BetaToolResultBlockParamContentUnion{
+				OfText: &anthropic.BetaTextBlockParam{Text: string(data)},
+			}, nil
+		})
+}
+
+// historyTool is query_history, which reads the audit trail. Like query_graph,
+// a failed query goes back to Claude as an error.
+func historyTool(log *slog.Logger, history History, count *counter, send func(event)) (anthropic.BetaTool, error) {
+	type input struct {
+		SQL string `json:"sql"`
+	}
+	return toolrunner.NewBetaToolFromBytes("query_history", historyDescription, []byte(historySchema),
+		func(ctx context.Context, in input) (anthropic.BetaToolResultBlockParamContentUnion, error) {
+			n := count.next()
+			// Both can hold what the person typed, so they stay in the pod's log.
+			log.InfoContext(telemetry.PodOnly(ctx), "chat history query", "n", n, "sql", in.SQL)
+			send(event{Type: "query", N: n, Query: in.SQL, History: true})
+			data, err := history.Query(ctx, in.SQL)
+			if err != nil {
+				var r interface{ Refused() bool }
+				refused := errors.As(err, &r) && r.Refused()
+				log.WarnContext(telemetry.PodOnly(ctx), "chat history query failed", "n", n, "refused", refused, "err", err)
 				send(event{Type: "result", N: n, Error: err.Error(), Refused: refused})
 				return anthropic.BetaToolResultBlockParamContentUnion{}, err
 			}
